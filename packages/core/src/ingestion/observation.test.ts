@@ -61,22 +61,22 @@ const observation: VacancyObservation = {
 };
 
 it('derives lowercase SHA-256 from the UTF-8 JSON source and external ID tuple', () => {
-  const guid = 'https://himalayas.app/jobs/api/companies/example/jobs/café';
+  const externalId = 'synthetic café';
 
   expect(deriveRecordId('jobicy', '17')).toBe(recordId);
   expect(deriveRecordId('jobicy', '17')).toBe(recordId);
-  expect(deriveRecordId('himalayas', guid)).toBe(
-    '17dccc1ea0ebb2362a8af5575b676f53f8b46730b2b25c845d5354888352c77a',
+  expect(deriveRecordId('himalayas', externalId)).toBe(
+    '8c6f5fbea4162ba239f42113b954fa6fdc4437963e5de4aa38b3482a16b4cf54',
   );
 });
 
 it('accepts exact Jobicy and Himalayas external IDs with their recomputed hashes', () => {
-  const guidIdentity = {
+  const guidIdentity: SourceIdentity = {
     source: 'himalayas',
     externalId:
-      'https://himalayas.app/jobs/api/companies/example/jobs/platform-engineer',
+      'https://himalayas.app/companies/example/jobs/platform-engineer',
     recordId:
-      '9d30f07bcccf3975868f81e3d6955fe575418512cb63f00fcafcf060a34ab6b0',
+      'a0c4eba4b0249f969b69a99232f13d7149b8376bdd286ca0a7ce344d0fdea9f9',
   };
 
   expect(sourceIdentitySchema.safeParse(identity)).toStrictEqual({
@@ -89,14 +89,29 @@ it('accepts exact Jobicy and Himalayas external IDs with their recomputed hashes
   });
 });
 
+it('rejects a Himalayas status API URL as a GUID even with its own tuple hash', () => {
+  const externalId =
+    'https://himalayas.app/jobs/api/companies/example/jobs/platform-engineer';
+  const recordId =
+    '9d30f07bcccf3975868f81e3d6955fe575418512cb63f00fcafcf060a34ab6b0';
+
+  expect(
+    sourceIdentitySchema.safeParse({
+      source: 'himalayas',
+      externalId,
+      recordId,
+    }).success,
+  ).toBe(false);
+});
+
 it.each([
   {
     name: 'non-HTTPS',
-    externalId: 'http://himalayas.app/jobs/api/companies/example/jobs/fixture',
+    externalId: 'http://himalayas.app/companies/example/jobs/fixture',
   },
   {
     name: 'oversized',
-    externalId: `https://himalayas.app/jobs/api/companies/example/jobs/${'x'.repeat(2_048)}`,
+    externalId: `https://himalayas.app/companies/example/jobs/${'x'.repeat(2_048)}`,
   },
 ])(
   'rejects a $name Himalayas GUID even with its own tuple hash',
