@@ -1,0 +1,208 @@
+import {
+  deriveRecordId,
+  sourceIdentitySchema,
+  vacancyContentSchema,
+  vacancyObservationSchema,
+  type RecordId,
+  type SourceIdentity,
+  type VacancyContent,
+  type VacancyObservation,
+} from '../index.ts';
+import { createHash } from 'node:crypto';
+import { expect, it } from 'vitest';
+
+const recordId: RecordId =
+  '8b2b4bef9af2e2c2b0551607ae7a10ad8a8c676adae1d7313799ebdf142f0606';
+const identity: SourceIdentity = {
+  source: 'jobicy',
+  externalId: '17',
+  recordId,
+};
+const content: VacancyContent = {
+  title: 'Platform Engineer',
+  employerName: 'Synthetic Junction',
+  sourceEmployerKey: null,
+  description: {
+    coverage: 'missing',
+    format: null,
+    original: null,
+    text: null,
+  },
+  locationText: null,
+  workLocation: { kind: 'unknown' },
+  timezones: { kind: 'unknown' },
+  employerCountry: { kind: 'unknown' },
+  postingLanguage: { kind: 'unknown' },
+  requiredLanguages: { kind: 'unknown' },
+  contractualEligibility: { kind: 'unknown' },
+  employmentTypes: null,
+  seniority: null,
+  application: {
+    destination: null,
+    applicationEmail: null,
+    generalContactEmail: null,
+  },
+};
+const observation: VacancyObservation = {
+  identity,
+  origin: {
+    sourceName: 'Jobicy',
+    listingUrl: null,
+    attributionUrl: 'https://jobicy.com/',
+    policyRevision: 'policy-fixture',
+    runId: '6e35a436-b8a7-4c9c-a6f5-21cf501f1066',
+  },
+  observedAt: '2026-11-30T10:00:00.000Z',
+  content,
+  publishedAt: null,
+  sourceUpdatedAt: null,
+  expiresAt: null,
+  diagnostics: [],
+};
+
+it('derives lowercase SHA-256 from the UTF-8 JSON source and external ID tuple', () => {
+  const guid = 'https://himalayas.app/jobs/api/companies/example/jobs/café';
+
+  expect(deriveRecordId('jobicy', '17')).toBe(recordId);
+  expect(deriveRecordId('jobicy', '17')).toBe(recordId);
+  expect(deriveRecordId('himalayas', guid)).toBe(
+    '17dccc1ea0ebb2362a8af5575b676f53f8b46730b2b25c845d5354888352c77a',
+  );
+});
+
+it('accepts exact Jobicy and Himalayas external IDs with their recomputed hashes', () => {
+  const guidIdentity = {
+    source: 'himalayas',
+    externalId:
+      'https://himalayas.app/jobs/api/companies/example/jobs/platform-engineer',
+    recordId:
+      '9d30f07bcccf3975868f81e3d6955fe575418512cb63f00fcafcf060a34ab6b0',
+  };
+
+  expect(sourceIdentitySchema.safeParse(identity)).toStrictEqual({
+    success: true,
+    data: identity,
+  });
+  expect(sourceIdentitySchema.safeParse(guidIdentity)).toStrictEqual({
+    success: true,
+    data: guidIdentity,
+  });
+});
+
+it.each([
+  {
+    name: 'non-HTTPS',
+    externalId: 'http://himalayas.app/jobs/api/companies/example/jobs/fixture',
+  },
+  {
+    name: 'oversized',
+    externalId: `https://himalayas.app/jobs/api/companies/example/jobs/${'x'.repeat(2_048)}`,
+  },
+])(
+  'rejects a $name Himalayas GUID even with its own tuple hash',
+  ({ externalId }) => {
+    const recordId = createHash('sha256')
+      .update(JSON.stringify(['himalayas', externalId]), 'utf8')
+      .digest('hex');
+
+    expect(
+      sourceIdentitySchema.safeParse({
+        source: 'himalayas',
+        externalId,
+        recordId,
+      }).success,
+    ).toBe(false);
+  },
+);
+
+it.each(['0', '-1', '017', '+17', '1e2', '1.5', '9007199254740992'])(
+  'rejects Jobicy external ID %j even with its own tuple hash',
+  (externalId) => {
+    const digest = createHash('sha256')
+      .update(JSON.stringify(['jobicy', externalId]), 'utf8')
+      .digest('hex');
+
+    expect(
+      sourceIdentitySchema.safeParse({
+        source: 'jobicy',
+        externalId,
+        recordId: digest,
+      }).success,
+    ).toBe(false);
+  },
+);
+
+it.each([
+  { externalId: 17 },
+  { recordId: '0'.repeat(64) },
+  { recordId: recordId.toUpperCase() },
+  { source: 'himalayas' },
+  { extraIdentityField: true },
+])('rejects malformed, mismatched and extra identity data %j', (change) => {
+  expect(
+    sourceIdentitySchema.safeParse({ ...identity, ...change }).success,
+  ).toBe(false);
+});
+
+it('preserves explicit unknown content and independently nullable observation dates', () => {
+  expect(vacancyContentSchema.safeParse(content)).toStrictEqual({
+    success: true,
+    data: content,
+  });
+  expect(vacancyObservationSchema.safeParse(observation)).toStrictEqual({
+    success: true,
+    data: observation,
+  });
+  const published = { ...observation, publishedAt: '2026-11-29T12:30:00.000Z' };
+  expect(vacancyObservationSchema.safeParse(published)).toStrictEqual({
+    success: true,
+    data: published,
+  });
+});
+
+it.each([
+  { title: '' },
+  { title: 'x'.repeat(301) },
+  { employerName: 'x'.repeat(201) },
+  { locationText: 'é'.repeat(257) },
+  { sourceEmployerKey: undefined },
+  {
+    description: {
+      coverage: 'missing',
+      format: null,
+      original: null,
+      text: 'unexpected',
+    },
+  },
+  {
+    description: {
+      coverage: 'full_as_supplied',
+      format: 'text',
+      original: 'é'.repeat(32_769),
+      text: 'excerpt',
+    },
+  },
+  { timezones: { kind: 'offsets', hours: [0, 0] } },
+  { timezones: { kind: 'offsets', hours: [14.5] } },
+  { application: { ...content.application, applicationEmail: undefined } },
+  { providerMetadata: { source: 'fixture' } },
+])(
+  'rejects content outside the strict normalized contract (row %#)',
+  (change) => {
+    expect(
+      vacancyContentSchema.safeParse({ ...content, ...change }).success,
+    ).toBe(false);
+  },
+);
+
+it.each([
+  { observedAt: '2026-02-30T10:00:00.000Z' },
+  { expiresAt: undefined },
+  { origin: { ...observation.origin, runId: 'not-a-uuid' } },
+  { identity: { ...identity, externalId: '18' } },
+  { raw: { untrusted: true } },
+])('rejects invalid observation data %j', (change) => {
+  expect(
+    vacancyObservationSchema.safeParse({ ...observation, ...change }).success,
+  ).toBe(false);
+});

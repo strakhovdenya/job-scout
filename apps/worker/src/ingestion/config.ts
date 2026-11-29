@@ -1,0 +1,125 @@
+import type {
+  RuntimeConfig,
+  SourceKey,
+  SourcePolicy,
+  SourceSettings,
+  VacancyObservation,
+} from '@job-scout/core';
+import type { AttemptRequest } from './http-contracts.ts';
+
+export type SettingsFor<S extends SourceKey> = Extract<
+  SourceSettings,
+  { source: S }
+>;
+
+export interface SourceConfigSnapshot {
+  filters: SettingsFor<'jobicy'>['filters'];
+  budgets: SettingsFor<'jobicy'>['budgets'];
+  policy: Pick<
+    SourcePolicy,
+    | 'references'
+    | 'verifiedOn'
+    | 'validUntil'
+    | 'scope'
+    | 'collect'
+    | 'status'
+    | 'store'
+    | 'display'
+    | 'measure'
+    | 'export'
+    | 'ai'
+    | 'retention'
+    | 'retainNonIdentifyingAggregates'
+  > | null;
+}
+
+export type EffectiveSourceSettings =
+  | {
+      kind: 'fixture_ready';
+      source: 'jobicy';
+      mode: 'offline';
+      enabled: true;
+      policyState: 'allowed';
+      policyRevision: string;
+      blockReason: null;
+      settings: SettingsFor<'jobicy'>;
+      snapshot: SourceConfigSnapshot;
+    }
+  | {
+      kind: 'blocked';
+      source: 'jobicy';
+      mode: RuntimeConfig['providerMode'];
+      enabled: boolean;
+      policyState: 'missing' | 'expired' | 'blocked' | 'unresolved' | 'allowed';
+      policyRevision: string | null;
+      blockReason:
+        | 'source_disabled'
+        | 'policy_missing'
+        | 'policy_expired'
+        | 'policy_blocked'
+        | 'policy_unresolved'
+        | 'live_mode_blocked';
+      settings: SettingsFor<'jobicy'>;
+      snapshot: SourceConfigSnapshot;
+    }
+  | {
+      kind: 'unavailable';
+      source: SourceKey;
+      mode: RuntimeConfig['providerMode'];
+      enabled: null;
+      policyState: null;
+      policyRevision: null;
+      blockReason: 'unsupported_source' | 'invalid_settings';
+      settings: null;
+      snapshot: null;
+    };
+
+export function resolveSourceSettings(_input: {
+  runtime: RuntimeConfig;
+  source: SourceKey;
+  settings: unknown;
+  now: string;
+}): EffectiveSourceSettings {
+  throw new Error('T1b source settings are pending implementation');
+}
+
+export interface SourceError {
+  kind: string;
+}
+
+export type SourceGet = (
+  request: AttemptRequest,
+) => Promise<
+  | { ok: true; body: Uint8Array; headersAt: string }
+  | { ok: false; error: SourceError; httpStatus: number | null }
+>;
+
+export type PageCursor =
+  { kind: 'opaque'; value: string } | { kind: 'page'; value: number };
+
+export type ItemResult =
+  | { ok: true; observation: VacancyObservation }
+  | { ok: false; diagnostic: string };
+
+export type PageResult =
+  | {
+      ok: true;
+      returnedCount: number;
+      items: ItemResult[];
+      next: PageCursor | null;
+    }
+  | { ok: false; returnedCount: number | null; error: SourceError };
+
+export interface FeedPageInput<S extends SourceKey> {
+  settings: SettingsFor<S>;
+  cursor: PageCursor | null;
+  remainingItems: number;
+  observedAt: string;
+  runId: string;
+  policyRevision: string;
+}
+
+export interface FeedSourceAdapter<S extends SourceKey> {
+  key: S;
+  readPage(input: FeedPageInput<S>, get: SourceGet): Promise<PageResult>;
+}
