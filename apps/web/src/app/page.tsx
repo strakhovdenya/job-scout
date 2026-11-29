@@ -23,7 +23,13 @@ const PLANNED = [
   'Personal job inbox with save, dismiss and JobFlow export',
 ];
 
-function StatusList({ title, items }: { readonly title: string; readonly items: string[] }) {
+function StatusList({
+  title,
+  items,
+}: {
+  readonly title: string;
+  readonly items: string[];
+}) {
   return (
     <Paper variant="outlined" sx={{ p: 3, flex: 1 }}>
       <Typography component="h2" variant="h6" gutterBottom>
@@ -47,9 +53,15 @@ export default function HomePage() {
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           spacing={2}
-          sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}
+          sx={{
+            justifyContent: 'space-between',
+            alignItems: { xs: 'flex-start', sm: 'center' },
+          }}
         >
-          <Chip label="Development foundation — not production ready" color="warning" />
+          <Chip
+            label="Development foundation — not production ready"
+            color="warning"
+          />
           <ColorSchemeToggle />
         </Stack>
 
@@ -60,10 +72,15 @@ export default function HomePage() {
           <Typography variant="h5" color="primary" sx={{ mt: 1 }}>
             Find less. Find better.
           </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mt: 2, maxWidth: '65ch' }}>
-            JobScout collects vacancies from permitted public sources and performs a conservative
-            preliminary screening to answer one question: is this vacancy worth exploring further?
-            Detailed analysis and CV adaptation stay in JobFlow.
+          <Typography
+            variant="body1"
+            color="text.secondary"
+            sx={{ mt: 2, maxWidth: '65ch' }}
+          >
+            JobScout collects vacancies from permitted public sources and
+            performs a conservative preliminary screening to answer one
+            question: is this vacancy worth exploring further? Detailed analysis
+            and CV adaptation stay in JobFlow.
           </Typography>
         </Box>
 

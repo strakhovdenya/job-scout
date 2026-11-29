@@ -6,7 +6,9 @@ import { z } from 'zod';
  */
 const screeningModelConfigSchema = z.object({
   JOBSCOUT_SCREENING_MODEL: z
-    .string({ error: 'JOBSCOUT_SCREENING_MODEL is required to run AI screening.' })
+    .string({
+      error: 'JOBSCOUT_SCREENING_MODEL is required to run AI screening.',
+    })
     .trim()
     .min(1, 'JOBSCOUT_SCREENING_MODEL must not be empty.'),
 });

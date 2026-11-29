@@ -2,7 +2,12 @@ import type { AttemptFailure, AttemptId, SourceKey } from '@job-scout/core';
 
 export type AttemptRequest =
   | { source: SourceKey; phase: 'feed'; url: string }
-  | { source: SourceKey; phase: 'status'; url: string; statusMemberCount: number };
+  | {
+      source: SourceKey;
+      phase: 'status';
+      url: string;
+      statusMemberCount: number;
+    };
 
 export interface AttemptInput {
   request: AttemptRequest;
@@ -16,23 +21,46 @@ export interface AttemptInput {
 export type AuthorizeDispatch = (
   start: () => Promise<DispatchResponse>,
 ) => Promise<
-  { started: false; reason: AttemptFailure } | { started: true; response: DispatchResponse }
+  | { started: false; reason: AttemptFailure }
+  | { started: true; response: DispatchResponse }
 >;
 
 export interface AttemptResponse {
   status: number;
   headersAt: string;
-  retryAfter: { kind: 'delay_seconds'; seconds: number } | { kind: 'http_date'; at: string } | null;
+  retryAfter:
+    | { kind: 'delay_seconds'; seconds: number }
+    | { kind: 'http_date'; at: string }
+    | null;
 }
 
 export type AttemptResult =
-  | { kind: 'not_dispatched'; reason: AttemptFailure; bytesRead: 0; response: null }
-  | { kind: 'json_body'; response: AttemptResponse; bytesRead: number; body: Uint8Array }
+  | {
+      kind: 'not_dispatched';
+      reason: AttemptFailure;
+      bytesRead: 0;
+      response: null;
+    }
+  | {
+      kind: 'json_body';
+      response: AttemptResponse;
+      bytesRead: number;
+      body: Uint8Array;
+    }
   | { kind: 'http_error'; response: AttemptResponse; bytesRead: number }
-  | { kind: 'failed'; reason: AttemptFailure; response: AttemptResponse | null; bytesRead: number };
+  | {
+      kind: 'failed';
+      reason: AttemptFailure;
+      response: AttemptResponse | null;
+      bytesRead: number;
+    };
 
 export interface HttpAttemptDeps {
-  isAllowedTarget(input: { source: SourceKey; phase: 'feed' | 'status'; url: URL }): boolean;
+  isAllowedTarget(input: {
+    source: SourceKey;
+    phase: 'feed' | 'status';
+    url: URL;
+  }): boolean;
   lookup(hostname: string, signal: AbortSignal): Promise<readonly string[]>;
   dispatch: HttpsDispatch;
   elapsedMs(): number;

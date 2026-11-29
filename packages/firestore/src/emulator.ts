@@ -11,15 +11,23 @@ export interface LocalEmulatorTarget {
  * Guards destructive and seeding operations. They may only target a Firestore emulator on a
  * loopback address, with a `demo-` project, in the local or test environment.
  */
-export function assertLocalEmulatorTarget(config: RuntimeConfig): LocalEmulatorTarget {
+export function assertLocalEmulatorTarget(
+  config: RuntimeConfig,
+): LocalEmulatorTarget {
   if (config.environment === 'production') {
-    throw new Error('Refusing to modify data: the production environment is never an emulator.');
+    throw new Error(
+      'Refusing to modify data: the production environment is never an emulator.',
+    );
   }
   if (config.firestore.mode !== 'emulator') {
-    throw new Error('Refusing to modify data: Firestore is not configured for the emulator.');
+    throw new Error(
+      'Refusing to modify data: Firestore is not configured for the emulator.',
+    );
   }
   if (!config.googleCloudProject.startsWith(DEMO_PROJECT_PREFIX)) {
-    throw new Error(`Refusing to modify data: project must start with "${DEMO_PROJECT_PREFIX}".`);
+    throw new Error(
+      `Refusing to modify data: project must start with "${DEMO_PROJECT_PREFIX}".`,
+    );
   }
   const baseUrl = new URL(`http://${config.firestore.emulatorHost}`);
   if (!LOOPBACK_HOSTNAMES.has(baseUrl.hostname)) {
@@ -33,14 +41,19 @@ export function assertLocalEmulatorTarget(config: RuntimeConfig): LocalEmulatorT
 type FetchFn = (input: URL, init?: RequestInit) => Promise<Response>;
 
 /** Verifies the endpoint answers like the Firestore emulator (its root responds with "Ok"). */
-export async function probeEmulator(target: LocalEmulatorTarget, fetchFn: FetchFn = fetch) {
+export async function probeEmulator(
+  target: LocalEmulatorTarget,
+  fetchFn: FetchFn = fetch,
+) {
   const response = await fetchFn(target.baseUrl, {
     redirect: 'error',
     signal: AbortSignal.timeout(5_000),
   });
   const body = (await response.text()).trim();
   if (!response.ok || body !== 'Ok') {
-    throw new Error(`Endpoint ${target.baseUrl.href} did not respond like a Firestore emulator.`);
+    throw new Error(
+      `Endpoint ${target.baseUrl.href} did not respond like a Firestore emulator.`,
+    );
   }
 }
 

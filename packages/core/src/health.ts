@@ -11,6 +11,13 @@ export const serviceHealthSchema = z.object({
 export type ServiceHealth = z.infer<typeof serviceHealthSchema>;
 
 /** Liveness payload. It intentionally checks no external dependencies. */
-export function createServiceHealth(service: ServiceName, now: Date): ServiceHealth {
-  return serviceHealthSchema.parse({ status: 'ok', service, timestamp: now.toISOString() });
+export function createServiceHealth(
+  service: ServiceName,
+  now: Date,
+): ServiceHealth {
+  return serviceHealthSchema.parse({
+    status: 'ok',
+    service,
+    timestamp: now.toISOString(),
+  });
 }

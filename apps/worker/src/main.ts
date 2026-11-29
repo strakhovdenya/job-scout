@@ -1,10 +1,17 @@
-import { checkFirestoreConnectivity, createFirestore } from '@job-scout/firestore';
+import {
+  checkFirestoreConnectivity,
+  createFirestore,
+} from '@job-scout/firestore';
 import { createJsonLogger } from './logger.ts';
 import { runWorker } from './worker.ts';
 
-const logger = createJsonLogger((line) => process.stdout.write(`${line}\n`), undefined, {
-  service: 'worker',
-});
+const logger = createJsonLogger(
+  (line) => process.stdout.write(`${line}\n`),
+  undefined,
+  {
+    service: 'worker',
+  },
+);
 
 // Node.js running as PID 1 in a container ignores SIGTERM unless a handler is registered.
 // Cloud Run sends SIGTERM before SIGKILL; exit promptly with the conventional status 143.

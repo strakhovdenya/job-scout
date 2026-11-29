@@ -7,5 +7,7 @@ const child = spawnSync(
   ['./node_modules/next/dist/bin/next', 'dev', ...process.argv.slice(2)],
   { stdio: 'inherit' },
 );
-if (child.error) throw child.error;
+if (child.error) {
+  throw child.error;
+}
 process.exitCode = child.status ?? (child.signal === 'SIGINT' ? 130 : 1);

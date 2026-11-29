@@ -64,7 +64,12 @@ function createNodeBodyReader(message: IncomingMessage): DispatchBodyReader {
             return;
           }
 
-          if (isClosed || signal.aborted || message.destroyed || message.errored) {
+          if (
+            isClosed ||
+            signal.aborted ||
+            message.destroyed ||
+            message.errored
+          ) {
             removeReadListeners();
             reject(new Error('HTTP response ended before complete framing'));
           }
@@ -81,7 +86,9 @@ function createNodeBodyReader(message: IncomingMessage): DispatchBodyReader {
   };
 }
 
-export function createNodeHttpsDispatch(options?: { ca?: string }): HttpsDispatch {
+export function createNodeHttpsDispatch(options?: {
+  ca?: string;
+}): HttpsDispatch {
   const ca = options?.ca;
 
   return ({ url, address, serverName, headers, signal }) => {

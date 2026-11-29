@@ -9,6 +9,7 @@ export async function register(): Promise<void> {
   ) {
     return;
   }
-  const { validateRuntimeConfigOrExit } = await import('./server/runtime-config');
+  const { validateRuntimeConfigOrExit } =
+    await import('./server/runtime-config');
   validateRuntimeConfigOrExit();
 }

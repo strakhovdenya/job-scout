@@ -8,7 +8,10 @@ import type {
   DispatchResponse,
   HttpAttemptDeps,
 } from './http-contracts.ts';
-import { inspectBodyHeaders, parseRetryAfter } from './http-response-headers.ts';
+import {
+  inspectBodyHeaders,
+  parseRetryAfter,
+} from './http-response-headers.ts';
 import { isPublicAddress, parseAttemptTarget } from './http-target.ts';
 
 export type {
@@ -102,7 +105,10 @@ function observeRejection<T>(promise: Promise<T>): Promise<T> {
   return promise;
 }
 
-function concatenateChunks(chunks: readonly Uint8Array[], sizeBytes: number): Uint8Array {
+function concatenateChunks(
+  chunks: readonly Uint8Array[],
+  sizeBytes: number,
+): Uint8Array {
   const body = new Uint8Array(sizeBytes);
   let offsetBytes = 0;
   for (const chunk of chunks) {
@@ -138,7 +144,11 @@ function createDispatchAdmission(
     // Keep the reader for cleanup even if capturing or validating the headers fails.
     exchange.bodyReader = response.body;
     const headersAt = deps.now();
-    if (!Number.isInteger(response.status) || response.status < 200 || response.status > 599) {
+    if (
+      !Number.isInteger(response.status) ||
+      response.status < 200 ||
+      response.status > 599
+    ) {
       throw new Error('Invalid HTTP response status');
     }
 
@@ -154,7 +164,9 @@ function createDispatchAdmission(
 
   const start = (): Promise<DispatchResponse> => {
     if (!isOpen || exchange.hasStarted || deadline.checkInterruption()) {
-      return observeRejection(Promise.reject(new Error('HTTP dispatch is no longer authorized')));
+      return observeRejection(
+        Promise.reject(new Error('HTTP dispatch is no longer authorized')),
+      );
     }
 
     // Mark the attempt before dispatch. The call must start synchronously under admission.
@@ -171,7 +183,9 @@ function createDispatchAdmission(
       return observeRejection(delivery.then(acceptHeaders));
     } catch (error) {
       const failure =
-        error instanceof Error ? error : new Error('HTTPS dispatch failed', { cause: error });
+        error instanceof Error
+          ? error
+          : new Error('HTTPS dispatch failed', { cause: error });
       return observeRejection(Promise.reject(failure));
     }
   };
@@ -192,7 +206,10 @@ export function createHttpAttempt(
       return notDispatched('cancelled');
     }
 
-    if (!Number.isFinite(input.deadlineMs) || input.deadlineMs > Number.MAX_SAFE_INTEGER) {
+    if (
+      !Number.isFinite(input.deadlineMs) ||
+      input.deadlineMs > Number.MAX_SAFE_INTEGER
+    ) {
       return notDispatched('invalid_target');
     }
 
@@ -221,7 +238,12 @@ export function createHttpAttempt(
         return notDispatched(reason);
       }
 
-      return { kind: 'failed', reason, bytesRead, response: exchange.responseMetadata };
+      return {
+        kind: 'failed',
+        reason,
+        bytesRead,
+        response: exchange.responseMetadata,
+      };
     };
 
     try {
@@ -246,7 +268,9 @@ export function createHttpAttempt(
         return fail(interruptionAfterTimer);
       }
 
-      const resolvedAddresses = await deadline.waitFor(deps.lookup(url.hostname, deadline.signal));
+      const resolvedAddresses = await deadline.waitFor(
+        deps.lookup(url.hostname, deadline.signal),
+      );
       const interruptionAfterLookup = deadline.checkInterruption();
       if (interruptionAfterLookup) {
         return fail(interruptionAfterLookup);
@@ -254,7 +278,10 @@ export function createHttpAttempt(
 
       // Reject the entire lookup result if any address is prohibited, then pin one address.
       const pinnedAddress = resolvedAddresses[0];
-      if (pinnedAddress === undefined || !resolvedAddresses.every(isPublicAddress)) {
+      if (
+        pinnedAddress === undefined ||
+        !resolvedAddresses.every(isPublicAddress)
+      ) {
         return fail('address_blocked');
       }
 
@@ -273,7 +300,9 @@ export function createHttpAttempt(
 
         const admission = input.authorizeAndStart(dispatchAdmission.start);
         // Close the window on settlement and also when cancellation interrupts the wait.
-        decision = await deadline.waitFor(admission.finally(dispatchAdmission.close));
+        decision = await deadline.waitFor(
+          admission.finally(dispatchAdmission.close),
+        );
       } finally {
         dispatchAdmission.close();
       }
@@ -327,7 +356,9 @@ export function createHttpAttempt(
         }
 
         const remainingBytes = input.maxBodyBytes - bytesRead;
-        const chunk = await deadline.waitFor(bodyReader.read(remainingBytes, deadline.signal));
+        const chunk = await deadline.waitFor(
+          bodyReader.read(remainingBytes, deadline.signal),
+        );
         if (chunk === null) {
           break;
         }
