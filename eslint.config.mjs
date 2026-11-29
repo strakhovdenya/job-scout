@@ -46,4 +46,16 @@ export default defineConfig([
     extends: [tseslint.configs.disableTypeChecked],
   },
   prettier,
+  {
+    rules: {
+      curly: ['error', 'all'],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ConditionalExpression ConditionalExpression',
+          message: 'Use explicit control flow for nested decisions.',
+        },
+      ],
+    },
+  },
 ]);

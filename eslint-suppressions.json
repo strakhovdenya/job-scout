@@ -1,0 +1,17 @@
+{
+  "apps/worker/src/ingestion/http-boundaries.test.ts": {
+    "curly": {
+      "count": 4
+    }
+  },
+  "apps/worker/src/ingestion/http-tls.test.ts": {
+    "curly": {
+      "count": 11
+    }
+  },
+  "apps/worker/src/ingestion/http.test.ts": {
+    "curly": {
+      "count": 17
+    }
+  }
+}

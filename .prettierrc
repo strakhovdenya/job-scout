@@ -2,5 +2,36 @@
   "printWidth": 100,
   "singleQuote": true,
   "trailingComma": "all",
-  "endOfLine": "lf"
+  "endOfLine": "lf",
+  "overrides": [
+    {
+      "files": "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
+      "options": {
+        "printWidth": 80
+      }
+    },
+    {
+      "files": [
+        "apps/worker/src/ingestion/http-boundaries.test.ts",
+        "apps/worker/src/ingestion/http-tls.test.ts",
+        "apps/worker/src/ingestion/http.test.ts",
+        "apps/worker/src/worker.test.ts",
+        "packages/agent/src/screening-agent.test.ts",
+        "packages/core/src/health.test.ts",
+        "packages/core/src/ingestion/attempt.test.ts",
+        "packages/core/src/runtime-config.test.ts",
+        "packages/core/src/screening.test.ts",
+        "packages/core/src/synthetic-vacancy.test.ts",
+        "packages/firestore/src/emulator.test.ts",
+        "packages/firestore/src/firestore.integration.test.ts",
+        "scripts/architecture.test.ts",
+        "scripts/issue-contract.test.ts",
+        "scripts/local-entry.test.ts",
+        "scripts/skills.test.ts"
+      ],
+      "options": {
+        "printWidth": 100
+      }
+    }
+  ]
 }
