@@ -19,6 +19,10 @@ Report scope deviations, architecture and dependency review, docs/ADR synchroniz
 
 For behavior changes, attach the frozen comparison evidence and verify test discovery. Record the reason for any proportionate workflow exception.
 
+Record the GREEN-to-REFACTOR findings, the reasoning for any retained structure, and
+evidence for preserving behavior and contracts. Review exact exception paths, rules and
+counts where applicable. Include the toolchain and verification run after review.
+
 ## Owner verification and handoff
 
 List manual owner checks separately. Name unresolved blockers, PR link and PR head status where available. Identify unblocked work without starting it.

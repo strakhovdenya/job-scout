@@ -17,6 +17,12 @@ List each repository-relative test, fixture and helper path individually. Identi
 
 Record unrelated regression commands, results and counts. Mark missing contracts and infrastructure failures separately from behavioral RED. Explain any coverage gaps or RED results that could not be reproduced.
 
+## Pre-freeze craftsmanship review
+
+Record the guidance applied, the findings and their disposition. Include scenario
+names, visible inputs, expectation precision, determinism, fixture and helper
+responsibilities, and exact lint and formatting evidence where applicable.
+
 ## Owner review and readiness
 
 Record readiness or blocker, known limitations and points requiring owner review. The owner reviews the approved revision, baseline and protected list before starting a fresh implementation conversation. See [Git verification](../test-baseline.md).

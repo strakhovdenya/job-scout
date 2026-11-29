@@ -50,7 +50,10 @@ Adding a package `packages/<name>`:
 
 ## Design rules
 
-See [engineering standards](../../../docs/engineering-standards.md). Use the focused JavaScript metaskills for collection semantics, error recovery or genuine design variation. Keep package boundaries verifiable with `pnpm lint:architecture`.
+Follow the [engineering standards](../../../docs/engineering-standards.md) and
+[clean-code-ts-react](../clean-code-ts-react/SKILL.md). Use the focused JavaScript
+skills for collection semantics, error recovery or genuine design variation. Keep
+package boundaries verifiable with `pnpm lint:architecture`.
 
 - Zod at every boundary (env, HTTP, source payloads, model output, fixtures); derive types with
   `z.infer`. Parse once at the edge, pass typed values inward.
@@ -60,9 +63,11 @@ See [engineering standards](../../../docs/engineering-standards.md). Use the foc
   invalid configuration (`RuntimeConfigError`) or failures a caller must route (provider errors).
 - Inject clocks, `fetch`, env and I/O as parameters (`createServiceHealth(service, now)`,
   `runWorker({ env, logger, checkDatabase })`, `resetEmulatorDatabase(config, fetchFn)`).
-- No premature abstraction: no generic repositories, base classes, DI containers or empty
-  modules. Extract a helper on the second real use.
-- `catch (error: unknown)` and format with `error instanceof Error ? error.message : String(error)`.
+- Extract when the helper clarifies a responsibility, preserves an invariant, creates a
+  test seam or shares a rule. A meaningful single use can justify extraction. Introduce
+  generic infrastructure only for an approved need.
+- Narrow caught `unknown` values explicitly and preserve existing error and redaction
+  contracts. Keep error decisions in multiline branches.
 
 ## Tests (Vitest)
 
@@ -85,11 +90,12 @@ See [engineering standards](../../../docs/engineering-standards.md). Use the foc
 ## Verification
 
 ```sh
-pnpm format:check && pnpm lint && pnpm typecheck && pnpm test   # = pnpm check
-pnpm build                                                     # when packages/apps change
+pnpm check
+pnpm build # when packages/apps change
 ```
 
-Finish with `implementation-verification`.
+Use [code-simplifier](../code-simplifier/SKILL.md) at the review step for your
+role, then run `implementation-verification`.
 
 ## References
 

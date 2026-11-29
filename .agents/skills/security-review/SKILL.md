@@ -34,9 +34,11 @@ Manager; logs never print API keys, tokens or full prompts with personal data.
 **Input validation** — Zod at every boundary (HTTP bodies/params, env, source payloads, model
 output, Firestore reads). Error responses do not leak stack traces or config.
 
-**SSRF / outbound HTTP** — source fetchers use an allowlist of hosts, `https`, bounded
-redirects re-checked against the allowlist, timeouts, response size limits; never fetch URLs
-taken from vacancy text or user input without allowlisting; block private/link-local ranges.
+**SSRF / outbound HTTP** — use the approved source contract for host allowlists,
+`https`, timeouts and response size limits. T1a refuses redirects. Follow redirects
+only when a source contract explicitly permits them, bound the hop count and
+revalidate each destination. Keep private and link-local addresses blocked and
+apply the policy to any URL from external input.
 
 **XSS / rendering** — vacancy descriptions are untrusted HTML/text: render as text or sanitize
 with a vetted sanitizer and strict allowlist before rendering; never `dangerouslySetInnerHTML`

@@ -8,7 +8,8 @@ description: Apply Metarhia JavaScript style. Use when writing or editing .js, .
 ## JobScout application
 
 Imported from metaskills 1.0.5 (Metarhia contributors, MIT). Examples illustrate choices.
-Follow JobScout's checked-in TypeScript, ESM, Prettier and ESLint configuration. Prefer existing
+Follow the [engineering standards](../../../docs/engineering-standards.md) and
+JobScout's checked-in TypeScript, ESM, Prettier and ESLint configuration. Prefer existing
 contracts, injected dependencies and straightforward code. Only introduce abstractions or
 specialized collections for an actual requirement. Do not add tools or dependencies based on
 an example.
@@ -22,10 +23,10 @@ Review the repository's formatter and lint config. Run `pnpm check` for JobScout
 ## Formatting
 
 - Use single quotes and semicolons
-- Let the repository formatter choose line width.
+- Let the repository formatter choose line width. Use explicit authorized paths for fixes.
 - Use trailing commas in multiline arrays, objects, and params
 - Keep one empty line between semantic blocks
-- Follow the repository Prettier and ESLint configuration for spacing, braces, and indentation
+- Use multiline braced control-flow bodies and one statement per line.
 
 ## Naming
 
@@ -52,9 +53,9 @@ Review the repository's formatter and lint config. Run `pnpm check` for JobScout
 - Use array methods when they improve readability
 - Use `===` and `!==` only
 - Keep return types consistent
-- Avoid nested ternaries and deep callback nesting
-- Self-documented and self-descriptive code: do not add
-  obvious comments, code should be clear without comments
+- Use simple pure-value ternaries. Nested ternaries are prohibited.
+- Use explicit branches for validation, authorization, security, errors and state transitions.
+- Use descriptive code and document non-obvious decisions and invariants.
 - Use iteration methods like `.map`, `.filter`, `.reduce` if it is good for code semantic
 - Try to avoid `.forEach` if callback operates with outer context
 
