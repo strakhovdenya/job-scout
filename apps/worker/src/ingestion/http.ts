@@ -105,101 +105,157 @@ blockedIpv6.addSubnet('3fff::', 20, 'ipv6');
 
 function isPublicAddress(address: string): boolean {
   const family = isIP(address);
-  if (family === 4) return !blockedIpv4.check(address);
-  return (
-    family === 6 &&
-    !address.includes('%') &&
-    globalIpv6.check(address, 'ipv6') &&
-    !blockedIpv6.check(address, 'ipv6')
-  );
+  if (family === 4) {
+    return !blockedIpv4.check(address);
+  }
+
+  if (family !== 6 || address.includes('%')) {
+    return false;
+  }
+
+  // Restrict IPv6 to global unicast before checking its special-purpose ranges.
+  return globalIpv6.check(address, 'ipv6') && !blockedIpv6.check(address, 'ipv6');
 }
 
 function parseHttpsUrl(rawUrl: string): URL | null {
+  // Check the original text before URL normalization can hide an empty fragment or userinfo.
   const authority = /^https:\/\/([^/?#]+)/i.exec(rawUrl)?.[1];
-  if (!authority || authority.includes('@') || /[\s\\#]/.test(rawUrl)) return null;
-
-  const url = URL.parse(rawUrl);
-  if (
-    url?.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.hostname.startsWith('[') ||
-    isIP(url.hostname) !== 0
-  ) {
+  if (!authority || authority.includes('@') || /[\s\\#]/.test(rawUrl)) {
     return null;
   }
+
+  const url = URL.parse(rawUrl);
+  if (url?.protocol !== 'https:' || url.username || url.password) {
+    return null;
+  }
+
+  const hostname = url.hostname;
+  if (hostname.startsWith('[') || isIP(hostname) !== 0) {
+    return null;
+  }
+
   return url;
 }
 
 function parseTarget(request: unknown, attemptId: AttemptId): URL | null {
   const identity = attemptIdSchema.safeParse(attemptId);
+  if (!identity.success || typeof request !== 'object' || request === null) {
+    return null;
+  }
+
   if (
-    !identity.success ||
-    typeof request !== 'object' ||
-    request === null ||
     !('source' in request) ||
     identity.data.source !== request.source ||
     !('phase' in request) ||
-    identity.data.phase !== request.phase ||
-    (request.phase === 'status' &&
-      (!('statusMemberCount' in request) ||
-        typeof request.statusMemberCount !== 'number' ||
-        !Number.isSafeInteger(request.statusMemberCount) ||
-        request.statusMemberCount < 1)) ||
-    !('url' in request) ||
-    typeof request.url !== 'string'
+    identity.data.phase !== request.phase
   ) {
     return null;
   }
+
+  if (request.phase === 'status') {
+    if (
+      !('statusMemberCount' in request) ||
+      typeof request.statusMemberCount !== 'number' ||
+      !Number.isSafeInteger(request.statusMemberCount) ||
+      request.statusMemberCount < 1
+    ) {
+      return null;
+    }
+  }
+
+  if (!('url' in request) || typeof request.url !== 'string') {
+    return null;
+  }
+
   const url = parseHttpsUrl(request.url);
-  return url?.port === '' ? url : null;
+  if (url?.port !== '') {
+    return null;
+  }
+
+  return url;
 }
 
 function parseHttpDate(value: string, headersAt: string): string | null {
   const date = new Date(value);
-  if (Number.isFinite(date.getTime()) && date.toUTCString() === value) return date.toISOString();
+  if (Number.isFinite(date.getTime()) && date.toUTCString() === value) {
+    return date.toISOString();
+  }
 
   // Convert the two obsolete HTTP date formats to IMF-fixdate before checking the calendar.
-  const asctime = /^(\w{3}) (\w{3}) ( [1-9]|\d{2}) (\d{2}:\d{2}:\d{2}) (\d{4})$/.exec(value);
-  const rfc850 = /^(\w+), (\d{2})-(\w{3})-(\d{2}) (\d{2}:\d{2}:\d{2}) GMT$/.exec(value);
-  let canonical: string;
-  if (asctime) {
-    const [, weekday, month, day, time, year] = asctime;
-    canonical = `${weekday}, ${day?.padStart(2).replace(' ', '0')} ${month} ${year} ${time} GMT`;
-  } else if (rfc850) {
-    const [, weekday, day, month, yearSuffix, time] = rfc850;
-    const cutoff = new Date(headersAt);
-    if (!Number.isFinite(cutoff.getTime())) return null;
-    cutoff.setUTCFullYear(cutoff.getUTCFullYear() + 50);
-    const cutoffYear = cutoff.getUTCFullYear();
+  const asctimeMatch = /^(\w{3}) (\w{3}) ( [1-9]|\d{2}) (\d{2}:\d{2}:\d{2}) (\d{4})$/.exec(value);
+  const rfc850Match = /^(\w+), (\d{2})-(\w{3})-(\d{2}) (\d{2}:\d{2}:\d{2}) GMT$/.exec(value);
+  let canonicalDate: string;
+
+  if (asctimeMatch) {
+    const [, weekday, month, day, time, year] = asctimeMatch;
+    const paddedDay = day?.padStart(2).replace(' ', '0');
+    canonicalDate = `${weekday}, ${paddedDay} ${month} ${year} ${time} GMT`;
+  } else if (rfc850Match) {
+    const [, weekday, day, month, yearSuffix, time] = rfc850Match;
+    const futureCutoff = new Date(headersAt);
+    if (!Number.isFinite(futureCutoff.getTime())) {
+      return null;
+    }
+
+    // Interpret a two-digit year more than 50 years ahead as its previous occurrence.
+    futureCutoff.setUTCFullYear(futureCutoff.getUTCFullYear() + 50);
+    const cutoffYear = futureCutoff.getUTCFullYear();
     let year = Math.floor(cutoffYear / 100) * 100 + Number(yearSuffix);
-    if (Date.parse(`${day} ${month} ${year} ${time} GMT`) > cutoff.getTime()) year -= 100;
-    canonical = `${weekday?.slice(0, 3)}, ${day} ${month} ${year} ${time} GMT`;
-    const parsed = new Date(canonical);
-    if (!Number.isFinite(parsed.getTime())) return null;
+    const candidateDateMs = Date.parse(`${day} ${month} ${year} ${time} GMT`);
+    if (candidateDateMs > futureCutoff.getTime()) {
+      year -= 100;
+    }
+
+    canonicalDate = `${weekday?.slice(0, 3)}, ${day} ${month} ${year} ${time} GMT`;
+    const parsed = new Date(canonicalDate);
+    if (!Number.isFinite(parsed.getTime())) {
+      return null;
+    }
+
     const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    if (weekdays[parsed.getUTCDay()] !== weekday) return null;
+    if (weekdays[parsed.getUTCDay()] !== weekday) {
+      return null;
+    }
   } else {
     return null;
   }
-  const parsed = new Date(canonical);
-  return Number.isFinite(parsed.getTime()) && parsed.toUTCString() === canonical
-    ? parsed.toISOString()
-    : null;
+
+  const parsed = new Date(canonicalDate);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toUTCString() !== canonicalDate) {
+    return null;
+  }
+
+  return parsed.toISOString();
 }
 
 function parseRetryAfter(
   values: readonly string[],
   headersAt: string,
 ): AttemptResponse['retryAfter'] {
-  const value = values.length === 1 ? values[0]?.trim() : undefined;
-  if (!value) return null;
+  if (values.length !== 1) {
+    return null;
+  }
+
+  const value = values[0]?.trim();
+  if (!value) {
+    return null;
+  }
+
   if (/^\d+$/.test(value)) {
     const seconds = Number(value);
-    return Number.isSafeInteger(seconds) ? { kind: 'delay_seconds', seconds } : null;
+    if (!Number.isSafeInteger(seconds)) {
+      return null;
+    }
+
+    return { kind: 'delay_seconds', seconds };
   }
+
   const at = parseHttpDate(value, headersAt);
-  return at === null ? null : { kind: 'http_date', at };
+  if (at === null) {
+    return null;
+  }
+
+  return { kind: 'http_date', at };
 }
 
 function notDispatched(reason: AttemptFailure): AttemptResult {
@@ -208,38 +264,54 @@ function notDispatched(reason: AttemptFailure): AttemptResult {
 
 function createAttemptDeadline(deps: HttpAttemptDeps, input: AttemptInput) {
   const controller = new AbortController();
-  let reason: 'cancelled' | 'timeout' | undefined;
-  const stop = (failure: 'cancelled' | 'timeout') => {
-    if (reason !== undefined) return;
-    reason = failure;
+  let interruptionReason: 'cancelled' | 'timeout' | undefined;
+
+  const stop = (reason: 'cancelled' | 'timeout') => {
+    if (interruptionReason !== undefined) {
+      return;
+    }
+
+    interruptionReason = reason;
     controller.abort();
   };
+
   const cancel = () => {
     stop('cancelled');
   };
   const remainingMs = () => input.deadlineMs - deps.elapsedMs();
-  const failure = () => {
-    if (input.signal.aborted) stop('cancelled');
-    else if (remainingMs() <= 0) stop('timeout');
-    return reason;
+
+  const checkInterruption = () => {
+    if (input.signal.aborted) {
+      stop('cancelled');
+    } else if (remainingMs() <= 0) {
+      stop('timeout');
+    }
+
+    return interruptionReason;
   };
+
   const signal = controller.signal;
-  const wait = <T>(operation: Promise<T>): Promise<T> => {
-    const { promise: interrupted, reject } = Promise.withResolvers<never>();
-    const rejectIfAborted = () => {
+  const waitFor = <T>(operation: Promise<T>): Promise<T> => {
+    const { promise: interruption, reject } = Promise.withResolvers<never>();
+    const onAbort = () => {
       reject(new Error('HTTP attempt interrupted'));
     };
-    signal.addEventListener('abort', rejectIfAborted, { once: true });
-    if (signal.aborted) rejectIfAborted();
-    return Promise.race([operation, interrupted]).finally(() => {
-      signal.removeEventListener('abort', rejectIfAborted);
+
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) {
+      onAbort();
+    }
+
+    return Promise.race([operation, interruption]).finally(() => {
+      signal.removeEventListener('abort', onAbort);
     });
   };
+
   return {
     signal,
-    failure,
-    wait,
-    arm() {
+    checkInterruption,
+    waitFor,
+    startTimer() {
       input.signal.addEventListener('abort', cancel, { once: true });
       return deps.scheduleTimeout(remainingMs(), () => {
         stop('timeout');
@@ -253,11 +325,15 @@ function createAttemptDeadline(deps: HttpAttemptDeps, input: AttemptInput) {
 }
 
 function getDeclaredLength(values: readonly string[]): number | null {
-  if (values.length === 0) return null;
+  if (values.length === 0) {
+    return null;
+  }
+
   const value = values[0]?.trim();
   if (values.length !== 1 || !value || !/^\d+$/.test(value)) {
     throw new Error('Invalid HTTP response length');
   }
+
   return Number(value);
 }
 
@@ -270,12 +346,14 @@ function checkJsonHeaders(response: DispatchResponse): AttemptFailure | null {
   if (response.contentType.length !== 1 || !jsonMediaType.test(contentType?.trim() ?? '')) {
     return 'invalid_media_type';
   }
+
   if (
     response.contentEncoding.length > 1 ||
     (encoding !== undefined && encoding.trim().toLowerCase() !== 'identity')
   ) {
     return 'invalid_encoding';
   }
+
   return null;
 }
 
@@ -285,234 +363,355 @@ function observeRejection<T>(promise: Promise<T>): Promise<T> {
   return promise;
 }
 
-function concatenateChunks(chunks: readonly Uint8Array[], size: number): Uint8Array {
-  const body = new Uint8Array(size);
-  let offset = 0;
+function concatenateChunks(chunks: readonly Uint8Array[], sizeBytes: number): Uint8Array {
+  const body = new Uint8Array(sizeBytes);
+  let offsetBytes = 0;
   for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.length;
+    body.set(chunk, offsetBytes);
+    offsetBytes += chunk.length;
   }
+
   return body;
+}
+
+interface AttemptExchange {
+  hasStarted: boolean;
+  isActive: boolean;
+  bodyReader: DispatchBodyReader | null;
+  responseMetadata: AttemptResponse | null;
+  dispatchedResponse: DispatchResponse | null;
+}
+
+function createDispatchAdmission(
+  deps: Pick<HttpAttemptDeps, 'dispatch' | 'now'>,
+  target: { url: URL; address: string },
+  deadline: ReturnType<typeof createAttemptDeadline>,
+  exchange: AttemptExchange,
+) {
+  let isOpen = true;
+
+  const acceptHeaders = (response: DispatchResponse): DispatchResponse => {
+    if (!exchange.isActive) {
+      response.body.close();
+      throw new Error('HTTP response arrived after attempt completion');
+    }
+
+    // Keep the reader for cleanup even if capturing or validating the headers fails.
+    exchange.bodyReader = response.body;
+    const headersAt = deps.now();
+    if (!Number.isInteger(response.status) || response.status < 200 || response.status > 599) {
+      throw new Error('Invalid HTTP response status');
+    }
+
+    // The authorizer can hold this response before returning its decision.
+    exchange.responseMetadata = {
+      status: response.status,
+      headersAt,
+      retryAfter: parseRetryAfter(response.retryAfter, headersAt),
+    };
+    exchange.dispatchedResponse = response;
+    return response;
+  };
+
+  const start = (): Promise<DispatchResponse> => {
+    if (!isOpen || exchange.hasStarted || deadline.checkInterruption()) {
+      return observeRejection(Promise.reject(new Error('HTTP dispatch is no longer authorized')));
+    }
+
+    // Mark the attempt before dispatch. The call must start synchronously under admission.
+    exchange.hasStarted = true;
+    try {
+      const { url, address } = target;
+      const delivery = deps.dispatch({
+        url: url.href,
+        serverName: url.hostname,
+        address,
+        headers: REQUEST_HEADERS,
+        signal: deadline.signal,
+      });
+      return observeRejection(delivery.then(acceptHeaders));
+    } catch (error) {
+      const failure =
+        error instanceof Error ? error : new Error('HTTPS dispatch failed', { cause: error });
+      return observeRejection(Promise.reject(failure));
+    }
+  };
+
+  const close = () => {
+    isOpen = false;
+  };
+
+  return { start, close };
 }
 
 export function createHttpAttempt(
   deps: HttpAttemptDeps,
 ): (input: AttemptInput) => Promise<AttemptResult> {
-  return async (provided) => {
-    const input = { ...provided };
-    if (input.signal.aborted) return notDispatched('cancelled');
+  return async (attemptInput) => {
+    const input = { ...attemptInput };
+    if (input.signal.aborted) {
+      return notDispatched('cancelled');
+    }
+
     if (!Number.isFinite(input.deadlineMs) || input.deadlineMs > Number.MAX_SAFE_INTEGER) {
       return notDispatched('invalid_target');
     }
+
     if (!Number.isSafeInteger(input.maxBodyBytes) || input.maxBodyBytes <= 0) {
       return notDispatched('body_limit');
     }
 
     const deadline = createAttemptDeadline(deps, input);
-    const initialFailure = deadline.failure();
-    if (initialFailure) return notDispatched(initialFailure);
+    const initialInterruption = deadline.checkInterruption();
+    if (initialInterruption) {
+      return notDispatched(initialInterruption);
+    }
 
-    const exchange: {
-      started: boolean;
-      active: boolean;
-      reader: DispatchBodyReader | null;
-      response: AttemptResponse | null;
-      dispatched: DispatchResponse | null;
-    } = { started: false, active: true, reader: null, response: null, dispatched: null };
+    const exchange: AttemptExchange = {
+      hasStarted: false,
+      isActive: true,
+      bodyReader: null,
+      responseMetadata: null,
+      dispatchedResponse: null,
+    };
     let bytesRead = 0;
-    let clearTimeout: (() => void) | undefined;
-    const fail = (reason: AttemptFailure): AttemptResult =>
-      exchange.started
-        ? { kind: 'failed', reason, bytesRead, response: exchange.response }
-        : notDispatched(reason);
+    let clearAttemptTimer: (() => void) | undefined;
+
+    const fail = (reason: AttemptFailure): AttemptResult => {
+      if (!exchange.hasStarted) {
+        return notDispatched(reason);
+      }
+
+      return { kind: 'failed', reason, bytesRead, response: exchange.responseMetadata };
+    };
 
     try {
       const url = parseTarget(input.request, input.attemptId);
-      if (url === null) return fail('invalid_target');
+      if (url === null) {
+        return fail('invalid_target');
+      }
+
       const { source, phase } = input.request;
       if (!deps.isAllowedTarget({ source, phase, url: new URL(url) })) {
         return fail('invalid_target');
       }
-      const beforeLookup = deadline.failure();
-      if (beforeLookup) return fail(beforeLookup);
-      clearTimeout = deadline.arm();
-      const afterTimer = deadline.failure();
-      if (afterTimer) return fail(afterTimer);
 
-      const addresses = await deadline.wait(deps.lookup(url.hostname, deadline.signal));
-      const afterLookup = deadline.failure();
-      if (afterLookup) return fail(afterLookup);
-      const address = addresses[0];
-      if (address === undefined || !addresses.every(isPublicAddress)) {
+      const interruptionBeforeLookup = deadline.checkInterruption();
+      if (interruptionBeforeLookup) {
+        return fail(interruptionBeforeLookup);
+      }
+
+      clearAttemptTimer = deadline.startTimer();
+      const interruptionAfterTimer = deadline.checkInterruption();
+      if (interruptionAfterTimer) {
+        return fail(interruptionAfterTimer);
+      }
+
+      const resolvedAddresses = await deadline.waitFor(deps.lookup(url.hostname, deadline.signal));
+      const interruptionAfterLookup = deadline.checkInterruption();
+      if (interruptionAfterLookup) {
+        return fail(interruptionAfterLookup);
+      }
+
+      // Reject the entire lookup result if any address is prohibited, then pin one address.
+      const pinnedAddress = resolvedAddresses[0];
+      if (pinnedAddress === undefined || !resolvedAddresses.every(isPublicAddress)) {
         return fail('address_blocked');
       }
 
-      let admissionOpen = true;
-      const start = (): Promise<DispatchResponse> => {
-        if (!admissionOpen || exchange.started || deadline.failure()) {
-          return observeRejection(
-            Promise.reject(new Error('HTTP dispatch is no longer authorized')),
-          );
-        }
-        exchange.started = true;
-        try {
-          const delivery = deps
-            .dispatch({
-              url: url.href,
-              serverName: url.hostname,
-              address,
-              headers: REQUEST_HEADERS,
-              signal: deadline.signal,
-            })
-            .then((response) => {
-              if (!exchange.active) {
-                response.body.close();
-                throw new Error('HTTP response arrived after attempt completion');
-              }
-              exchange.reader = response.body;
-              const headersAt = deps.now();
-              if (
-                !Number.isInteger(response.status) ||
-                response.status < 200 ||
-                response.status > 599
-              ) {
-                throw new Error('Invalid HTTP response status');
-              }
-              exchange.response = {
-                status: response.status,
-                headersAt,
-                retryAfter: parseRetryAfter(response.retryAfter, headersAt),
-              };
-              exchange.dispatched = response;
-              return response;
-            });
-          return observeRejection(delivery);
-        } catch (error) {
-          const failure =
-            error instanceof Error ? error : new Error('HTTPS dispatch failed', { cause: error });
-          return observeRejection(Promise.reject(failure));
-        }
-      };
-
+      const dispatchAdmission = createDispatchAdmission(
+        deps,
+        { url, address: pinnedAddress },
+        deadline,
+        exchange,
+      );
       let decision: Awaited<ReturnType<AuthorizeDispatch>>;
       try {
-        const beforeAdmission = deadline.failure();
-        if (beforeAdmission) return fail(beforeAdmission);
-        const admission = input.authorizeAndStart(start).finally(() => {
-          admissionOpen = false;
-        });
-        decision = await deadline.wait(admission);
+        const interruptionBeforeAdmission = deadline.checkInterruption();
+        if (interruptionBeforeAdmission) {
+          return fail(interruptionBeforeAdmission);
+        }
+
+        const admission = input.authorizeAndStart(dispatchAdmission.start);
+        // Close the window on settlement and also when cancellation interrupts the wait.
+        decision = await deadline.waitFor(admission.finally(dispatchAdmission.close));
       } finally {
-        admissionOpen = false;
-      }
-      const afterAdmission = deadline.failure();
-      if (afterAdmission) return fail(afterAdmission);
-      if (!decision.started) {
-        const refusal = attemptFailureSchema.safeParse(decision.reason);
-        return fail(refusal.success ? refusal.data : 'admission_refused');
+        dispatchAdmission.close();
       }
 
-      const { dispatched, reader, response } = exchange;
+      const interruptionAfterAdmission = deadline.checkInterruption();
+      if (interruptionAfterAdmission) {
+        return fail(interruptionAfterAdmission);
+      }
+
+      if (!decision.started) {
+        const refusal = attemptFailureSchema.safeParse(decision.reason);
+        if (refusal.success) {
+          return fail(refusal.data);
+        }
+
+        return fail('admission_refused');
+      }
+
+      const { dispatchedResponse, bodyReader, responseMetadata } = exchange;
+      // Only the response delivered by this attempt can authorize a body read.
       if (
-        dispatched === null ||
-        decision.response !== dispatched ||
-        reader === null ||
-        response === null
+        dispatchedResponse === null ||
+        decision.response !== dispatchedResponse ||
+        bodyReader === null ||
+        responseMetadata === null
       ) {
         return fail('admission_refused');
       }
-      if (response.status >= 300 && response.status < 400) return fail('redirect');
-      const isJson = response.status < 300;
-      if (isJson) {
-        const invalidHeaders = checkJsonHeaders(dispatched);
-        if (invalidHeaders) return fail(invalidHeaders);
-      }
-      const declaredLength = getDeclaredLength(dispatched.contentLength);
-      if (declaredLength !== null && declaredLength > input.maxBodyBytes) return fail('body_limit');
 
-      const chunks: Uint8Array[] = [];
-      while (bytesRead < input.maxBodyBytes && !reader.isExhausted()) {
-        const beforeRead = deadline.failure();
-        if (beforeRead) return fail(beforeRead);
+      const { status } = responseMetadata;
+      if (status >= 300 && status < 400) {
+        return fail('redirect');
+      }
+
+      const isSuccessStatus = status < 300;
+      if (isSuccessStatus) {
+        const invalidHeaders = checkJsonHeaders(dispatchedResponse);
+        if (invalidHeaders) {
+          return fail(invalidHeaders);
+        }
+      }
+
+      const declaredLength = getDeclaredLength(dispatchedResponse.contentLength);
+      if (declaredLength !== null && declaredLength > input.maxBodyBytes) {
+        return fail('body_limit');
+      }
+
+      const bodyChunks: Uint8Array[] = [];
+      while (bytesRead < input.maxBodyBytes && !bodyReader.isExhausted()) {
+        const interruptionBeforeRead = deadline.checkInterruption();
+        if (interruptionBeforeRead) {
+          return fail(interruptionBeforeRead);
+        }
+
         const remainingBytes = input.maxBodyBytes - bytesRead;
-        const chunk = await deadline.wait(reader.read(remainingBytes, deadline.signal));
-        if (chunk === null) break;
-        if (chunk.length === 0 || chunk.length > remainingBytes) return fail('transport');
+        const chunk = await deadline.waitFor(bodyReader.read(remainingBytes, deadline.signal));
+        if (chunk === null) {
+          break;
+        }
+
+        if (chunk.length === 0 || chunk.length > remainingBytes) {
+          return fail('transport');
+        }
+
         bytesRead += chunk.length;
-        if (isJson) chunks.push(chunk);
+        if (isSuccessStatus) {
+          bodyChunks.push(chunk);
+        }
       }
 
-      const afterRead = deadline.failure();
-      if (afterRead) return fail(afterRead);
-      if (!reader.isExhausted())
-        return fail(bytesRead === input.maxBodyBytes ? 'body_limit' : 'transport');
-      if (declaredLength !== null && bytesRead !== declaredLength) return fail('transport');
-      if (!isJson) return { kind: 'http_error', response, bytesRead };
-      return { kind: 'json_body', response, bytesRead, body: concatenateChunks(chunks, bytesRead) };
+      const interruptionAfterRead = deadline.checkInterruption();
+      if (interruptionAfterRead) {
+        return fail(interruptionAfterRead);
+      }
+
+      // At the byte limit, confirm framing without consuming another byte.
+      if (!bodyReader.isExhausted()) {
+        if (bytesRead === input.maxBodyBytes) {
+          return fail('body_limit');
+        }
+
+        return fail('transport');
+      }
+
+      if (declaredLength !== null && bytesRead !== declaredLength) {
+        return fail('transport');
+      }
+
+      if (!isSuccessStatus) {
+        return { kind: 'http_error', response: responseMetadata, bytesRead };
+      }
+
+      const body = concatenateChunks(bodyChunks, bytesRead);
+      return { kind: 'json_body', response: responseMetadata, bytesRead, body };
     } catch {
-      return fail(deadline.failure() ?? 'transport');
+      return fail(deadline.checkInterruption() ?? 'transport');
     } finally {
-      exchange.active = false;
+      exchange.isActive = false;
       deadline.dispose();
-      clearTimeout?.();
-      exchange.reader?.close();
+      clearAttemptTimer?.();
+      exchange.bodyReader?.close();
     }
   };
 }
 
 function createNodeBodyReader(message: IncomingMessage): DispatchBodyReader {
-  let closed = false;
-  const isExhausted = () =>
-    message.complete &&
-    message.readableLength === 0 &&
-    !message.readableAborted &&
-    !message.errored;
+  let isClosed = false;
+
+  const isExhausted = () => {
+    // Node can finish parsing the message while entity bytes are still buffered.
+    return (
+      message.complete &&
+      message.readableLength === 0 &&
+      !message.readableAborted &&
+      !message.errored
+    );
+  };
 
   // An error can arrive between reads, while admission is still pending or during close.
   message.on('error', () => undefined);
+
   return {
     isExhausted,
     close() {
-      if (closed) return;
-      closed = true;
+      if (isClosed) {
+        return;
+      }
+
+      isClosed = true;
       message.destroy();
     },
+
     read(maxBytes, signal) {
       return new Promise((resolve, reject) => {
         if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
           reject(new Error('A positive HTTP read size is required'));
           return;
         }
-        const cleanup = () => {
-          message.off('readable', read);
-          message.off('end', read);
-          message.off('close', read);
-          message.off('error', read);
-          signal.removeEventListener('abort', read);
+
+        const removeReadListeners = () => {
+          message.off('readable', settleRead);
+          message.off('end', settleRead);
+          message.off('close', settleRead);
+          message.off('error', settleRead);
+          signal.removeEventListener('abort', settleRead);
         };
-        const read = () => {
-          if (!closed && !signal.aborted && message.readableLength > 0) {
-            const chunk: unknown = message.read(Math.min(maxBytes, message.readableLength));
+
+        const settleRead = () => {
+          // Deliver buffered bytes before reporting an incomplete stream.
+          if (!isClosed && !signal.aborted && message.readableLength > 0) {
+            const bytesToRead = Math.min(maxBytes, message.readableLength);
+            const chunk: unknown = message.read(bytesToRead);
             if (chunk instanceof Uint8Array) {
-              cleanup();
+              removeReadListeners();
               resolve(chunk);
               return;
             }
           }
-          if (!closed && !signal.aborted && isExhausted()) {
-            cleanup();
+
+          if (!isClosed && !signal.aborted && isExhausted()) {
+            removeReadListeners();
             resolve(null);
-          } else if (closed || signal.aborted || message.destroyed || message.errored) {
-            cleanup();
+            return;
+          }
+
+          if (isClosed || signal.aborted || message.destroyed || message.errored) {
+            removeReadListeners();
             reject(new Error('HTTP response ended before complete framing'));
           }
         };
-        message.on('readable', read);
-        message.once('end', read);
-        message.once('close', read);
-        message.once('error', read);
-        signal.addEventListener('abort', read, { once: true });
-        read();
+
+        message.on('readable', settleRead);
+        message.once('end', settleRead);
+        message.once('close', settleRead);
+        message.once('error', settleRead);
+        signal.addEventListener('abort', settleRead, { once: true });
+        settleRead();
       });
     },
   };
@@ -520,19 +719,47 @@ function createNodeBodyReader(message: IncomingMessage): DispatchBodyReader {
 
 export function createNodeHttpsDispatch(options?: { ca?: string }): HttpsDispatch {
   const ca = options?.ca;
-  return ({ url, address, serverName, headers, signal }) =>
-    new Promise((resolve, reject) => {
+
+  return ({ url, address, serverName, headers, signal }) => {
+    return new Promise((resolve, reject) => {
       signal.throwIfAborted();
+
       const family = isIP(address);
-      if (family === 0 || address.includes('%')) throw new Error('A pinned IP address is required');
+      if (family === 0 || address.includes('%')) {
+        throw new Error('A pinned IP address is required');
+      }
+
       const target = parseHttpsUrl(url);
       if (target?.hostname !== serverName) {
         throw new Error('Invalid HTTPS server identity');
       }
+
+      const handleResponse = (message: IncomingMessage) => {
+        const body = createNodeBodyReader(message);
+        const status = message.statusCode;
+        if (status === undefined) {
+          body.close();
+          reject(new Error('Missing HTTP response status'));
+          return;
+        }
+
+        // Preserve repeated values for the HTTP policy checks.
+        const distinctHeaders = message.headersDistinct;
+        resolve({
+          status,
+          retryAfter: distinctHeaders['retry-after'] ?? [],
+          contentType: distinctHeaders['content-type'] ?? [],
+          contentEncoding: distinctHeaders['content-encoding'] ?? [],
+          contentLength: distinctHeaders['content-length'] ?? [],
+          body,
+        });
+      };
+
       const request = httpsRequest(
         target,
         {
           method: 'GET',
+          // A per-request agent avoids connection reuse and the global proxy configuration.
           agent: false,
           // An explicit family disables Node's automatic alternate address selection.
           family,
@@ -545,25 +772,9 @@ export function createNodeHttpsDispatch(options?: { ca?: string }): HttpsDispatc
           headers: { ...headers, host: target.host },
           signal,
         },
-        (message) => {
-          const body = createNodeBodyReader(message);
-          const status = message.statusCode;
-          if (status === undefined) {
-            body.close();
-            reject(new Error('Missing HTTP response status'));
-            return;
-          }
-          const distinct = message.headersDistinct;
-          resolve({
-            status,
-            retryAfter: distinct['retry-after'] ?? [],
-            contentType: distinct['content-type'] ?? [],
-            contentEncoding: distinct['content-encoding'] ?? [],
-            contentLength: distinct['content-length'] ?? [],
-            body,
-          });
-        },
+        handleResponse,
       );
+
       request.on('error', reject);
       request.once('close', () => {
         reject(new Error('HTTPS request closed before response headers'));
@@ -572,6 +783,8 @@ export function createNodeHttpsDispatch(options?: { ca?: string }): HttpsDispatc
         socket.destroy();
         reject(new Error('Unexpected HTTPS protocol upgrade'));
       });
+
       request.end();
     });
+  };
 }
