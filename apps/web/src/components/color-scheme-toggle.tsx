@@ -32,7 +32,11 @@ export function ColorSchemeToggle() {
       }}
     >
       {MODES.map((value) => (
-        <ToggleButton key={value} value={value} sx={{ textTransform: 'capitalize', px: 1.5 }}>
+        <ToggleButton
+          key={value}
+          value={value}
+          sx={{ textTransform: 'capitalize', px: 1.5 }}
+        >
           {value}
         </ToggleButton>
       ))}

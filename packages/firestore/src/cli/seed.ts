@@ -1,9 +1,15 @@
 import { loadRuntimeConfig } from '@job-scout/core';
 import { createFirestore } from '../client.ts';
 import { assertLocalEmulatorTarget, probeEmulator } from '../emulator.ts';
-import { loadSyntheticVacancyDataset, seedSyntheticVacancies } from '../seed.ts';
+import {
+  loadSyntheticVacancyDataset,
+  seedSyntheticVacancies,
+} from '../seed.ts';
 
-const datasetUrl = new URL('../../../../fixtures/synthetic-vacancies.json', import.meta.url);
+const datasetUrl = new URL(
+  '../../../../fixtures/synthetic-vacancies.json',
+  import.meta.url,
+);
 
 try {
   const config = loadRuntimeConfig(process.env);
@@ -11,7 +17,9 @@ try {
   await probeEmulator(target);
   const dataset = await loadSyntheticVacancyDataset(datasetUrl);
   const db = createFirestore(config);
-  const count = await seedSyntheticVacancies(db, dataset).finally(() => db.terminate());
+  const count = await seedSyntheticVacancies(db, dataset).finally(() =>
+    db.terminate(),
+  );
   console.log(
     JSON.stringify({
       severity: 'INFO',

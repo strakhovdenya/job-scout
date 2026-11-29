@@ -10,13 +10,22 @@ Closes #<number>. For expressly authorized work without an Issue, link the appro
 
 Name affected modules, public contracts and ADRs. Explain material departures from the approved plan.
 
+## GREEN-to-REFACTOR review
+
+Record the review findings and their disposition, including any structure retained with
+reasoning. Link evidence for preserving behavior and contracts. For a controlled
+migration, identify its commit and show the scope and exact limits of any exceptions.
+
 ## Acceptance criteria and test evidence
 
 Map criteria to evidence on the PR head. Record exact commands, outcomes and failures or omitted checks with reasons.
 
 ## Frozen test baseline and CI
 
-Link the Test Engineer handoff and approved Issue revision. Record the frozen SHA, protected path comparison result, supplementary tests, latest PR head SHA and actual GitHub Actions status. For a proportionate exception, record the reason and applicable checks.
+Link the Test Engineer handoff and approved Issue revision. Record the frozen SHA,
+protected path comparison result, discovery review, supplementary tests, toolchain,
+latest PR head SHA and actual GitHub Actions status. For a proportionate exception,
+record the reason and applicable checks.
 
 ## Risks, limitations and manual verification
 

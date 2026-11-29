@@ -11,4 +11,10 @@ description: Route one approved JobScout Issue through independent test and impl
 4. Review the diff against the approved contract, then apply `code-review` and `implementation-verification`. Record actual criteria status, frozen baseline integrity and test evidence. Keep owner checks visible and preserve the approved body; do not silently rewrite criteria after implementation.
 5. In Session 2 or a documented exception, commit in English with a Conventional Commit, push to the authorized remote branch, then create the authorized PR using the [template](../../../.github/pull_request_template.md). Link the Issue with `Closes #N` when appropriate and verify the PR head and CI. Never force-push, bypass branch protection or automatically merge. Leave issue closure to merge. Report unblocked work and stop before starting it.
 
-The [development workflow](../../../docs/development.md) defines approval and enforcement boundaries.
+Both engineering roles load [clean-code-ts-react](../clean-code-ts-react/SKILL.md)
+and [code-simplifier](../code-simplifier/SKILL.md). Record the pre-freeze
+craftsmanship review in Session 1 and the separate GREEN-to-REFACTOR review
+before final verification in Session 2.
+
+The [development workflow](../../../docs/development.md) defines approval and
+enforcement boundaries. The owner reviews the latest head before merge.

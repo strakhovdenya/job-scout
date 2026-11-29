@@ -8,8 +8,10 @@ function parseHttpDate(value: string, headersAt: string): string | null {
   }
 
   // Convert the two obsolete HTTP date formats to IMF-fixdate before checking the calendar.
-  const asctimeMatch = /^(\w{3}) (\w{3}) ( [1-9]|\d{2}) (\d{2}:\d{2}:\d{2}) (\d{4})$/.exec(value);
-  const rfc850Match = /^(\w+), (\d{2})-(\w{3})-(\d{2}) (\d{2}:\d{2}:\d{2}) GMT$/.exec(value);
+  const asctimeMatch =
+    /^(\w{3}) (\w{3}) ( [1-9]|\d{2}) (\d{2}:\d{2}:\d{2}) (\d{4})$/.exec(value);
+  const rfc850Match =
+    /^(\w+), (\d{2})-(\w{3})-(\d{2}) (\d{2}:\d{2}:\d{2}) GMT$/.exec(value);
   let canonicalDate: string;
 
   if (asctimeMatch) {
@@ -38,7 +40,15 @@ function parseHttpDate(value: string, headersAt: string): string | null {
       return null;
     }
 
-    const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const weekdays = [
+      'Sunday',
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+    ];
     if (weekdays[parsed.getUTCDay()] !== weekday) {
       return null;
     }
@@ -47,7 +57,10 @@ function parseHttpDate(value: string, headersAt: string): string | null {
   }
 
   const parsed = new Date(canonicalDate);
-  if (!Number.isFinite(parsed.getTime()) || parsed.toUTCString() !== canonicalDate) {
+  if (
+    !Number.isFinite(parsed.getTime()) ||
+    parsed.toUTCString() !== canonicalDate
+  ) {
     return null;
   }
 
@@ -88,7 +101,9 @@ export function inspectBodyHeaders(
   response: DispatchResponse,
   requiresJson: boolean,
   maxBodyBytes: number,
-): { ok: true; declaredLength: number | null } | { ok: false; reason: AttemptFailure } {
+):
+  | { ok: true; declaredLength: number | null }
+  | { ok: false; reason: AttemptFailure } {
   if (requiresJson) {
     const invalidHeaders = checkJsonHeaders(response);
     if (invalidHeaders) {
@@ -123,7 +138,10 @@ function checkJsonHeaders(response: DispatchResponse): AttemptFailure | null {
   // A single JSON media type may carry token or quoted-string parameters.
   const jsonMediaType =
     /^application\/json(?:[ \t]*;[ \t]*[!#$%&'*+.^_`|~0-9a-z-]+=(?:[!#$%&'*+.^_`|~0-9a-z-]+|"(?:[^"\\\r\n]|\\[^\r\n])*"))*$/i;
-  if (response.contentType.length !== 1 || !jsonMediaType.test(contentType?.trim() ?? '')) {
+  if (
+    response.contentType.length !== 1 ||
+    !jsonMediaType.test(contentType?.trim() ?? '')
+  ) {
     return 'invalid_media_type';
   }
 

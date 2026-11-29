@@ -36,11 +36,18 @@ export function createFirestore(
 }
 
 /** Lightweight connectivity probe: one bounded RPC, no document reads. */
-export async function checkFirestoreConnectivity(db: Firestore, timeoutMs = 5_000): Promise<void> {
+export async function checkFirestoreConnectivity(
+  db: Firestore,
+  timeoutMs = 5_000,
+): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(new Error(`Firestore connectivity check timed out after ${timeoutMs} ms.`));
+      reject(
+        new Error(
+          `Firestore connectivity check timed out after ${timeoutMs} ms.`,
+        ),
+      );
     }, timeoutMs);
   });
   try {

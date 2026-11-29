@@ -7,7 +7,8 @@ try {
   console.log(
     JSON.stringify({
       severity: 'INFO',
-      message: 'Deleted all documents in the local Firestore emulator database.',
+      message:
+        'Deleted all documents in the local Firestore emulator database.',
       projectId: config.googleCloudProject,
     }),
   );

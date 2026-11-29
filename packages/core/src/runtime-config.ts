@@ -9,7 +9,11 @@ export type AppEnvironment = z.infer<typeof appEnvironmentSchema>;
  * live_sources: permitted vacancy APIs, local Firestore, mock AI.
  * live_integration: permitted vacancy APIs and explicitly enabled AI providers with bounded budgets.
  */
-export const PROVIDER_MODES = ['offline', 'live_sources', 'live_integration'] as const;
+export const PROVIDER_MODES = [
+  'offline',
+  'live_sources',
+  'live_integration',
+] as const;
 export const providerModeSchema = z.enum(PROVIDER_MODES);
 export type ProviderMode = z.infer<typeof providerModeSchema>;
 
@@ -36,7 +40,8 @@ const rawRuntimeEnvSchema = z.object({
 });
 
 export type FirestoreTarget =
-  { readonly mode: 'emulator'; readonly emulatorHost: string } | { readonly mode: 'cloud' };
+  | { readonly mode: 'emulator'; readonly emulatorHost: string }
+  | { readonly mode: 'cloud' };
 
 export interface AiBudget {
   readonly maxRequestsPerRun: number;
@@ -63,7 +68,8 @@ export class RuntimeConfigError extends Error {
   }
 }
 
-const HOST_PORT_PATTERN = /^[A-Za-z0-9.-]+:\d{1,5}$|^\[[0-9A-Fa-f:]+\]:\d{1,5}$/;
+const HOST_PORT_PATTERN =
+  /^[A-Za-z0-9.-]+:\d{1,5}$|^\[[0-9A-Fa-f:]+\]:\d{1,5}$/;
 
 function isEmulatorAddress(value: string): boolean {
   if (!HOST_PORT_PATTERN.test(value) || !URL.canParse(`http://${value}`)) {
@@ -83,14 +89,17 @@ export function loadRuntimeConfig(
   const parsed = rawRuntimeEnvSchema.safeParse(env);
   if (!parsed.success) {
     throw new RuntimeConfigError(
-      parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+      parsed.error.issues.map(
+        (issue) => `${issue.path.join('.')}: ${issue.message}`,
+      ),
     );
   }
   const raw = parsed.data;
   const issues: string[] = [];
   const isProduction = raw.JOBSCOUT_ENV === 'production';
   const providerMode =
-    raw.JOBSCOUT_PROVIDER_MODE ?? (isProduction ? 'live_integration' : 'offline');
+    raw.JOBSCOUT_PROVIDER_MODE ??
+    (isProduction ? 'live_integration' : 'offline');
   const mockAuth = raw.JOBSCOUT_MOCK_AUTH === 'true';
   const project = raw.GOOGLE_CLOUD_PROJECT;
   const emulatorHost = raw.FIRESTORE_EMULATOR_HOST;
@@ -112,11 +121,15 @@ export function loadRuntimeConfig(
       );
     }
     if (project?.startsWith(DEMO_PROJECT_PREFIX) === true) {
-      issues.push(`Production must not use a "${DEMO_PROJECT_PREFIX}" emulator project.`);
+      issues.push(
+        `Production must not use a "${DEMO_PROJECT_PREFIX}" emulator project.`,
+      );
     }
   } else {
     if (emulatorHost === undefined) {
-      issues.push(`FIRESTORE_EMULATOR_HOST is required in the ${raw.JOBSCOUT_ENV} environment.`);
+      issues.push(
+        `FIRESTORE_EMULATOR_HOST is required in the ${raw.JOBSCOUT_ENV} environment.`,
+      );
     } else if (!isEmulatorAddress(emulatorHost)) {
       issues.push('FIRESTORE_EMULATOR_HOST must have the form host:port.');
     }
@@ -149,7 +162,10 @@ export function loadRuntimeConfig(
     providerMode,
     mockAuth,
     googleCloudProject: project,
-    firestore: emulatorHost === undefined ? { mode: 'cloud' } : { mode: 'emulator', emulatorHost },
+    firestore:
+      emulatorHost === undefined
+        ? { mode: 'cloud' }
+        : { mode: 'emulator', emulatorHost },
     aiBudget,
   };
 }

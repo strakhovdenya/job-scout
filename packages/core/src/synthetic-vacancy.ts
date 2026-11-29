@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { remoteFromGermanySchema, screeningOutcomeSchema } from './screening.ts';
+import {
+  remoteFromGermanySchema,
+  screeningOutcomeSchema,
+} from './screening.ts';
 
 /**
  * Synthetic, hand-written vacancies used for emulator seeding and future screening
@@ -31,7 +34,10 @@ export const syntheticVacancySchema = z.object({
     outcome: screeningOutcomeSchema,
     remoteFromGermany: remoteFromGermanySchema,
     statedLanguages: z.array(
-      z.object({ language: z.string().min(2), requirement: z.enum(['required', 'preferred']) }),
+      z.object({
+        language: z.string().min(2),
+        requirement: z.enum(['required', 'preferred']),
+      }),
     ),
     notes: z.string().trim().min(1),
   }),

@@ -1,6 +1,6 @@
 # JobScout skill inventory
 
-Thirty-two repository-local skills live under `.agents/skills/<name>/SKILL.md` with
+Thirty-four repository-local skills live under `.agents/skills/<name>/SKILL.md` with
 `name` and `description` front matter. [OpenAI's skill documentation](https://learn.chatgpt.com/docs/build-skills)
 describes repository discovery. Names identify the local skills, even when the environment
 also offers global skills in the selector. Static means covered by `pnpm lint:skills`
@@ -39,6 +39,8 @@ from `skills/list`. That check predates the M1.2 role skills and did not run the
 | `test-engineer`               | Independent tests and frozen baseline  | Session 1 for an approved functional Issue        | Custom, JobScout M1.2                                                                 | Test-only commit, RED evidence and owner handoff                                             | Static     |
 | `implementation-engineer`     | Implement against frozen tests         | Fresh session after owner handoff review          | Custom, JobScout M1.2                                                                 | Baseline comparison, final PR and owner review                                               | Static     |
 | `code-review`                 | Scoped read-only review                | Review correctness and regression risk            | Custom adaptation, [Dark Factory 0.1.3][df]; no upstream redistribution license found | Independently written for Codex with repository contracts                                    | Static     |
+| `clean-code-ts-react`         | Cohesion, boundaries and test clarity  | New or edited JS, TS, React and tests; both roles | Adapted [Clean Code 1.0.2][clean-code], MIT                                           | JobScout design guidance and three local examples                                            | Static     |
+| `code-simplifier`             | Readability and safe refactors         | Both engineering roles and scoped refactors       | Adapted [Code Simplifier 1.0.7][simplifier], MIT                                      | Pre-freeze and GREEN-to-REFACTOR reviews with three local examples                           | Static     |
 | `material-ui-styling`         | MUI v9 scope, tokens and slots         | Styling and theme decisions                       | Imported [Material UI 1.0.0][mui], MIT                                                | Preserve guide and reference as local files                                                  | Static     |
 | `playwright`                  | Browser verification and snapshots     | Local UI evidence                                 | Imported [OpenAI Playwright][pw], Apache-2.0; Microsoft notice                        | Retain CLI/workflow references; remove globals and auto-downloading wrapper                  | Static     |
 | `terraform-style-guide`       | HCL naming and security                | Terraform authoring and review                    | Imported [HashiCorp][tf], MPL-2.0                                                     | Preserve style/security references; apply GCP scope, existing versions and explicit approval | Static     |
@@ -50,6 +52,37 @@ from `skills/list`. That check predates the M1.2 role skills and did not run the
 [pw]: https://github.com/openai/skills/tree/49f948faa9258a0c61caceaf225e179651397431/skills/.curated/playwright
 [tf]: https://github.com/hashicorp/agent-skills/tree/5e30fa5c867ba6777c37e4206babfd08049c396f/plugins/terraform/skills/terraform-style-guide
 [react]: https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/react-best-practices
+[clean-code]: https://github.com/pproenca/dot-skills/tree/cf93c57cac89d6fc3e4194686000411567f5caf3/skills/.experimental/clean-code-ts-react
+[simplifier]: https://github.com/pproenca/dot-skills/tree/cf93c57cac89d6fc3e4194686000411567f5caf3/skills/.curated/code-simplifier
+
+## Craftsmanship skill provenance and routing
+
+Both independent engineering roles use both skills. The Test Engineer applies them
+before freezing. The Implementation Engineer applies them while writing code and in
+the separate GREEN-to-REFACTOR review. The [workflow](development.md#craftsmanship-reviews)
+defines the evidence to record. [Engineering standards](engineering-standards.md)
+are the source of binding rules.
+
+Both adaptations come from `pproenca/dot-skills` at
+`cf93c57cac89d6fc3e4194686000411567f5caf3`:
+
+- **[Clean Code 1.0.2][clean-code]**, from `skills/.experimental/clean-code-ts-react`.
+  Replaces the experimental catalog with JobScout guidance and examples for
+  [module cohesion](../.agents/skills/clean-code-ts-react/references/module-cohesion.md),
+  [readable boundaries](../.agents/skills/clean-code-ts-react/references/readable-boundaries.md)
+  and [test readability](../.agents/skills/clean-code-ts-react/references/test-readability.md).
+  The complete [MIT notice](../.agents/skills/clean-code-ts-react/LICENSE) is retained.
+- **[Code Simplifier 1.0.7][simplifier]**, from `skills/.curated/code-simplifier`.
+  Uses AGENTS.md for context and applies the two-session review procedure with examples for
+  [control flow](../.agents/skills/code-simplifier/references/control-flow.md),
+  [helpers and reuse](../.agents/skills/code-simplifier/references/helpers-and-reuse.md)
+  and [behavior-preserving refactors](../.agents/skills/code-simplifier/references/behavior-preserving-refactor.md).
+  The complete [MIT notice](../.agents/skills/code-simplifier/LICENSE) is retained.
+
+The [Home Budget guidance](https://github.com/strakhovdenya/home-budget/blob/15612183ea529d7b21a82ee69e42831611eccfa7/AGENTS.md)
+at `15612183ea529d7b21a82ee69e42831611eccfa7` informed scope discipline, frozen
+test protection and the readability review. The examples and workflow here use
+JobScout contracts and require no external runtime.
 
 ## Dark Factory source resolution
 

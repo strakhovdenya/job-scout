@@ -16,7 +16,7 @@ Never claim a check passed unless it ran in this session and you saw it pass.
 
 | When                                                      | Command                                                                                                                                       |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| always                                                    | `pnpm format:check` (fix with `pnpm format`)                                                                                                  |
+| always                                                    | `pnpm format:check` (use `pnpm exec prettier --write <authorized-paths>` for fixes)                                                           |
 | always                                                    | `pnpm lint`                                                                                                                                   |
 | always                                                    | `pnpm typecheck`                                                                                                                              |
 | always                                                    | `pnpm test`                                                                                                                                   |
@@ -30,6 +30,11 @@ Never claim a check passed unless it ran in this session and you saw it pass.
 `pnpm check` includes formatting, lint, architecture, skills, typecheck and unit tests. For issue changes also validate the canonical contract. Verify Worker images with `sh scripts/smoke-worker.sh` and report actual PR-head CI results when available. Stop background dev servers you start.
 
 For two-session work, follow [frozen baseline verification](../../../docs/test-baseline.md) before implementation and on the final commit. Record exact RED and final test commands, protected path comparison, supplementary tests and discovery review. Read the PR head back from GitHub and confirm it matches the verified commit. Record each applicable Actions job, status and run link for that head. Use the [implementation handoff](../../../docs/templates/implementation-engineer-handoff.md). For exceptions, record the reason and applicable checks.
+
+Use the pinned Node and pnpm. Run final checks after GREEN-to-REFACTOR and
+record the findings and evidence. Apply lint fixes to explicit authorized paths.
+For legacy exceptions, verify the exact paths, rules and counts with the
+protected artifacts unchanged.
 
 4. **Secret scan of the diff**:
    - no `.env`, `.env.*` (except `.env.example`), `*.tfvars`, `*.tfstate`, `*.pem`, `*.key`,

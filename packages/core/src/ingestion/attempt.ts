@@ -26,5 +26,10 @@ export const attemptFailureSchema = z.enum([
 ]);
 export type AttemptFailure = z.infer<typeof attemptFailureSchema>;
 
-export const attemptOutcomeSchema = z.enum(['not_dispatched', 'json_body', 'http_error', 'failed']);
+export const attemptOutcomeSchema = z.enum([
+  'not_dispatched',
+  'json_body',
+  'http_error',
+  'failed',
+]);
 export type AttemptOutcome = z.infer<typeof attemptOutcomeSchema>;

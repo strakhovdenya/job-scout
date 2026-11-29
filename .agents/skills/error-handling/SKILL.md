@@ -8,10 +8,10 @@ description: Apply error handling and recovery patterns in JavaScript/TypeScript
 ## JobScout application
 
 Imported from metaskills 1.0.5 (Metarhia contributors, MIT). Examples illustrate choices.
-Follow JobScout's checked-in TypeScript, ESM, Prettier and ESLint configuration. Prefer existing
-contracts, injected dependencies and straightforward code. Only introduce abstractions or
-specialized collections for an actual requirement. Do not add tools or dependencies based on
-an example.
+Follow the [engineering standards](../../../docs/engineering-standards.md) and their
+explicit control-flow rules. Preserve the approved error, redaction and recovery
+contracts. Prefer existing contracts, injected dependencies and straightforward code.
+Only introduce abstractions or specialized collections for an actual requirement.
 
 ## Error classification
 
@@ -25,7 +25,11 @@ try {
   const result = parse(input);
   return result;
 } catch (error) {
-  console.error({ error });
+  if (!isRecoverableParseFailure(error)) {
+    throw error;
+  }
+
+  reportParseFailure(error);
   return defaultValue;
 }
 ```
@@ -37,7 +41,10 @@ try {
   const data = await fetchData(url);
   return data;
 } catch (error) {
-  if (isConnectionRefused(error)) return fallback();
+  if (isConnectionRefused(error)) {
+    return fallback();
+  }
+
   throw error;
 }
 ```
@@ -50,7 +57,10 @@ Structured business errors with codes for the API layer:
 ({
   method: async ({ email }) => {
     const user = await domain.user.findByEmail(email);
-    if (!user) return new DomainError('ENOTFOUND');
+    if (!user) {
+      return new DomainError('ENOTFOUND');
+    }
+
     return user;
   },
   errors: { ENOTFOUND: 'User not found' },
@@ -70,11 +80,12 @@ Do not expose internal error details to clients; map to known error codes or gen
 ## Conventions
 
 - Distinguish programmer vs operational errors; only recover from operational
-- Use DomainError for business validation in API methods; throw for programming bugs
-- Never swallow errors silently; always log or propagate
+- Preserve the existing error contract. Use expected failure values or stable API error
+  codes where the caller handles them. Let programming defects surface.
+- Handle known recoverable failures at the responsible boundary. Avoid duplicate logs.
 - Implement graceful shutdown: stop accepting connections, drain existing, release resources
 - Use retry with exponential backoff for transient failures (network, DB connections)
-- Always handle both `uncaughtException` and `unhandledRejection` at process level
+- Keep the process's fatal exit semantics when installing error handlers.
 
 ## Retry pattern
 
@@ -86,7 +97,10 @@ const retry = async (fn, { attempts = 3, delay = 1000 } = {}) => {
     try {
       return await fn();
     } catch (error) {
-      if (i === attempts - 1 || !isRetryable(error)) throw error;
+      if (i === attempts - 1 || !isRetryable(error)) {
+        throw error;
+      }
+
       await new Promise((r) => setTimeout(r, delay * 2 ** i));
     }
   }
@@ -97,12 +111,12 @@ const retry = async (fn, { attempts = 3, delay = 1000 } = {}) => {
 
 ```javascript
 process.on('uncaughtException', (error) => {
-  console.error('Uncaught:', error);
+  logFatalFailure('uncaught_exception', error);
   process.exit(1);
 });
 
 process.on('unhandledRejection', (reason) => {
-  console.error('Unhandled rejection:', reason);
+  logFatalFailure('unhandled_rejection', reason);
   process.exit(1);
 });
 ```
@@ -128,7 +142,10 @@ const shutdown = () => {
     process.exit(0);
   });
   for (const [conn, res] of connections) {
-    if (res) res.end('Server shutting down');
+    if (res) {
+      res.end('Server shutting down');
+    }
+
     conn.destroy();
   }
 };

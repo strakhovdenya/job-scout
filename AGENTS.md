@@ -19,6 +19,10 @@ See [vision](docs/product-vision.md), [roadmap](docs/roadmap.md) and
   unjustified assertions and suppression comments. Validate external boundaries with Zod.
 - Prefer readable, explicit code and real variation points. Inject clocks, I/O and models.
   Bound concurrency, retries, time and requests. Keep tests deterministic and offline.
+- Follow the binding [craftsmanship standard](docs/engineering-standards.md). Give each
+  module one cohesive responsibility and keep control flow explicit. Use multiline braced
+  bodies and simple pure-value ternaries. Preserve approved boundaries and behavior when
+  simplifying code.
 - Retain the lockfile and reviewed lifecycle allowlist. Justify meaningful dependency
   changes. A new framework, database or workspace package needs an ADR.
 - Preserve unknown language, geographic and employment eligibility. Never guess facts,
@@ -31,7 +35,7 @@ See [vision](docs/product-vision.md), [roadmap](docs/roadmap.md) and
 
 For significant functionality follow discovery → PRD → owner approval → technical plan →
 owner approval → Issues → Test Engineer session → owner handoff review → fresh
-Implementation Engineer session → code review → verification → PR.
+Implementation Engineer session → GREEN-to-REFACTOR → code review → verification → PR.
 Use the [development workflow](docs/development.md) and [issue contract](docs/issue-contract.md).
 Work on one approved scope at a time, confirm dependencies, and obtain approval for material
 expansion. For an explicitly authorized small fix or foundation change, apply a proportionate
@@ -59,12 +63,17 @@ and leave the next task for separate authorization.
 ## Skill routing
 
 Load only skills relevant to the task. See the [inventory](docs/skills-inventory.md).
+Use [clean-code-ts-react](.agents/skills/clean-code-ts-react/SKILL.md) when writing or
+reviewing JavaScript, TypeScript, React or tests. Both engineering roles must also use
+[code-simplifier](.agents/skills/code-simplifier/SKILL.md) for the pre-freeze or
+GREEN-to-REFACTOR review and record their findings in the handoff.
 
 <!-- skills:start -->
 
 | Work                              | Skills                                                                                                   |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | TypeScript, JavaScript, design    | `typescript-engineering`, `js-conventions`, `modern-javascript`, `js-gof`                                |
+| Craftsmanship and readability     | `clean-code-ts-react`, `code-simplifier`                                                                 |
 | Collections and failure recovery  | `js-data-structures`, `data-structures`, `error-handling`                                                |
 | Discovery, requirements, planning | `epic-discovery`, `prd`, `plan`, `issues`, `task-lifecycle`                                              |
 | Independent task sessions         | `test-engineer`, `implementation-engineer`                                                               |

@@ -37,7 +37,9 @@ export function isPublicAddress(address: string): boolean {
   }
 
   // Restrict IPv6 to global unicast before checking its special-purpose ranges.
-  return globalIpv6.check(address, 'ipv6') && !blockedIpv6.check(address, 'ipv6');
+  return (
+    globalIpv6.check(address, 'ipv6') && !blockedIpv6.check(address, 'ipv6')
+  );
 }
 
 export function parseHttpsUrl(rawUrl: string): URL | null {
@@ -60,7 +62,10 @@ export function parseHttpsUrl(rawUrl: string): URL | null {
   return url;
 }
 
-export function parseAttemptTarget(request: unknown, attemptId: AttemptId): URL | null {
+export function parseAttemptTarget(
+  request: unknown,
+  attemptId: AttemptId,
+): URL | null {
   const identity = attemptIdSchema.safeParse(attemptId);
   if (!identity.success || typeof request !== 'object' || request === null) {
     return null;

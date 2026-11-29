@@ -42,8 +42,30 @@ First verify the handoff's base commit and intended base branch, confirm base is
 
 `--no-renames` exposes a renamed protected file as deletion. Literal root paths prevent filename characters from becoming pathspec patterns. Comparing both committed endpoints and the checkout detects modified/deleted tests and changed fixtures/helpers, including staged or unstaged edits. Also inspect `git diff --cached --name-status` for staged changes; Git status and full-diff review catch untracked files, discovery changes and bypasses outside the protected list. Run tests as well: unchanged bytes alone do not prove execution or correctness.
 
+For a byte-for-byte comparison, check the unfiltered working copy and index blob
+against the committed blob. This also catches differences hidden by line-ending or
+other Git filters. Repeat with any earlier baseline explicitly required by the Issue.
+
+```powershell
+foreach ($file in $protected) {
+  $expected = git rev-parse --verify "${baseline}:$file"
+  if ($LASTEXITCODE -ne 0) { throw "Missing baseline blob: $file" }
+  $working = git hash-object --no-filters -- $file
+  if ($LASTEXITCODE -ne 0) { throw "Cannot hash working copy: $file" }
+  $indexed = git rev-parse --verify ":$file"
+  if ($LASTEXITCODE -ne 0) { throw "Missing index blob: $file" }
+  if ($working -ne $expected -or $indexed -ne $expected) {
+    throw "Frozen bytes differ: $file"
+  }
+}
+```
+
 ## Limits and approved corrections
 
 This check compares final file contents; it does not attest that intermediate commits never touched them. It cannot prove completeness of the recorded list, correctness of tests, execution of two conversations or owner approval. An editable SHA/list can be replaced, and unchanged tests can still be bypassed through runner configuration, helper substitution or fixture-specific production logic. Review the whole diff and exact test commands. No frozen-baseline check is currently CI-enforced because no independently trusted reference exists in the workflow. Existing CI gates remain unchanged.
+
+Preserve the same bytes during style and tooling migrations. Review any approved
+legacy exceptions at their exact paths and rules. A suppression count alone cannot
+show whether one old violation was replaced with a new one.
 
 If a frozen test conflicts with requirements, stop implementation, name the exact conflict and proposed correction, and obtain explicit owner approval. Record approval, original and replacement SHAs, changed protected paths, reason, updated criteria mapping and re-observed RED/regression results. Commit the correction separately and preserve the original baseline history. Reverify against the approved replacement; do not silently edit expectations or rewrite history.

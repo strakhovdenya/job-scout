@@ -2,7 +2,7 @@
 
 See [AGENTS.md](../AGENTS.md) for binding project rules and skill selection. Read only the workflows that apply. Use [engineering standards](engineering-standards.md) and [architecture](architecture.md) to review a change before and after implementation. Use [the inventory](skills-inventory.md) to check version, origin and limitations of installed skills.
 
-Significant functionality follows Epic Discovery → PRD → owner approval → Technical Plan → owner approval → GitHub Issues → Task Lifecycle → Test Engineer session → owner handoff review → fresh Implementation Engineer session → code review → implementation verification → PR. Use the [discovery](templates/epic-discovery.md), [PRD](templates/prd.md), [plan](templates/technical-plan.md), [issue](templates/github-issue.md), [ADR](templates/adr.md), [verification](templates/implementation-verification.md) and [PR](../.github/pull_request_template.md) forms. Approval names the revision and covers only its agreed scope. An explicitly authorized nonbehavioral change may use the request as its scope record. Do not require a product PRD for foundation work already explicitly authorized.
+Significant functionality follows Epic Discovery → PRD → owner approval → Technical Plan → owner approval → GitHub Issues → Task Lifecycle → Test Engineer session → owner handoff review → fresh Implementation Engineer session → GREEN-to-REFACTOR → code review → implementation verification → PR. Use the [discovery](templates/epic-discovery.md), [PRD](templates/prd.md), [plan](templates/technical-plan.md), [issue](templates/github-issue.md), [ADR](templates/adr.md), [verification](templates/implementation-verification.md) and [PR](../.github/pull_request_template.md) forms. Approval names the revision and covers only its agreed scope. An explicitly authorized nonbehavioral change may use the request as its scope record. Do not require a product PRD for foundation work already explicitly authorized.
 
 Before coding, verify dependencies and scope in the [issue contract](issue-contract.md). Work on one approved Issue, two independent sessions, one dedicated branch and one final PR. Approval of an implementation task authorizes normal task branching, commits, push and PR unless the owner says otherwise; research, PRD drafting and technical planning do not authorize implementation. If approved scope must expand, obtain approval for the specific change. Review scope, correctness, security, architecture and tests. Record actual evidence on the change, use English Conventional Commits and push before opening the final PR. Link the related Issue, verify CI on the latest PR head and leave issue closure to merge. Never force-push, rewrite the test baseline before implementation verification, bypass protections or merge automatically. Report newly unblocked work without starting it.
 
@@ -15,6 +15,27 @@ Session 1 uses [test-engineer](../.agents/skills/test-engineer/SKILL.md). It ver
 The owner reviews the handoff and starts Session 2 in a fresh conversation using [implementation-engineer](../.agents/skills/implementation-engineer/SKILL.md). It verifies the same branch and committed baseline, reproduces applicable RED, implements approved behavior, adds supplementary tests in separate files, refactors and verifies. Frozen tests, fixtures and helpers cannot change without explicit owner approval. An invalid test requires exact evidence, a smallest correction proposal, an approval stop and a recorded replacement baseline. Session 2 reviews the complete diff, verifies baseline integrity, commits, pushes, creates the single final PR and reports CI on its latest head using the [implementation handoff](templates/implementation-engineer-handoff.md). It stops for owner review.
 
 The owner starts the second conversation unless an explicitly authorized supported orchestration mechanism exists. Do not simulate independence by performing both roles in one conversation. No orchestration runtime is introduced. A test-only commit may intentionally contain failing new tests on the task branch; it must never merge incomplete into main. Do not create unnecessary failing PRs merely to demonstrate RED or weaken normal CI.
+
+### Craftsmanship reviews
+
+Both roles load [clean-code-ts-react](../.agents/skills/clean-code-ts-react/SKILL.md)
+and [code-simplifier](../.agents/skills/code-simplifier/SKILL.md) and apply the
+[engineering standards](engineering-standards.md).
+
+- **Before freezing:** review scenario names, visible inputs, precise expectations,
+  deterministic setup, and the responsibilities of fixtures and test helpers. Record
+  what changed or why the design was retained, with evidence that applicable formatting
+  and lint checks cover the tests. Freeze only after this review.
+- **GREEN-to-REFACTOR:** after the frozen tests pass, review the authorized changes in a
+  distinct pass. Trace responsibility, coupling, abstraction, explicit control flow and
+  behavior at public boundaries. Preserve outputs, errors, effect order, cancellation and
+  cleanup. Record concrete findings, the disposition and supporting evidence. A reasoned
+  decision to retain a structure satisfies the review. Rerun the applicable verification
+  after the review and verify the final frozen baseline.
+
+Use explicit paths for formatting and lint fixes. Keep frozen tests, fixtures and helpers
+byte-for-byte. Adding a supplementary test in a separate authorized file keeps its new
+coverage visible without changing the baseline.
 
 Example branch: `feat/12-vacancy-deduplication`. Session 1 commits `test: define vacancy deduplication behavior`; Session 2 commits `feat: implement vacancy deduplication`, optionally followed by meaningful refactoring commits. Do not split phases into separate Issues.
 
@@ -47,7 +68,21 @@ Follow [frozen baseline verification](test-baseline.md) before implementation an
 
 Keep all existing CI jobs and test discovery. Require applicable checks on the latest PR head: formatting, ESLint, typecheck, architecture, skills, Issue syntax, unit/contract tests, Firestore integration, application builds, container verification, and Terraform validation/mock tests. The existing check job validates the canonical Issue example, not live Issue approval or every Issue body. Review the approved Issue with `pnpm lint:issue <file>` separately. Green CI is necessary but cannot prove semantic correctness; human review remains the final merge boundary.
 
-M1.2 inspected GitHub on 2026-11-27: `main` returned “Branch not protected” (HTTP 404), and the repository ruleset list was empty. Recommended required checks are `Format, lint, typecheck, test, build`, `Integration tests (Firestore Emulator)`, `Container builds`, and `Terraform`, plus required owner review and review of the latest head. No remote settings were changed. Frozen-baseline CI is deferred: current workflows have no independently trusted baseline reference or protected-path manifest. Until that exists, explicit review evidence is required; do not treat an editable PR-body SHA as trusted enforcement.
+The active [Protect main ruleset](https://github.com/strakhovdenya/job-scout/rules/28330329)
+requires a PR with a current base and four successful checks on its latest head:
+`Format, lint, typecheck, test, build`, `Integration tests (Firestore Emulator)`,
+`Container builds` and `Terraform`. GitHub's mandatory approving review count is zero.
+The owner still reviews the latest head, the approved criteria, and the frozen evidence
+before merge. Frozen-baseline CI is deferred because the workflow has no independently
+trusted baseline reference or protected-path manifest. Record explicit review evidence.
+
+[Prettier](../.prettierrc) keeps width 100 for non-code and 16 exact legacy test
+paths. New code and tests use width 80. [ESLint's suppression file](../eslint-suppressions.json)
+contains only the approved existing `curly` counts in three HTTP test files. Per-file
+counts detect growth, but an old violation could be replaced by a new one under the same
+count. Compare protected bytes and inspect the diff for replacement. The exceptions
+cover the inventoried debt only. Reject broader patterns, extra suppressions, inline
+waivers and use of those exceptions for new violations.
 
 `pnpm check` runs Prettier, type-aware ESLint, static architecture and skill checks, typecheck and unit tests. Use `pnpm lint:issue <file>` to validate issue syntax, `pnpm build` for app/package changes, Firestore integration checks for adapter/emulator changes, and Docker and Terraform checks for those boundaries. GitHub CI uses pinned actions and no production credentials. Skills, templates and issue validation do not freeze issue bodies, enforce human approvals, lock branches or prove semantic correctness. Record approved revisions, review differences and check CI manually. There is no external workflow runtime.
 

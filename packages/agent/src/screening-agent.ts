@@ -47,7 +47,8 @@ export function buildScreeningMessage(vacancy: VacancyScreeningInput): string {
   return JSON.stringify({ vacancy: data });
 }
 
-export type ScreeningFailureKind = 'no_response' | 'invalid_json' | 'schema_violation' | 'timeout';
+export type ScreeningFailureKind =
+  'no_response' | 'invalid_json' | 'schema_violation' | 'timeout';
 
 export type ScreeningRunResult =
   | {
@@ -55,18 +56,33 @@ export type ScreeningRunResult =
       readonly evidenceVerification: 'textual_only';
       readonly result: ScreeningResult;
     }
-  | { readonly ok: false; readonly kind: ScreeningFailureKind; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly kind: ScreeningFailureKind;
+      readonly message: string;
+    };
 
-export function parseScreeningResponse(text: string, sourceText: string): ScreeningRunResult {
+export function parseScreeningResponse(
+  text: string,
+  sourceText: string,
+): ScreeningRunResult {
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    return { ok: false, kind: 'invalid_json', message: 'Model response is not valid JSON.' };
+    return {
+      ok: false,
+      kind: 'invalid_json',
+      message: 'Model response is not valid JSON.',
+    };
   }
   const parsed = screeningResultSchema.safeParse(json);
   if (!parsed.success) {
-    return { ok: false, kind: 'schema_violation', message: parsed.error.message };
+    return {
+      ok: false,
+      kind: 'schema_violation',
+      message: parsed.error.message,
+    };
   }
   return {
     ok: true,
@@ -85,18 +101,31 @@ export interface ScreenVacancyOptions {
  * Runs one bounded screening request. Provider failures (rate limits, outages) propagate
  * as exceptions for the future provider router; a valid `skip` is a result, not a failure.
  */
-export async function screenVacancy(options: ScreenVacancyOptions): Promise<ScreeningRunResult> {
-  const abortSignal = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-  const runner = new InMemoryRunner({ agent: options.agent, appName: APP_NAME });
+export async function screenVacancy(
+  options: ScreenVacancyOptions,
+): Promise<ScreeningRunResult> {
+  const abortSignal = AbortSignal.timeout(
+    options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+  );
+  const runner = new InMemoryRunner({
+    agent: options.agent,
+    appName: APP_NAME,
+  });
   const userId = 'screening';
   let finalText: string | undefined;
 
   try {
-    const session = await runner.sessionService.createSession({ appName: APP_NAME, userId });
+    const session = await runner.sessionService.createSession({
+      appName: APP_NAME,
+      userId,
+    });
     for await (const event of runner.runAsync({
       userId,
       sessionId: session.id,
-      newMessage: { role: 'user', parts: [{ text: buildScreeningMessage(options.vacancy) }] },
+      newMessage: {
+        role: 'user',
+        parts: [{ text: buildScreeningMessage(options.vacancy) }],
+      },
       abortSignal,
     })) {
       if (isFinalResponse(event) && event.content?.parts) {
@@ -105,7 +134,11 @@ export async function screenVacancy(options: ScreenVacancyOptions): Promise<Scre
     }
   } catch (error: unknown) {
     if (abortSignal.aborted) {
-      return { ok: false, kind: 'timeout', message: 'Screening request timed out.' };
+      return {
+        ok: false,
+        kind: 'timeout',
+        message: 'Screening request timed out.',
+      };
     }
     throw error;
   } finally {
@@ -113,7 +146,11 @@ export async function screenVacancy(options: ScreenVacancyOptions): Promise<Scre
   }
 
   if (finalText === undefined || finalText.trim() === '') {
-    return { ok: false, kind: 'no_response', message: 'Model returned no final response.' };
+    return {
+      ok: false,
+      kind: 'no_response',
+      message: 'Model returned no final response.',
+    };
   }
   return parseScreeningResponse(finalText, options.vacancy.description);
 }

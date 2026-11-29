@@ -2,7 +2,7 @@
 
 ## Approved scope and baseline
 
-- Issue number and URL, approved revision and Test Engineer handoff reference.
+- Issue number and URL, approved revision and body SHA-256, and Test Engineer handoff reference.
 - Task branch, frozen test commit SHA and protected paths or reference to the owner-reviewed list.
 - Implementation commit SHAs. Record any approved replacement baseline and its correction evidence.
 
@@ -11,6 +11,14 @@
 - Baseline comparison commands, compared SHAs and results. Record reproduced RED and final frozen-test results.
 - Supplementary test paths, names and purpose.
 - Results by acceptance criterion, with exact local commands, outcomes and evidence. Identify omitted checks and reasons.
+- Record toolchain versions and review test discovery. For approved migration exceptions,
+  document the exact paths, scope, and evidence that exceptions cover only existing debt.
+
+## GREEN-to-REFACTOR review
+
+Record findings and decisions about module responsibilities, coupling, abstractions and
+control flow after the frozen tests pass. Document evidence for behavior preservation
+and the verification run after the review. Explain any structure deliberately retained.
 
 ## Pull Request and GitHub Actions
 
