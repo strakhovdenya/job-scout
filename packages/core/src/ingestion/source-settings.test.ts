@@ -1,0 +1,222 @@
+import {
+  sourcePolicySchema,
+  sourceSettingsSchema,
+  type SourcePolicy,
+  type SourceSettings,
+} from '../index.ts';
+import { expect, it } from 'vitest';
+
+const policy: SourcePolicy = {
+  source: 'jobicy',
+  revision: 'policy-fixture',
+  references: ['https://jobicy.com/jobs-rss-feed'],
+  verifiedOn: '2026-11-29',
+  validUntil: '2026-12-06T00:00:00.000Z',
+  scope: 'private_local',
+  collect: 'allowed',
+  status: 'unresolved',
+  store: 'allowed',
+  display: 'allowed',
+  measure: 'blocked',
+  export: 'blocked',
+  ai: 'blocked',
+  attribution: { name: 'Jobicy', url: 'https://jobicy.com/' },
+  retention: 'jobicy_pilot',
+  retainNonIdentifyingAggregates: false,
+};
+
+const settings: SourceSettings = {
+  source: 'jobicy',
+  enabled: false,
+  policy,
+  hostname: 'jobicy.com',
+  feedEndpoint: 'https://jobicy.com/api/jobs',
+  statusEndpoint: 'https://jobicy.com/api/jobs/status',
+  filters: {
+    count: 50,
+    geo: 'germany,europe,anywhere',
+    industry: 'engineering',
+  },
+  budgets: {
+    maxPages: 2,
+    maxRecords: 100,
+    maxFeedAttempts: 4,
+    maxStatusAttempts: 56,
+    maxAttempts: 60,
+    maxFeedBodyBytes: 4_194_304,
+    maxStatusBodyBytes: 32_768,
+    maxFeedBytes: 16_777_216,
+    maxStatusBytes: 1_835_008,
+    maxBytes: 18_612_224,
+    maxElapsedMs: 210_000,
+    feedElapsedMs: 30_000,
+    attemptTimeoutMs: 4_000,
+    minRequestSpacingMs: 1_000,
+    maxRetainedRecords: 2_800,
+    confirmationIntervalMs: 86_400_000,
+    maxRetries: 1,
+  },
+};
+
+it('accepts dated policy data independently of permission decisions', () => {
+  expect(sourcePolicySchema.safeParse(policy)).toStrictEqual({
+    success: true,
+    data: policy,
+  });
+});
+
+it.each([
+  { name: 'empty references', change: { references: [] } },
+  {
+    name: 'too many references',
+    change: { references: Array(5).fill(policy.references[0]) },
+  },
+  {
+    name: 'non-HTTPS reference',
+    change: { references: ['http://jobicy.com/jobs-rss-feed'] },
+  },
+  {
+    name: 'non-official reference',
+    change: { references: ['https://unrelated.example/terms'] },
+  },
+  {
+    name: 'reference credentials',
+    change: {
+      references: ['https://fixture:fixture@jobicy.com/jobs-rss-feed'],
+    },
+  },
+  { name: 'invalid verification date', change: { verifiedOn: '2026-02-30' } },
+  {
+    name: 'noncanonical instant',
+    change: { validUntil: '2026-12-06T00:00:00+01:00' },
+  },
+  { name: 'empty revision', change: { revision: '' } },
+  { name: 'long revision', change: { revision: 'r'.repeat(65) } },
+  { name: 'public scope', change: { scope: 'public' } },
+  { name: 'export allowed', change: { export: 'allowed' } },
+  { name: 'AI allowed', change: { ai: 'allowed' } },
+  { name: 'extra private key', change: { activation: 'synthetic' } },
+])('rejects $name in the strict policy schema', ({ change }) => {
+  expect(sourcePolicySchema.safeParse({ ...policy, ...change }).success).toBe(
+    false,
+  );
+});
+
+it('accepts the full Jobicy ceiling and an explicit null policy', () => {
+  expect(sourceSettingsSchema.safeParse(settings)).toStrictEqual({
+    success: true,
+    data: settings,
+  });
+  const withoutPolicy = { ...settings, policy: null };
+  expect(sourceSettingsSchema.safeParse(withoutPolicy)).toStrictEqual({
+    success: true,
+    data: withoutPolicy,
+  });
+});
+
+it.each([
+  { name: 'another hostname', change: { hostname: 'unrelated.example' } },
+  {
+    name: 'different feed endpoint',
+    change: { feedEndpoint: 'https://jobicy.com/api/jobs?count=1' },
+  },
+  {
+    name: 'different status endpoint',
+    change: { statusEndpoint: 'https://jobicy.com/api/jobs' },
+  },
+  {
+    name: 'smaller provider count',
+    change: { filters: { ...settings.filters, count: 49 } },
+  },
+  {
+    name: 'different geography',
+    change: { filters: { ...settings.filters, geo: 'anywhere' } },
+  },
+  {
+    name: 'different industry',
+    change: { filters: { ...settings.filters, industry: 'design' } },
+  },
+  {
+    name: 'additional query filter',
+    change: { filters: { ...settings.filters, tag: 'developer' } },
+  },
+  {
+    name: 'policy from a different source',
+    change: { policy: { ...policy, source: 'himalayas' } },
+  },
+  { name: 'unknown source', change: { source: 'unexpected' } },
+  { name: 'unknown settings property', change: { apiKey: 'synthetic' } },
+])('rejects $name in the fixed Jobicy profile', ({ change }) => {
+  expect(
+    sourceSettingsSchema.safeParse({ ...settings, ...change }).success,
+  ).toBe(false);
+});
+
+it.each([
+  { maxPages: 3 },
+  { maxRecords: 101 },
+  { maxFeedAttempts: 5 },
+  { maxStatusAttempts: 57 },
+  { maxAttempts: 61 },
+  { maxFeedBodyBytes: 4_194_305 },
+  { maxStatusBodyBytes: 32_769 },
+  { maxFeedBytes: 16_777_217 },
+  { maxStatusBytes: 1_835_009 },
+  { maxBytes: 18_612_225 },
+  { maxElapsedMs: 210_001 },
+  { feedElapsedMs: 30_001 },
+  { attemptTimeoutMs: 4_001 },
+  { maxRetainedRecords: 2_801 },
+  { maxRetries: 2 },
+])('rejects a hard ceiling violation %j', (change) => {
+  expect(
+    sourceSettingsSchema.safeParse({
+      ...settings,
+      budgets: { ...settings.budgets, ...change },
+    }).success,
+  ).toBe(false);
+});
+
+it.each([
+  { maxPages: 0 },
+  { maxRecords: 1.5 },
+  { maxAttempts: Number.MAX_SAFE_INTEGER + 1 },
+  { maxFeedBodyBytes: -1 },
+  { minRequestSpacingMs: 0 },
+  { confirmationIntervalMs: 0 },
+  { maxElapsedMs: 29_999 },
+  { maxAttempts: 59 },
+  { maxBytes: 18_612_223 },
+  { maxFeedBytes: 4_194_303 },
+  { maxStatusBytes: 32_767 },
+  { maxRetainedRecords: 101, maxStatusAttempts: 3 },
+  { maxRetainedRecords: 100, maxStatusAttempts: 1 },
+])('rejects invalid or mutually inconsistent budgets %j', (change) => {
+  expect(
+    sourceSettingsSchema.safeParse({
+      ...settings,
+      budgets: { ...settings.budgets, ...change },
+    }).success,
+  ).toBe(false);
+});
+
+it('accepts exactly two attempts per retained batch and both phase ceilings', () => {
+  const budgets = {
+    ...settings.budgets,
+    maxPages: 1,
+    maxRecords: 50,
+    maxFeedAttempts: 2,
+    maxStatusAttempts: 4,
+    maxAttempts: 6,
+    maxRetainedRecords: 101,
+    maxFeedBodyBytes: 1_024,
+    maxStatusBodyBytes: 1_024,
+    maxFeedBytes: 2_048,
+    maxStatusBytes: 4_096,
+    maxBytes: 6_144,
+  };
+
+  expect(sourceSettingsSchema.safeParse({ ...settings, budgets }).success).toBe(
+    true,
+  );
+});

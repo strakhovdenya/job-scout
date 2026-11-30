@@ -30,6 +30,28 @@ Seed loads only synthetic data and is repeatable for stable IDs. `pnpm db:reset`
 
 Emulation verifies SDK behavior and local contracts. It does not establish production IAM, composite index requirements, all transaction and size limits, regional availability, latency or Cloud Run scaling. See [Firebase emulator differences](https://firebase.google.com/docs/emulator-suite/connect_firestore#how_the_cloud_firestore_emulator_differs_from_production).
 
+## Offline Jobicy preview
+
+Run from the repository root with the local defaults and installed dependencies.
+
+```sh
+pnpm ingest config
+pnpm ingest preview --source jobicy
+```
+
+Use the same commands with pnpm.cmd in Windows PowerShell when script execution is disabled.
+Both commands use the standard local preload and environment precedence described above. The
+default target is fixtures. config prints the validated profile, budgets and dated synthetic
+policy. Its reference URLs omit queries and fragments. The synthetic policy is generated for
+the current invocation and grants access only to the fixture transport.
+
+preview reads two in-memory pages through separate bounded attempts. It prints a JSON line
+with admitted attempts, logical requests, returned, validated and rejected item counts, and
+the stop reason and outcome. The default fixture exits successfully with two requests and
+one validated item. The commands work with the Emulator stopped. Both live provider modes
+block preview with zero requests, and config displays the corresponding block reason for a
+valid runtime configuration. Use pnpm worker:run for the separate Worker bootstrap.
+
 ## Verification and troubleshooting
 
 ```sh

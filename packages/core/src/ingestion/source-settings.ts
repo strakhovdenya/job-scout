@@ -1,0 +1,130 @@
+import { z } from 'zod';
+import { sourceKeySchema, type SourceKey } from './attempt.ts';
+import { httpsUrlSchema, instantSchema, nonblankText } from './values.ts';
+
+const policyDecisionSchema = z.enum(['allowed', 'blocked', 'unresolved']);
+
+function isOfficialReference(source: SourceKey, reference: string): boolean {
+  const url = URL.parse(reference);
+  if (url === null) {
+    return false;
+  }
+  if (source === 'himalayas') {
+    return url.hostname === 'himalayas.app';
+  }
+  return (
+    url.hostname === 'jobicy.com' ||
+    url.hostname === 'jobi.cy' ||
+    (url.hostname === 'github.com' &&
+      /^\/jobicy\/remote-jobs-api(?:\/|$)/i.test(url.pathname))
+  );
+}
+
+export const sourcePolicySchema = z
+  .strictObject({
+    source: sourceKeySchema,
+    revision: nonblankText(64),
+    references: z.array(httpsUrlSchema).min(1).max(4),
+    verifiedOn: z.iso.date(),
+    validUntil: instantSchema,
+    scope: z.literal('private_local'),
+    collect: policyDecisionSchema,
+    status: policyDecisionSchema,
+    store: policyDecisionSchema,
+    display: policyDecisionSchema,
+    measure: policyDecisionSchema,
+    export: z.literal('blocked'),
+    ai: z.literal('blocked'),
+    attribution: z.strictObject({
+      name: nonblankText(200),
+      url: httpsUrlSchema,
+    }),
+    retention: z.enum(['jobicy_pilot', 'himalayas_expiring']),
+    retainNonIdentifyingAggregates: z.boolean(),
+  })
+  .refine(
+    ({ source, references }) =>
+      references.every((reference) => isOfficialReference(source, reference)),
+    { path: ['references'], error: 'Expected official source references' },
+  )
+  .refine(
+    ({ source, attribution }) => isOfficialReference(source, attribution.url),
+    {
+      path: ['attribution', 'url'],
+      error: 'Expected official source attribution',
+    },
+  )
+  .refine(
+    ({ source, retention }) =>
+      retention ===
+      (source === 'jobicy' ? 'jobicy_pilot' : 'himalayas_expiring'),
+    { path: ['retention'], error: 'Retention must match the source' },
+  );
+
+export type SourcePolicy = z.infer<typeof sourcePolicySchema>;
+
+const MEBIBYTE = 1024 ** 2;
+const STATUS_BATCH_SIZE = 100;
+const positiveInt = z.int().positive();
+
+const jobicyBudgetsSchema = z
+  .strictObject({
+    maxPages: positiveInt.max(2),
+    maxRecords: positiveInt.max(100),
+    maxFeedAttempts: positiveInt.max(4),
+    maxStatusAttempts: positiveInt.max(56),
+    maxAttempts: positiveInt.max(60),
+    maxFeedBodyBytes: positiveInt.max(4 * MEBIBYTE),
+    maxStatusBodyBytes: positiveInt.max(32 * 1024),
+    maxFeedBytes: positiveInt.max(16 * MEBIBYTE),
+    maxStatusBytes: positiveInt.max(1.75 * MEBIBYTE),
+    maxBytes: positiveInt.max(17.75 * MEBIBYTE),
+    maxElapsedMs: positiveInt.max(210_000),
+    feedElapsedMs: positiveInt.max(30_000),
+    attemptTimeoutMs: positiveInt.max(4_000),
+    minRequestSpacingMs: positiveInt.min(1_000),
+    maxRetainedRecords: positiveInt.max(2_800),
+    confirmationIntervalMs: positiveInt.max(86_400_000),
+    maxRetries: z.literal(1),
+  })
+  .refine((budget) => {
+    const statusBatches = Math.ceil(
+      budget.maxRetainedRecords / STATUS_BATCH_SIZE,
+    );
+    const statusAttempts = statusBatches * (1 + budget.maxRetries);
+    return (
+      budget.feedElapsedMs <= budget.maxElapsedMs &&
+      budget.maxStatusAttempts >= statusAttempts &&
+      budget.maxFeedAttempts + budget.maxStatusAttempts <= budget.maxAttempts &&
+      budget.maxFeedBodyBytes <= budget.maxFeedBytes &&
+      statusAttempts * budget.maxStatusBodyBytes <= budget.maxStatusBytes &&
+      budget.maxFeedBytes + budget.maxStatusBytes <= budget.maxBytes
+    );
+  }, 'Inconsistent Jobicy budgets');
+
+export const sourceSettingsSchema = z.discriminatedUnion('source', [
+  z
+    .strictObject({
+      source: z.literal('jobicy'),
+      enabled: z.boolean(),
+      policy: sourcePolicySchema.nullable(),
+      hostname: z.literal('jobicy.com'),
+      feedEndpoint: z.literal('https://jobicy.com/api/jobs'),
+      statusEndpoint: z.literal('https://jobicy.com/api/jobs/status'),
+      filters: z.strictObject({
+        count: z.literal(50),
+        geo: z.literal('germany,europe,anywhere'),
+        industry: z.literal('engineering'),
+      }),
+      budgets: jobicyBudgetsSchema,
+    })
+    .refine(
+      ({ source, policy }) => policy === null || policy.source === source,
+      {
+        path: ['policy', 'source'],
+        error: 'Policy must match the configured source',
+      },
+    ),
+]);
+
+export type SourceSettings = z.infer<typeof sourceSettingsSchema>;
