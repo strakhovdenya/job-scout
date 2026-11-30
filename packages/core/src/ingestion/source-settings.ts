@@ -67,7 +67,7 @@ const MEBIBYTE = 1024 ** 2;
 const STATUS_BATCH_SIZE = 100;
 const positiveInt = z.int().positive();
 
-const jobicyBudgetsSchema = z
+export const jobicyBudgetsSchema = z
   .strictObject({
     maxPages: positiveInt.max(2),
     maxRecords: positiveInt.max(100),
@@ -102,6 +102,12 @@ const jobicyBudgetsSchema = z
     );
   }, 'Inconsistent Jobicy budgets');
 
+export const jobicyFiltersSchema = z.strictObject({
+  count: z.literal(50),
+  geo: z.literal('germany,europe,anywhere'),
+  industry: z.literal('engineering'),
+});
+
 export const sourceSettingsSchema = z.discriminatedUnion('source', [
   z
     .strictObject({
@@ -111,11 +117,7 @@ export const sourceSettingsSchema = z.discriminatedUnion('source', [
       hostname: z.literal('jobicy.com'),
       feedEndpoint: z.literal('https://jobicy.com/api/jobs'),
       statusEndpoint: z.literal('https://jobicy.com/api/jobs/status'),
-      filters: z.strictObject({
-        count: z.literal(50),
-        geo: z.literal('germany,europe,anywhere'),
-        industry: z.literal('engineering'),
-      }),
+      filters: jobicyFiltersSchema,
       budgets: jobicyBudgetsSchema,
     })
     .refine(

@@ -13,6 +13,22 @@ export interface NoveltyEvidence {
   bucketPending: boolean;
 }
 
-export const noveltyEvidenceSchema = z.custom<NoveltyEvidence>(() => {
-  throw new Error('noveltyEvidenceSchema is a test-session scaffold');
+const peerId = z.string().regex(/^[a-f0-9]{64}$/u);
+
+export const noveltyEvidenceSchema = z.strictObject({
+  pair: z
+    .discriminatedUnion('state', [
+      z.strictObject({
+        peerId,
+        state: z.literal('suspected'),
+        method: z.null(),
+      }),
+      z.strictObject({
+        peerId,
+        state: z.literal(['confirmed_same', 'confirmed_distinct']),
+        method: z.enum(['automated', 'manual']),
+      }),
+    ])
+    .nullable(),
+  bucketPending: z.boolean(),
 });

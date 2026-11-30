@@ -48,8 +48,7 @@ export default defineConfig({
             JOBSCOUT_PROVIDER_MODE: 'offline',
             METADATA_SERVER_DETECTION: 'none',
             GOOGLE_CLOUD_PROJECT: 'demo-job-scout-test',
-            FIRESTORE_EMULATOR_HOST:
-              process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080',
+            FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
           },
         },
       },

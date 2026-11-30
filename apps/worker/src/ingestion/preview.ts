@@ -28,7 +28,7 @@ function recognizedIds(jobs: readonly unknown[]): string | null {
   return ids.size > 0 ? JSON.stringify([...ids].sort()) : null;
 }
 
-function createPageHistory() {
+export function createPageHistory() {
   const cursors = new Set<string>();
   const idSets = new Set<string>();
   const payloads: (readonly unknown[])[] = [];

@@ -52,6 +52,44 @@ one validated item. The commands work with the Emulator stopped. Both live provi
 block preview with zero requests, and config displays the corresponding block reason for a
 valid runtime configuration. Use pnpm worker:run for the separate Worker bootstrap.
 
+## Persistent Jobicy fixture commands
+
+Start the fixture Emulator before running the persistent commands.
+
+```sh
+pnpm dev:infra
+pnpm ingest run
+pnpm ingest health
+pnpm ingest runs --limit 20
+pnpm ingest resume --source jobicy
+```
+
+These commands require `offline` mode and the exact fixture address
+`127.0.0.1:8080`. Use `demo-job-scout` locally or `demo-job-scout-test` in test
+mode. The CLI verifies the environment, project and address before probing the
+Emulator or opening an SDK connection. Requests use the same synthetic Jobicy
+feed as preview. The run saves vacancies, safe counts and source health in the
+fixture database. Each new pass starts at page one and preserves earlier
+commits and first observations.
+
+Exit codes are `0` for a complete pass, `2` for bounded, deferred or partial
+work, `1` for failure or unknown commit outcome, and `130` or `143` after
+SIGINT or SIGTERM. The pass has a seven-minute command deadline. The last five
+seconds and 64 reads and 16 writes are reserved for finalization. Overlap is
+refused until the eight-minute lease expires. A replacement lease records an
+unsettled predecessor as interrupted. Use `health` and `runs` to inspect the
+durable outcome after an uncertain result. The history CLI reports whether
+another page exists. The repository provides a bounded continuation for
+programmatic callers. CLI output omits identifiers, continuations and vacancy
+content.
+
+Diagnose a suspension or access block before running `resume`. The command
+requires eligible fixture policy, an exclusive lease and no active provider
+wait or unresolved receipt. A wait remains in health after its expiry.
+Receipt uncertainty survives a lease replacement and can clear only with
+exact durable evidence. Status application recovery remains visible in
+health. Fixture status synchronization is outside this command.
+
 ## Verification and troubleshooting
 
 ```sh

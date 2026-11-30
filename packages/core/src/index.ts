@@ -1,5 +1,6 @@
 export * from './health.ts';
 export * from './ingestion/attempt.ts';
+export * from './ingestion/canonical-json.ts';
 export * from './ingestion/duplicate-inputs.ts';
 export * from './ingestion/ingested-vacancy.ts';
 export * from './ingestion/novelty-evidence.ts';

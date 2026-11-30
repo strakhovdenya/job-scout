@@ -5,19 +5,16 @@ import {
   type SourceKey,
 } from '@job-scout/core';
 import { resolveSourceSettings } from './config.ts';
-import type { PreviewAttemptDeps } from './preview-attempts.ts';
+import {
+  isPersistentCommand,
+  runPersistentIngestionCli,
+  type PersistentCliDeps,
+} from './persistent-cli.ts';
 import { previewJobicy } from './preview.ts';
 
 const PREVIEW_COMMAND_LIMIT_MS = 420_000;
 
-export interface PreviewCliDeps extends PreviewAttemptDeps {
-  env: Readonly<Record<string, string | undefined>>;
-  readSourceSettings: () => Promise<unknown>;
-  now: () => string;
-  createRunId: () => string;
-  stdout: (line: string) => void;
-  stderr: (line: string) => void;
-}
+export type PreviewCliDeps = PersistentCliDeps;
 
 function parseArgs(
   args: readonly string[],
@@ -67,6 +64,10 @@ export async function runIngestionCli(
   args: readonly string[],
   deps: PreviewCliDeps,
 ): Promise<number> {
+  const [name, ...options] = args;
+  if (isPersistentCommand(name)) {
+    return runPersistentIngestionCli(name, options, deps);
+  }
   const command = parseArgs(args);
   if (command === null) {
     deps.stderr('invalid_arguments');
