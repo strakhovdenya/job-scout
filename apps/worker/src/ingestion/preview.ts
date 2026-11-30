@@ -1,0 +1,160 @@
+import { isDeepStrictEqual } from 'node:util';
+import type { EffectiveSourceSettings, PageCursor } from './config.ts';
+import {
+  createPreviewAttempts,
+  type PreviewAttemptDeps,
+} from './preview-attempts.ts';
+import type { SourceErrorCode } from './source-error.ts';
+import { readJobicyPage } from './sources/jobicy.ts';
+import { normalizedJobicyId } from './sources/jobicy-vacancy.ts';
+import type { JobicyPage } from './sources/jobicy-wire.ts';
+
+type ReadySettings = Extract<
+  EffectiveSourceSettings,
+  { kind: 'fixture_ready' }
+>;
+type PreviewStop = SourceErrorCode | 'exhausted' | 'page_cap';
+
+function recognizedIds(jobs: readonly unknown[]): string | null {
+  const ids = new Set<string>();
+  for (const job of jobs) {
+    if (typeof job === 'object' && job !== null && 'id' in job) {
+      const id = normalizedJobicyId(job.id);
+      if (id !== null) {
+        ids.add(id);
+      }
+    }
+  }
+  return ids.size > 0 ? JSON.stringify([...ids].sort()) : null;
+}
+
+function createPageHistory() {
+  const cursors = new Set<string>();
+  const idSets = new Set<string>();
+  const payloads: (readonly unknown[])[] = [];
+  return ({ jobs, next }: JobicyPage): SourceErrorCode | null => {
+    if (next !== null && cursors.has(next.value)) {
+      return 'repeated_cursor';
+    }
+    if (jobs.length > 0) {
+      const ids = recognizedIds(jobs);
+      if (ids !== null && idSets.has(ids)) {
+        return 'repeated_page';
+      }
+      try {
+        if (payloads.some((previous) => isDeepStrictEqual(previous, jobs))) {
+          return 'repeated_page';
+        }
+      } catch (error) {
+        if (error instanceof RangeError) {
+          return 'invalid_envelope';
+        }
+        throw error;
+      }
+      payloads.push(jobs);
+      if (ids !== null) {
+        idSets.add(ids);
+      }
+    }
+    if (next !== null) {
+      cursors.add(next.value);
+    }
+    return null;
+  };
+}
+
+export async function previewJobicy(
+  { settings, policyRevision }: ReadySettings,
+  observedAt: string,
+  runId: string,
+  deps: PreviewAttemptDeps,
+  commandDeadlineMs: number,
+) {
+  const { budgets } = settings;
+  const attempts = createPreviewAttempts(
+    deps,
+    budgets,
+    runId,
+    commandDeadlineMs,
+  );
+  const inspectPage = createPageHistory();
+  let pages = 0;
+  let returnedItems = 0;
+  let validatedItems = 0;
+  let rejectedItems = 0;
+  let cursor: PageCursor | null = null;
+
+  const summarize = (stopReason: PreviewStop) => {
+    let outcome: 'success' | 'bounded' | 'partial' | 'failed' | 'cancelled';
+    switch (stopReason) {
+      case 'exhausted':
+        outcome = 'success';
+        break;
+      case 'cancelled':
+        outcome = 'cancelled';
+        break;
+      case 'page_cap':
+      case 'item_cap':
+      case 'attempt_cap':
+      case 'byte_cap':
+      case 'time_cap':
+        outcome = 'bounded';
+        break;
+      default:
+        outcome = validatedItems > 0 ? 'partial' : 'failed';
+    }
+
+    return {
+      ...attempts.counts(),
+      returnedItems,
+      validatedItems,
+      rejectedItems,
+      stopReason,
+      outcome,
+    };
+  };
+
+  for (;;) {
+    const timeStop = attempts.timeStop();
+    if (timeStop !== null) {
+      return summarize(timeStop);
+    }
+    if (pages >= budgets.maxPages) {
+      return summarize('page_cap');
+    }
+    const remainingItems = budgets.maxRecords - returnedItems;
+    if (remainingItems <= 0) {
+      return summarize('item_cap');
+    }
+    const budgetStop = attempts.budgetStop();
+    if (budgetStop !== null) {
+      return summarize(budgetStop);
+    }
+
+    const page = await readJobicyPage(
+      { settings, cursor, remainingItems, observedAt, runId, policyRevision },
+      attempts.get,
+      inspectPage,
+    );
+    returnedItems += page.returnedCount ?? 0;
+    if (!page.ok) {
+      return summarize(page.error.kind);
+    }
+
+    pages += 1;
+    for (const item of page.items) {
+      if (item.ok) {
+        validatedItems += 1;
+      } else {
+        rejectedItems += 1;
+      }
+    }
+    if (deps.signal.aborted) {
+      return summarize('cancelled');
+    }
+    if (page.next === null) {
+      return summarize('exhausted');
+    }
+    cursor = page.next;
+  }
+}

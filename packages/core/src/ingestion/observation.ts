@@ -1,77 +1,200 @@
-import type { z } from 'zod';
-import type { SourceKey } from './attempt.ts';
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { sourceKeySchema, type SourceKey } from './attempt.ts';
+import {
+  boundedUtf8,
+  httpsUrlSchema,
+  instantSchema,
+  nonblankText,
+} from './values.ts';
+
+const DESCRIPTION_LIMIT_BYTES = 64 * 1024;
+const OBSERVATION_LIMIT_BYTES = 160 * 1024;
+const LIST_LIMIT = 64;
 
 export type RecordId = string;
 
 export function deriveRecordId(
-  _source: SourceKey,
-  _externalId: string,
+  source: SourceKey,
+  externalId: string,
 ): RecordId {
-  throw new Error('T1b record identity is pending implementation');
+  return createHash('sha256')
+    .update(JSON.stringify([source, externalId]), 'utf8')
+    .digest('hex');
 }
 
-export declare const sourceIdentitySchema: z.ZodType<{
-  source: SourceKey;
-  externalId: string;
-  recordId: RecordId;
-}>;
+export const sourceIdentitySchema = z
+  .strictObject({
+    source: sourceKeySchema,
+    externalId: boundedUtf8(2_048),
+    recordId: z
+      .string()
+      .length(64)
+      .regex(/^[a-f0-9]+$/u),
+  })
+  .refine(
+    ({ source, externalId }) => {
+      if (source === 'jobicy') {
+        const id = Number(externalId);
+        return Number.isSafeInteger(id) && id > 0 && String(id) === externalId;
+      }
+      return (
+        !/\s/u.test(externalId) &&
+        /^https:\/\/himalayas\.app\/companies\/[A-Za-z0-9-]+\/jobs\/[A-Za-z0-9-]+$/u.test(
+          externalId,
+        )
+      );
+    },
+    { path: ['externalId'], error: 'Invalid source external ID' },
+  )
+  .refine(
+    ({ source, externalId, recordId }) =>
+      deriveRecordId(source, externalId) === recordId,
+    { path: ['recordId'], error: 'Record ID must match source identity' },
+  );
 export type SourceIdentity = z.infer<typeof sourceIdentitySchema>;
 
-export declare const vacancyContentSchema: z.ZodType<{
-  title: string;
-  employerName: string;
-  sourceEmployerKey: string | null;
-  description:
-    | {
-        coverage: 'full_as_supplied' | 'excerpt_only';
-        format: 'html' | 'text';
-        original: string;
-        text: string;
-      }
-    | { coverage: 'missing'; format: null; original: null; text: null };
-  locationText: string | null;
-  workLocation:
-    | { kind: 'unknown' }
-    | { kind: 'wording'; text: string }
-    | { kind: 'countries'; values: string[] }
-    | { kind: 'worldwide' };
-  timezones:
-    { kind: 'unknown' | 'unrestricted' } | { kind: 'offsets'; hours: number[] };
-  employerCountry:
-    { kind: 'unknown' } | { kind: 'stated'; code: string; field: string };
-  postingLanguage:
-    { kind: 'unknown' } | { kind: 'stated'; code: string; field: string };
-  requiredLanguages:
-    { kind: 'unknown' } | { kind: 'stated'; text: string; field: string };
-  contractualEligibility:
-    { kind: 'unknown' } | { kind: 'stated'; text: string; field: string };
-  employmentTypes: string[] | null;
-  seniority: string[] | null;
-  application: {
-    destination: {
-      url: string;
-      kind: 'aggregator' | 'employer_ats' | 'unknown';
-    } | null;
-    applicationEmail: string | null;
-    generalContactEmail: string | null;
-  };
-}>;
+const unknownAssertion = z.strictObject({ kind: z.literal('unknown') });
+const nonblankBytes = (limitBytes: number) =>
+  boundedUtf8(limitBytes).refine((value) => /\S/u.test(value));
+
+const descriptionSchema = z.discriminatedUnion('coverage', [
+  z.strictObject({
+    coverage: z.literal(['full_as_supplied', 'excerpt_only']),
+    format: z.enum(['html', 'text']),
+    original: nonblankBytes(DESCRIPTION_LIMIT_BYTES),
+    text: nonblankBytes(DESCRIPTION_LIMIT_BYTES).refine(
+      (value) =>
+        !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(
+          value.replaceAll(/[\n\t]/g, ''),
+        ),
+    ),
+  }),
+  z.strictObject({
+    coverage: z.literal('missing'),
+    format: z.null(),
+    original: z.null(),
+    text: z.null(),
+  }),
+]);
+
+const countryCodeSchema = z
+  .string()
+  .length(2)
+  .regex(/^[A-Z]{2}$/u);
+const languageCodeSchema = z
+  .string()
+  .max(64)
+  .refine((value) => {
+    try {
+      return Intl.getCanonicalLocales(value).length === 1;
+    } catch {
+      return false;
+    }
+  });
+
+const wordingAssertion = z.discriminatedUnion('kind', [
+  unknownAssertion,
+  z.strictObject({
+    kind: z.literal('stated'),
+    text: nonblankBytes(512),
+    field: nonblankText(64),
+  }),
+]);
+const labelList = z.array(nonblankBytes(200)).max(LIST_LIMIT);
+const locationText = nonblankBytes(512);
+
+export const vacancyContentSchema = z.strictObject({
+  title: nonblankText(300),
+  employerName: nonblankText(200),
+  sourceEmployerKey: nonblankText(200).nullable(),
+  description: descriptionSchema,
+  locationText: locationText.nullable(),
+  workLocation: z.discriminatedUnion('kind', [
+    unknownAssertion,
+    z.strictObject({ kind: z.literal('wording'), text: locationText }),
+    z.strictObject({
+      kind: z.literal('countries'),
+      values: z.array(countryCodeSchema).min(1).max(LIST_LIMIT),
+    }),
+    z.strictObject({ kind: z.literal('worldwide') }),
+  ]),
+  timezones: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal(['unknown', 'unrestricted']) }),
+    z.strictObject({
+      kind: z.literal('offsets'),
+      hours: z
+        .array(z.number().min(-12).max(14))
+        .min(1)
+        .max(LIST_LIMIT)
+        .refine((hours) => new Set(hours).size === hours.length),
+    }),
+  ]),
+  employerCountry: z.discriminatedUnion('kind', [
+    unknownAssertion,
+    z.strictObject({
+      kind: z.literal('stated'),
+      code: countryCodeSchema,
+      field: nonblankText(64),
+    }),
+  ]),
+  postingLanguage: z.discriminatedUnion('kind', [
+    unknownAssertion,
+    z.strictObject({
+      kind: z.literal('stated'),
+      code: languageCodeSchema,
+      field: nonblankText(64),
+    }),
+  ]),
+  requiredLanguages: wordingAssertion,
+  contractualEligibility: wordingAssertion,
+  employmentTypes: labelList.nullable(),
+  seniority: labelList.nullable(),
+  application: z.strictObject({
+    destination: z
+      .strictObject({
+        url: httpsUrlSchema,
+        kind: z.enum(['aggregator', 'employer_ats', 'unknown']),
+      })
+      .nullable(),
+    applicationEmail: z.email().max(254).nullable(),
+    generalContactEmail: z.email().max(254).nullable(),
+  }),
+});
 export type VacancyContent = z.infer<typeof vacancyContentSchema>;
 
-export declare const vacancyObservationSchema: z.ZodType<{
-  identity: SourceIdentity;
-  origin: {
-    sourceName: string;
-    listingUrl: string | null;
-    attributionUrl: string;
-    policyRevision: string;
-    runId: string;
-  };
-  observedAt: string;
-  content: VacancyContent;
-  publishedAt: string | null;
-  sourceUpdatedAt: string | null;
-  expiresAt: string | null;
-  diagnostics: string[];
-}>;
+export const vacancyObservationSchema = z
+  .strictObject({
+    identity: sourceIdentitySchema,
+    origin: z.strictObject({
+      sourceName: nonblankText(200),
+      listingUrl: httpsUrlSchema.nullable(),
+      attributionUrl: httpsUrlSchema,
+      policyRevision: nonblankText(64),
+      runId: z.uuid(),
+    }),
+    observedAt: instantSchema,
+    content: vacancyContentSchema,
+    publishedAt: instantSchema.nullable(),
+    sourceUpdatedAt: instantSchema.nullable(),
+    expiresAt: instantSchema.nullable(),
+    diagnostics: z
+      .array(
+        z.enum([
+          'invalid_identity',
+          'invalid_required_text',
+          'invalid_optional_field',
+          'invalid_publication_date',
+          'unsafe_listing_url',
+          'oversize_item',
+          'description_missing',
+        ]),
+      )
+      .max(16),
+  })
+  .refine(
+    (observation) =>
+      Buffer.byteLength(JSON.stringify(observation)) <= OBSERVATION_LIMIT_BYTES,
+    'Observation exceeds the serialized size limit',
+  );
 export type VacancyObservation = z.infer<typeof vacancyObservationSchema>;

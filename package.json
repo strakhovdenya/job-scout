@@ -17,6 +17,7 @@
     "dev:stop": "docker compose down",
     "db:seed": "pnpm --filter @job-scout/firestore run seed",
     "db:reset": "pnpm --filter @job-scout/firestore run reset",
+    "ingest": "pnpm --filter @job-scout/worker run ingest",
     "worker:run": "pnpm --filter @job-scout/worker run start:local",
     "build": "pnpm --recursive --workspace-concurrency=1 run build",
     "build:packages": "pnpm --filter \"./packages/*\" run build",
