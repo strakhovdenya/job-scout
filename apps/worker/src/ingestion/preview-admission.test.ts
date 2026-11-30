@@ -24,6 +24,7 @@ it('admits the second attempt with only the remaining feed bytes and time', asyn
   const secondPage = fixturePageAttempt(feedEnvelope([]));
   const budgets = {
     ...fixtureSettings.budgets,
+    feedElapsedMs: 5_000,
     maxFeedBodyBytes: firstPage.bytesRead,
     maxFeedBytes: firstPage.bytesRead + secondPage.bytesRead,
   };
@@ -37,7 +38,7 @@ it('admits the second attempt with only the remaining feed bytes and time', asyn
     elapsedMs: () => elapsedMs,
     attempt: async (input) => {
       const result = await cli.attempt(input);
-      elapsedMs = 28_000;
+      elapsedMs += input.attemptId.requestOrdinal === 0 ? 3_000 : 1_500;
       return result;
     },
   });
@@ -49,7 +50,7 @@ it('admits the second attempt with only the remaining feed bytes and time', asyn
     maxBodyBytes: firstPage.bytesRead,
   });
   expect(cli.attempt.mock.calls[1]?.[0]).toMatchObject({
-    deadlineMs: 30_000,
+    deadlineMs: 5_000,
     maxBodyBytes: secondPage.bytesRead,
   });
 });

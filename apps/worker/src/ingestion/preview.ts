@@ -77,7 +77,7 @@ export async function previewJobicy(
     runId,
     commandDeadlineMs,
   );
-  const inspectPage = createPageHistory();
+  const inspectHistory = createPageHistory();
   let pages = 0;
   let returnedItems = 0;
   let validatedItems = 0;
@@ -134,7 +134,7 @@ export async function previewJobicy(
     const page = await readJobicyPage(
       { settings, cursor, remainingItems, observedAt, runId, policyRevision },
       attempts.get,
-      inspectPage,
+      (page) => attempts.timeStop() ?? inspectHistory(page),
     );
     returnedItems += page.returnedCount ?? 0;
     if (!page.ok) {
@@ -149,8 +149,9 @@ export async function previewJobicy(
         rejectedItems += 1;
       }
     }
-    if (deps.signal.aborted) {
-      return summarize('cancelled');
+    const processingStop = attempts.timeStop();
+    if (processingStop !== null) {
+      return summarize(processingStop);
     }
     if (page.next === null) {
       return summarize('exhausted');

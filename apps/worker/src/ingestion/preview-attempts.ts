@@ -51,7 +51,7 @@ export function createPreviewAttempts(
   commandDeadlineMs: number,
 ) {
   const feedStartedMs = deps.elapsedMs();
-  const feedDeadlineMs = Math.min(
+  const previewDeadlineMs = Math.min(
     commandDeadlineMs,
     feedStartedMs + budget.maxElapsedMs,
     feedStartedMs + budget.feedElapsedMs,
@@ -71,7 +71,7 @@ export function createPreviewAttempts(
     if (deps.signal.aborted) {
       return 'cancelled';
     }
-    if (deps.elapsedMs() >= feedDeadlineMs) {
+    if (deps.elapsedMs() >= previewDeadlineMs) {
       return 'time_cap';
     }
     return null;
@@ -101,7 +101,7 @@ export function createPreviewAttempts(
     const requestOrdinal = requests;
     requests += 1;
     const deadlineMs = Math.min(
-      feedDeadlineMs,
+      previewDeadlineMs,
       deps.elapsedMs() + budget.attemptTimeoutMs,
     );
     const maxBodyBytes = remainingBytes();
@@ -171,6 +171,11 @@ export function createPreviewAttempts(
 
     if (!admission.started || result.body.byteLength !== result.bytesRead) {
       return logicalFailure('transport', status);
+    }
+    const settledAtMs = deps.elapsedMs();
+    if (settledAtMs >= deadlineMs) {
+      const reason = settledAtMs >= previewDeadlineMs ? 'time_cap' : 'timeout';
+      return logicalFailure(reason, status);
     }
     return {
       ok: true,
