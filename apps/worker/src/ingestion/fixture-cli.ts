@@ -1,7 +1,19 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import {
+  assertLocalEmulatorTarget,
+  createFirestore,
+  createIngestionRepository,
+  probeEmulator,
+} from '@job-scout/firestore';
 import { runIngestionCli } from './cli.ts';
 import type { SettingsFor } from './config.ts';
 import { createHttpAttempt, type DispatchBodyReader } from './http.ts';
+import {
+  isPersistentCommand,
+  persistentCommandLimitMs,
+} from './persistent-cli.ts';
+import { isVerifiedFixtureTarget } from './run.ts';
 import { jobicyFeedRequest } from './sources/jobicy.ts';
 
 const CURSOR = 'synthetic-second-page';
@@ -96,6 +108,7 @@ function createFixtureReader(bytes: Uint8Array): DispatchBodyReader {
 function bindFixtureAttempt(
   settings: SettingsFor<'jobicy'>,
   now: () => string,
+  elapsedMs: () => number,
 ) {
   const pages = new Map([
     [jobicyFeedRequest(settings, null).url, fixtureBody([], CURSOR)],
@@ -137,7 +150,7 @@ function bindFixtureAttempt(
       });
     },
     now,
-    elapsedMs: () => performance.now(),
+    elapsedMs,
     scheduleTimeout(delayMs, onTimeout) {
       const timer = setTimeout(onTimeout, delayMs);
       return () => {
@@ -148,13 +161,34 @@ function bindFixtureAttempt(
 }
 
 const now = () => new Date().toISOString();
+const elapsedMs = () => performance.now();
 const settings = createFixtureSettings(now());
 const controller = new AbortController();
+const commandName = process.argv[2];
+let commandTimer: ReturnType<typeof setTimeout> | undefined;
+if (isPersistentCommand(commandName)) {
+  commandTimer = setTimeout(() => {
+    if (controller.signal.aborted) {
+      process.exit(controller.signal.reason === 143 ? 143 : 130);
+    }
+    console.error('time_cap');
+    process.exit(1);
+  }, persistentCommandLimitMs(commandName));
+}
+let shutdownTimer: ReturnType<typeof setTimeout> | undefined;
+function requestShutdown(exitCode: 130 | 143) {
+  if (controller.signal.aborted) {
+    return;
+  }
+  controller.abort(exitCode);
+  // A non-cancellable SDK call may keep the client open past the grace period.
+  shutdownTimer = setTimeout(() => process.exit(exitCode), 5_000).unref();
+}
 const onInterrupt = () => {
-  controller.abort(130);
+  requestShutdown(130);
 };
 const onTerminate = () => {
-  controller.abort(143);
+  requestShutdown(143);
 };
 process.once('SIGINT', onInterrupt);
 process.once('SIGTERM', onTerminate);
@@ -164,10 +198,66 @@ try {
     env: process.env,
     readSourceSettings: () => Promise.resolve(settings),
     now,
-    elapsedMs: () => performance.now(),
+    elapsedMs,
     createRunId: randomUUID,
     signal: controller.signal,
-    attempt: bindFixtureAttempt(settings, now),
+    attempt: bindFixtureAttempt(settings, now, elapsedMs),
+    persistent: {
+      createDatasetId: randomUUID,
+      jitterMs: () => randomInt(251),
+      async sleep(delayMs, signal) {
+        await sleep(delayMs, undefined, { signal });
+      },
+      async connect(runtime, clocks, signal) {
+        const verify = () => {
+          const target = {
+            environment: process.env.JOBSCOUT_ENV,
+            emulatorHost: process.env.FIRESTORE_EMULATOR_HOST,
+            projectId: process.env.GOOGLE_CLOUD_PROJECT,
+          };
+          if (
+            runtime.providerMode !== 'offline' ||
+            process.env.JOBSCOUT_PROVIDER_MODE !== 'offline' ||
+            runtime.firestore.mode !== 'emulator' ||
+            !isVerifiedFixtureTarget(target) ||
+            runtime.environment !== target.environment ||
+            runtime.firestore.emulatorHost !== target.emulatorHost ||
+            runtime.googleCloudProject !== target.projectId ||
+            signal.aborted ||
+            clocks.elapsedMs() >= clocks.command.deadlineMs
+          ) {
+            throw new Error('Fixture target unavailable');
+          }
+        };
+        verify();
+        await probeEmulator(assertLocalEmulatorTarget(runtime), (url, init) => {
+          const budget = Math.max(
+            1,
+            Math.ceil(clocks.command.deadlineMs - clocks.elapsedMs()),
+          );
+          const deadline = AbortSignal.timeout(budget);
+          const combined =
+            init?.signal === null || init?.signal === undefined
+              ? AbortSignal.any([signal, deadline])
+              : AbortSignal.any([init.signal, signal, deadline]);
+          return fetch(url, { ...init, signal: combined });
+        });
+        verify();
+        const db = createFirestore(runtime);
+        try {
+          const repository = createIngestionRepository(db, clocks);
+          return {
+            repository,
+            async close() {
+              await db.terminate();
+            },
+          };
+        } catch (error) {
+          await db.terminate();
+          throw error;
+        }
+      },
+    },
     stdout: (line) => {
       console.log(line);
     },
@@ -180,6 +270,8 @@ try {
     process.exitCode = controller.signal.reason === 143 ? 143 : 130;
   }
 } finally {
+  clearTimeout(commandTimer);
+  clearTimeout(shutdownTimer);
   process.removeListener('SIGINT', onInterrupt);
   process.removeListener('SIGTERM', onTerminate);
 }
