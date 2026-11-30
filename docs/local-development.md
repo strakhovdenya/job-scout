@@ -72,6 +72,13 @@ feed as preview. The run saves vacancies, safe counts and source health in the
 fixture database. Each new pass starts at page one and preserves earlier
 commits and first observations.
 
+Feed and source time limits include database work. After expiration, an
+already received response can still contribute confirmed receipt and returned
+count accounting within the remaining work allowance. The run reports
+bounded progress. A profile whose retained limit cannot cover the stored
+vacancies blocks source requests until the profile or retained set is
+reviewed. At the exact limit the worker can still update existing records.
+
 Exit codes are `0` for a complete pass, `2` for bounded, deferred or partial
 work, `1` for failure or unknown commit outcome, and `130` or `143` after
 SIGINT or SIGTERM. The pass has a seven-minute command deadline. The last five

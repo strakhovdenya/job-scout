@@ -190,18 +190,33 @@ export async function runFixtureFeed({
       budgets.maxBytes - state.bytes,
     );
 
-  function schedulingStops(
-    waitUntilMs: number,
-    spacingUntilMs: number,
-  ): StopCode[] {
+  const phaseExpired = () => deps.elapsedMs() >= feedDeadlineMs;
+
+  function processingStops(...reasons: StopCode[]): StopCode[] {
     const stops: StopCode[] = [];
     const gate = currentBlock();
     if (gate !== null) {
       stops.push(gate);
     }
-    if (deps.elapsedMs() >= feedDeadlineMs) {
+    if (gate !== 'access_denied' && reasons.includes('access_denied')) {
+      stops.push('access_denied');
+    }
+    if (phaseExpired()) {
       stops.push('time_cap');
     }
+    for (const reason of reasons) {
+      if (!stops.includes(reason)) {
+        stops.push(reason);
+      }
+    }
+    return stops;
+  }
+
+  function schedulingStops(
+    waitUntilMs: number,
+    spacingUntilMs: number,
+  ): StopCode[] {
+    const stops = processingStops();
     if (state.count >= Math.min(budgets.maxFeedAttempts, budgets.maxAttempts)) {
       stops.push('attempt_cap');
     }
@@ -252,9 +267,13 @@ export async function runFixtureFeed({
       fetchedDelta,
     });
     if (result.kind === 'refused' || result.kind === 'uncertain') {
+      const stops =
+        result.reason === 'firestore_cap' || result.reason === 'time_cap'
+          ? processingStops(result.reason)
+          : [result.reason];
       return {
         kind: 'stop',
-        stops: [result.reason],
+        stops,
         uncertain:
           result.kind === 'uncertain' || result.reason === 'commit_uncertain',
       };
@@ -280,7 +299,7 @@ export async function runFixtureFeed({
     repeat: StopCode | null,
   ): Promise<PageOutcome> {
     if (!page.ok && page.returnedCount === null) {
-      return { kind: 'stop', stops: [page.error.kind] };
+      return { kind: 'stop', stops: processingStops(page.error.kind) };
     }
     const fetched = {
       ...noFetched,
@@ -306,19 +325,31 @@ export async function runFixtureFeed({
         }
       }
     }
+    // A confirmed response can still contribute counts under its work hold.
     const rejected = await commit(fetched, []);
     if (rejected !== null) {
+      if (
+        !rejected.uncertain &&
+        !page.ok &&
+        page.error.kind === 'access_denied'
+      ) {
+        return {
+          ...rejected,
+          stops: processingStops('access_denied', ...rejected.stops),
+        };
+      }
       return rejected;
     }
     if (!page.ok) {
-      return { kind: 'stop', stops: [page.error.kind] };
+      return { kind: 'stop', stops: processingStops(page.error.kind) };
     }
     if (repeat !== null) {
-      return { kind: 'stop', stops: [repeat] };
+      return { kind: 'stop', stops: processingStops(repeat) };
     }
     for (let offset = 0; offset < observations.length; offset += 20) {
-      if (signal.aborted) {
-        return { kind: 'stop', stops: ['cancelled'] };
+      const stops = processingStops();
+      if (stops.length > 0) {
+        return { kind: 'stop', stops };
       }
       const failed = await commit(
         noFetched,
@@ -412,6 +443,10 @@ export async function runFixtureFeed({
       },
       get,
       (value) => {
+        // The wire decoder has the returned count before normalization begins.
+        if (phaseExpired()) {
+          return 'time_cap';
+        }
         evidence.repeat = pageHistory(value);
         return null;
       },
@@ -537,6 +572,10 @@ export async function runFixtureFeed({
       return finish(['cancelled']);
     }
     if (step.next === null) {
+      const stops = processingStops();
+      if (stops.length > 0) {
+        return finish(stops);
+      }
       return finish(
         delivery.hasCapacityDeferrals ? ['capacity'] : ['exhausted'],
       );

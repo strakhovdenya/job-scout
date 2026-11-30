@@ -77,8 +77,8 @@ export function sourceGate(
   if (effectiveSettings.kind !== 'fixture_ready') {
     refuse(effectiveSettings.blockReason ?? 'invalid_settings');
   }
-  const policy = effectiveSettings.snapshot?.policy ?? null;
-  if (policy === null || now >= policy.validUntil) {
+  const { snapshot } = effectiveSettings;
+  if (!snapshot?.policy || now >= snapshot.policy.validUntil) {
     refuse('policy_expired');
   }
   if (source.lastPolicyFingerprint !== policyFingerprint(run)) {
@@ -92,6 +92,10 @@ export function sourceGate(
   }
   if (phase === 'feed' && source.suspensionReason !== null) {
     refuse('blocked');
+  }
+  // The validated profile covers status attempts and bytes up to this capacity.
+  if (source.retainedCount > snapshot.budgets.maxRetainedRecords) {
+    refuse('invalid_settings');
   }
   const wait =
     phase === 'feed'
