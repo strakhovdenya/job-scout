@@ -56,6 +56,35 @@ const instrumentation = [
   '  if (/\\.json$/i.test(basename(path)) && !/(node_modules|package\\.json)/i.test(path)) return "<outside>:" + basename(path);',
   '};',
   'const note = (file, bytes, type) => { if (file) log({ file, bytes, type }); };',
+  'const metadata = (file, stat) => {',
+  '  if (file && stat?.isFile()) note(file, Number(stat.size), "metadata");',
+  '};',
+  'for (const name of ["stat", "lstat", "fstat"]) {',
+  '  const original = fs[name];',
+  '  fs[name] = function (path, ...args) {',
+  '    const file = locate(path);',
+  '    const callback = args.pop();',
+  '    return original.call(this, path, ...args, (error, stat) => {',
+  '      if (!error) metadata(file, stat);',
+  '      callback(error, stat);',
+  '    });',
+  '  };',
+  '  const syncName = name + "Sync";',
+  '  const sync = fs[syncName];',
+  '  fs[syncName] = function (path, ...args) {',
+  '    const stat = sync.call(this, path, ...args);',
+  '    metadata(locate(path), stat);',
+  '    return stat;',
+  '  };',
+  '}',
+  'for (const name of ["stat", "lstat"]) {',
+  '  const original = fsp[name];',
+  '  fsp[name] = async function (path, ...args) {',
+  '    const stat = await original.call(this, path, ...args);',
+  '    metadata(locate(path), stat);',
+  '    return stat;',
+  '  };',
+  '}',
   'const beforeOpen = (path) => {',
   '  const name = locate(path);',
   '  if (name) note(name, 0, "open");',
@@ -95,6 +124,7 @@ const instrumentation = [
   'for (const name of ["readSync", "readvSync"]) {',
   '  const original = fs[name];',
   '  fs[name] = function (fd, ...args) {',
+  '    note(map.get(fd), 0, "read-start");',
   '    const count = original.call(this, fd, ...args);',
   '    note(map.get(fd), count, "content");',
   '    return count;',
@@ -104,6 +134,7 @@ const instrumentation = [
   '  const original = fs[name];',
   '  fs[name] = function (fd, ...args) {',
   '    const file = map.get(fd);',
+  '    note(file, 0, "read-start");',
   '    const callback = args.pop();',
   '    return original.call(this, fd, ...args, (error, count, value) => {',
   '      if (!error) note(file, count, "content");',
@@ -114,6 +145,7 @@ const instrumentation = [
   'const readFileSync = fs.readFileSync;',
   'fs.readFileSync = function (path, ...args) {',
   '  const file = locate(path);',
+  '  note(file, 0, "read-start");',
   '  if (file) checkEncoding(args);',
   '  const start = fs.readSync;',
   '  let counted = false;',
@@ -127,6 +159,7 @@ const instrumentation = [
   'const fsReadFile = fs.readFile;',
   'fs.readFile = function (path, ...args) {',
   '  const file = locate(path);',
+  '  note(file, 0, "read-start");',
   '  const callback = args.pop();',
   '  if (file) checkEncoding(args);',
   '  return fsReadFile.call(this, path, ...args, (error, value) => {',
@@ -137,6 +170,7 @@ const instrumentation = [
   'const originalReadFile = fsp.readFile;',
   'fsp.readFile = async function (path, ...args) {',
   '  const file = locate(path);',
+  '  note(file, 0, "read-start");',
   '  if (file) checkEncoding(args);',
   '  const result = await originalReadFile.call(this, path, ...args);',
   '  note(file, bytes(result), "content");',
@@ -147,9 +181,16 @@ const instrumentation = [
   '  const file = beforeOpen(path);',
   '  const handle = await fspOpen.call(this, path, ...args);',
   '  if (!file) return handle;',
+  '  const stat = handle.stat.bind(handle);',
+  '  handle.stat = async function (...args) {',
+  '    const result = await stat(...args);',
+  '    metadata(file, result);',
+  '    return result;',
+  '  };',
   '  for (const method of ["read", "readv", "readFile"]) {',
   '    const original = handle[method];',
   '    handle[method] = async function (...inputs) {',
+  '      note(file, 0, "read-start");',
   '      if (method === "readFile") checkEncoding(inputs);',
   '      const result = await original.apply(this, inputs);',
   '      note(file, result.bytesRead ?? bytes(result), "content");',
@@ -160,14 +201,42 @@ const instrumentation = [
   '};',
   'const originalStream = fs.createReadStream;',
   'fs.createReadStream = function (path, ...args) {',
-  '  const result = originalStream.call(this, path, ...args);',
   '  const name = locate(path);',
+  '  note(name, 0, "read-start");',
+  '  const result = originalStream.call(this, path, ...args);',
   '  if (name) {',
   '    result.on("open", (fd) => map.delete(fd));',
   '    result.on("data", (chunk) => note(name, bytes(chunk), "content"));',
   '  }',
   '  return result;',
   '};',
+  'const output = new Map();',
+  'const observeRejection = (fd, chunk) => {',
+  '  const diagnostic = (output.get(fd) ?? "") + String(chunk);',
+  '  if (diagnostic.length > 512) { output.delete(fd); return; }',
+  '  output.set(fd, diagnostic);',
+  '  try {',
+  '    const problem = JSON.parse(diagnostic);',
+  '    output.delete(fd);',
+  '    if (problem?.code === "invalid_catalog" && problem.field === "catalog") {',
+  '      note("<terminal-rejection>", 0, "rejected");',
+  '    }',
+  '  } catch {}',
+  '};',
+  'for (const stream of [process.stdout, process.stderr]) {',
+  '  const write = stream.write;',
+  '  stream.write = function (chunk, ...args) {',
+  '    observeRejection(stream.fd, chunk);',
+  '    return write.call(this, chunk, ...args);',
+  '  };',
+  '}',
+  'for (const name of ["write", "writeSync"]) {',
+  '  const write = fs[name];',
+  '  fs[name] = function (fd, chunk, ...args) {',
+  '    if (fd === 1 || fd === 2) observeRejection(fd, chunk);',
+  '    return write.call(this, fd, chunk, ...args);',
+  '  };',
+  '}',
   'const denied = () => { log({ file: "<network>", bytes: 0, type: "prohibited" }); throw new Error("offline test network guard"); };',
   'globalThis.fetch = denied;',
   'req("node:net").Socket.prototype.connect = denied;',
@@ -389,14 +458,48 @@ it.each(selected)(
       [...selected, ...optional].map(([name]) => name),
     );
     for (const event of result.events) {
-      expect(allowed.has(event.file), event.file).toBe(true);
+      if (event.type !== 'rejected') {
+        expect(allowed.has(event.file), event.file).toBe(true);
+      }
     }
-    const lastOversizeRead = result.content.findLastIndex(
-      (entry) => entry.file === file,
+    let targetBytes = 0;
+    const overflowProbe = result.events.findIndex((event) => {
+      if (event.file !== file || event.type !== 'content') {
+        return false;
+      }
+      targetBytes += event.bytes;
+      return targetBytes > cap;
+    });
+    const rejection = result.events.findIndex(
+      (event) => event.type === 'rejected',
     );
-    if (countBytes(result.content, file) > cap) {
-      expect(lastOversizeRead).toBe(result.content.length - 1);
-    }
+    const oversizedMetadata = result.events.findLastIndex(
+      (event, index) =>
+        index < rejection &&
+        event.file === file &&
+        event.type === 'metadata' &&
+        event.bytes > cap,
+    );
+    const oversizeEvidence =
+      overflowProbe >= 0 ? overflowProbe : oversizedMetadata;
+    expect(oversizeEvidence).toBeGreaterThanOrEqual(0);
+    expect(rejection).toBeGreaterThan(oversizeEvidence);
+    // A verified size can precede a bounded probe of the target itself.
+    // Peer reads already in flight are distinct from new read attempts.
+    expect(
+      result.events
+        .slice(oversizeEvidence + 1)
+        .filter(
+          (event) =>
+            event.type === 'read-start' &&
+            (overflowProbe >= 0 || event.file !== file),
+        ),
+    ).toEqual([]);
+    expect(
+      result.events
+        .slice(rejection + 1)
+        .filter(({ type }) => type === 'read-start' || type === 'content'),
+    ).toEqual([]);
     for (const [name, maximum] of [...selected, ...optional]) {
       if (name !== file) {
         expect(countBytes(result.content, name)).toBeLessThanOrEqual(

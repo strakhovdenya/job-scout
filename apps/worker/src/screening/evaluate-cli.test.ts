@@ -39,21 +39,68 @@ const preloadSource = [
   'const log = (key) => auditWrite(auditDescriptor, JSON.stringify(key) + "\\n");',
   'process.on("exit", () => fs.closeSync(auditDescriptor));',
   "const bad = (type) => { log(type); throw new Error('test instrumented prohibited effect'); };",
-  "const basename = req('node:path').basename;",
+  "const { basename, isAbsolute, relative, sep } = req('node:path');",
+  "const { fileURLToPath } = req('node:url');",
+  'const catalog = process.env.TEST_SCREENING_CATALOG;',
+  'const catalogDescriptors = new Set();',
+  'const catalogHandles = new WeakSet();',
+  'const catalogPath = (value) => {',
+  '  if (typeof value === "number") return catalogDescriptors.has(value);',
+  '  if (catalogHandles.has(value)) return true;',
+  '  const path = value instanceof URL ? fileURLToPath(value) : String(value);',
+  '  const name = relative(catalog, path);',
+  '  return (name && name !== ".." && !name.startsWith(".." + sep) && !isAbsolute(name)) ||',
+  '    ["secret-file.json", "alt-catalog.json"].includes(basename(path));',
+  '};',
+  'const catalogRead = (value) => { if (catalogPath(value)) log("catalog-content-read"); };',
   'const inspect = (p) => {',
   '  if (typeof p === "number") return;',
   '  const value = typeof p === "object" && p?.href ? p.pathname : String(p);',
   '  if (/^\\.env(?:$|\\.)/i.test(basename(value))) bad("dotenv");',
   '  if (/private-profile\\.json$/i.test(value)) bad("private-profile");',
   '};',
-  'for (const name of ["open", "openSync", "readFile", "readFileSync", "createReadStream"]) {',
+  'for (const name of ["readFile", "readFileSync", "createReadStream", "read", "readSync", "readv", "readvSync"]) {',
   '  const original = fs[name];',
-  '  fs[name] = function (p, ...args) { inspect(p); return original.call(this, p, ...args); };',
+  '  fs[name] = function (p, ...args) { inspect(p); catalogRead(p); return original.call(this, p, ...args); };',
   '}',
-  'for (const name of ["open", "readFile"]) {',
-  '  const original = fsPromises[name];',
-  '  fsPromises[name] = function (p, ...args) { inspect(p); return original.call(this, p, ...args); };',
+  'const openSync = fs.openSync;',
+  'fs.openSync = function (p, ...args) {',
+  '  inspect(p);',
+  '  const descriptor = openSync.call(this, p, ...args);',
+  '  if (catalogPath(p)) catalogDescriptors.add(descriptor);',
+  '  return descriptor;',
+  '};',
+  'const open = fs.open;',
+  'fs.open = function (p, ...args) {',
+  '  inspect(p);',
+  '  const callback = args.pop();',
+  '  return open.call(this, p, ...args, (error, descriptor) => {',
+  '    if (!error && catalogPath(p)) catalogDescriptors.add(descriptor);',
+  '    callback(error, descriptor);',
+  '  });',
+  '};',
+  'for (const name of ["close", "closeSync"]) {',
+  '  const original = fs[name];',
+  '  fs[name] = function (descriptor, ...args) {',
+  '    catalogDescriptors.delete(descriptor);',
+  '    return original.call(this, descriptor, ...args);',
+  '  };',
   '}',
+  'const readFile = fsPromises.readFile;',
+  'fsPromises.readFile = function (p, ...args) { inspect(p); catalogRead(p); return readFile.call(this, p, ...args); };',
+  'const openHandle = fsPromises.open;',
+  'fsPromises.open = async function (p, ...args) {',
+  '  inspect(p);',
+  '  const handle = await openHandle.call(this, p, ...args);',
+  '  if (catalogPath(p)) {',
+  '    catalogHandles.add(handle);',
+  '    for (const name of ["readFile", "read", "readv", "createReadStream", "readableWebStream"]) {',
+  '      const original = handle[name];',
+  '      handle[name] = function (...inputs) { catalogRead(p); return original.apply(this, inputs); };',
+  '    }',
+  '  }',
+  '  return handle;',
+  '};',
   'process.loadEnvFile = () => bad("dotenv");',
   'for (const name of ["write", "writeSync", "writeFile", "writeFileSync", "appendFile", "appendFileSync", "rename", "renameSync", "unlink", "unlinkSync", "createWriteStream"]) {',
   '  fs[name] = () => bad("filesystem-mutation");',
@@ -86,6 +133,7 @@ const preloadSource = [
   '  if (specifier === "@google/genai") providerModules.add(loaded.url);',
   '  return loaded;',
   '}, load(url, context, next) {',
+  '  if (url.startsWith("file:")) catalogRead(new URL(url));',
   '  const loaded = next(url, context);',
   '  if (!providerModules.has(url)) return loaded;',
   '  const code = typeof loaded.source === "string" ? loaded.source : fs.readFileSync(new URL(url), "utf8");',
@@ -198,6 +246,7 @@ function launch(
     'utf8',
   );
   writeFileSync(privateProfile, '"' + privateMarker + '"', 'utf8');
+  writeFileSync(join(folder, 'alt-catalog.json'), '{}', 'utf8');
   const processResult = spawnSync(
     process.execPath,
     [
@@ -211,6 +260,11 @@ function launch(
       cwd: folder,
       env: isolatedEnvironment({
         TEST_SCREENING_AUDIT: audit,
+        TEST_SCREENING_CATALOG: join(
+          options.root ?? checkout,
+          'fixtures',
+          'screening',
+        ),
         TEST_SCREENING_OUTPUT_MODE: options.outputFault,
         GOOGLE_API_KEY: credential,
         GEMINI_API_KEY: credential,
@@ -230,11 +284,6 @@ function launch(
       windowsHide: true,
     },
   );
-  const effects: unknown[] = readFileSync(audit, 'utf8')
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-    .map((line): unknown => JSON.parse(line));
   expect(processResult.error).toBeUndefined();
   expect(processResult.signal).toBeNull();
   expect(processResult.stderr + processResult.stdout).not.toContain(credential);
@@ -248,7 +297,19 @@ function launch(
   expect(processResult.stderr + processResult.stdout).not.toMatch(
     /[\u202a-\u202e\u2066-\u2069]/u,
   );
-  return { ...processResult, effects };
+  return { ...processResult, ...auditEffects(audit) };
+}
+
+function auditEffects(path: string) {
+  const entries = readFileSync(path, 'utf8')
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line): unknown => JSON.parse(line));
+  return {
+    effects: entries.filter((entry) => entry !== 'catalog-content-read'),
+    catalogReads: entries.filter((entry) => entry === 'catalog-content-read'),
+  };
 }
 
 function jsonLine(text: string, maximumBytes: number): unknown {
@@ -277,6 +338,7 @@ it('runs only the bounded source-mode offline catalog through the process entry'
   });
   expect(direct.stderr).toBe('');
   expect(direct.effects).toHaveLength(1);
+  expect(direct.catalogReads.length).toBeGreaterThan(0);
   const entry = direct.effects[0];
   if (
     typeof entry !== 'object' ||
@@ -303,6 +365,7 @@ it('runs only the bounded source-mode offline catalog through the process entry'
     cwd: checkout,
     env: isolatedEnvironment({
       TEST_SCREENING_AUDIT: audit,
+      TEST_SCREENING_CATALOG: join(checkout, 'fixtures', 'screening'),
       NODE_OPTIONS: '--import=' + pathToFileURL(preload).href,
       COREPACK_ENABLE_NETWORK: '0',
       PNPM_CONFIG_OFFLINE: 'true',
@@ -319,7 +382,9 @@ it('runs only the bounded source-mode offline catalog through the process entry'
   expect(slash.error).toBeUndefined();
   expect(slash.status).toBe(0);
   expect(slash.stdout + slash.stderr).not.toContain(credential);
-  expect(readFileSync(audit, 'utf8').trim().split('\n')).toHaveLength(1);
+  const rootAudit = auditEffects(audit);
+  expect(rootAudit.effects).toHaveLength(1);
+  expect(rootAudit.catalogReads.length).toBeGreaterThan(0);
   const json = slash.stdout
     .split(/\r?\n/u)
     .filter((line) => line.startsWith('{'));
@@ -334,12 +399,6 @@ it('isolates inherited settings and refuses real capabilities before effects', (
   const valid = launch(folder, ['--cohort', 'tuning'], {
     env: { JOBSCOUT_ENV: 'test', JOBSCOUT_PROVIDER_MODE: 'offline' },
   });
-  expect(valid.status).toBe(0);
-  expect(jsonLine(valid.stdout, 16 * 1024)).toMatchObject({
-    complete: true,
-    cohort: 'tuning',
-  });
-  expect(valid.effects).toHaveLength(1);
   const forbidden: { env: NodeJS.ProcessEnv; code: string }[] = [
     { env: { JOBSCOUT_ENV: 'production' }, code: 'invalid_environment' },
     { env: { NODE_ENV: 'production' }, code: 'invalid_environment' },
@@ -367,33 +426,49 @@ it('isolates inherited settings and refuses real capabilities before effects', (
       code: 'invalid_environment',
     });
   }
-  for (const config of forbidden) {
-    const failure = launch(folder, ['--cohort', 'tuning'], config);
-    expect(failure.status).toBe(1);
-    expect(jsonLine(failure.stdout, 512)).toStrictEqual({
-      code: config.code,
-      field: 'environment',
-    });
-    expect(failure.stderr).toBe('');
-    expect(failure.effects).toEqual([]);
-  }
-  for (const args of [
+  const invalidArguments = [
     [],
     ['--cohort'],
     ['--cohort', 'operational'],
     ['--cohort', '../secret-file.json'],
     ['--cohort=tuning'],
     ['--cohort', 'tuning', '--catalog', 'private-profile.json'],
+    ['--cohort', 'tuning', '--catalog', 'alt-catalog.json'],
     ['--cohort', 'tuning', '--cohort', 'scope'],
+  ];
+  const envFailures = forbidden.map((config) => ({
+    failure: launch(folder, ['--cohort', 'tuning'], config),
+    code: config.code,
+  }));
+  const argFailures = invalidArguments.map((args) => launch(folder, args));
+  for (const failure of [
+    ...envFailures.map(({ failure }) => failure),
+    ...argFailures,
   ]) {
-    const failure = launch(folder, args);
+    expect(failure.catalogReads).toEqual([]);
+    expect(failure.effects).toEqual([]);
     expect(failure.status).toBe(1);
+  }
+  for (const { failure, code } of envFailures) {
+    expect(jsonLine(failure.stdout, 512)).toStrictEqual({
+      code,
+      field: 'environment',
+    });
+    expect(failure.stderr).toBe('');
+  }
+  for (const failure of argFailures) {
     expect(jsonLine(failure.stdout, 512)).toStrictEqual({
       code: 'invalid_arguments',
       field: 'arguments',
     });
-    expect(failure.effects).toEqual([]);
   }
+  expect(valid.status).toBe(0);
+  expect(jsonLine(valid.stdout, 16 * 1024)).toMatchObject({
+    complete: true,
+    cohort: 'tuning',
+  });
+  expect(valid.effects).toHaveLength(1);
+  expect(valid.catalogReads.length).toBeGreaterThan(0);
 }, 30_000);
 
 it.each([

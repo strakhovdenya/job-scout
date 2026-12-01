@@ -275,12 +275,18 @@ it('requires two corroborating substantive positive duties and complete context 
     coverage: 'full_as_supplied',
     reason: 'affirmative_non_target_primary_duties',
   });
-  expect(new Set(result.proof.duties.map((ref) => ref.segmentId))).toEqual(
-    new Set(['d-1', 'd-2']),
+  expect(result.proof.duties).toHaveLength(
+    new Set(
+      result.proof.duties.map(({ field, segmentId, quote }) =>
+        JSON.stringify([field, segmentId, quote]),
+      ),
+    ).size,
   );
-  expect(
-    triage([accountingPrimary], { title: 'Senior Accountant' }).kind,
-  ).not.toBe('professional_out_of_scope');
+  expect(result.proof.duties.length).toBeGreaterThanOrEqual(2);
+  const singleDuty = 'Your sole primary duty is preparing statutory accounts.';
+  expect(triage([singleDuty], { title: 'Senior Accountant' }).kind).not.toBe(
+    'professional_out_of_scope',
+  );
   expect(
     triage([
       accountingPrimary,
@@ -299,6 +305,33 @@ it('requires two corroborating substantive positive duties and complete context 
       },
     }).kind,
   ).not.toBe('professional_out_of_scope');
+});
+
+it('accepts distinct corroborating accounting duties in one complete paragraph', () => {
+  const paragraph =
+    'This is exclusively an accounting role. You prepare statutory accounts. You reconcile general ledger accounts.';
+  const result = triage([paragraph], { title: 'Accountant' });
+  expect(result.kind).toBe('professional_out_of_scope');
+  if (result.kind === 'professional_out_of_scope') {
+    expect(result.proof.rule).toBe('accounting_duties');
+    const quotes = new Set(result.proof.duties.map(({ quote }) => quote));
+    expect(quotes.size).toBeGreaterThanOrEqual(2);
+    expect(
+      Array.from(quotes).some((quote) => quote.includes('statutory accounts')),
+    ).toBe(true);
+    expect(
+      Array.from(quotes).some((quote) =>
+        quote.includes('general ledger accounts'),
+      ),
+    ).toBe(true);
+    for (const { field, segmentId, quote } of result.proof.duties) {
+      expect({ field, segmentId }).toEqual({
+        field: 'description',
+        segmentId: 'd-1',
+      });
+      expect(paragraph).toContain(quote);
+    }
+  }
 });
 
 function item(
