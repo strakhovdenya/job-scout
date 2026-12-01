@@ -37,6 +37,12 @@ For significant functionality follow discovery → PRD → owner approval → te
 owner approval → Issues → Test Engineer session → owner handoff review → fresh
 Implementation Engineer session → GREEN-to-REFACTOR → code review → verification → PR.
 Use the [development workflow](docs/development.md) and [issue contract](docs/issue-contract.md).
+
+Read and apply [Complexity justification](docs/engineering-standards.md#complexity-justification--kiss-and-yagni)
+when scoping epics, preparing requirements, plans and Issues, designing tests, implementing
+functionality, and reviewing or refactoring code. Record concrete findings and decisions in
+the existing stage-appropriate documents or handoffs.
+
 Work on one approved scope at a time, confirm dependencies, and obtain approval for material
 expansion. For an explicitly authorized small fix or foundation change, apply a proportionate
 workflow. Functional and behavior-changing tasks require one Issue, two independent
