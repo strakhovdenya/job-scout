@@ -22,10 +22,10 @@ New server endpoints that expose or mutate user data must not ship without an au
 never trust client-supplied user IDs; `JOBSCOUT_MOCK_AUTH` stays local-only (rejected in
 production by `loadRuntimeConfig`).
 
-**Configuration and environment isolation** — all runtime config flows through
+**Configuration and environment isolation** — existing app runtime config flows through
 `loadRuntimeConfig` (fail closed); no bypass or weakened checks; production rejects emulator
 host, `demo-` projects, mock auth and offline providers; `createFirestore` env/config
-consistency and `assertLocalEmulatorTarget` guards intact.
+consistency and `assertLocalEmulatorTarget` guards intact. The planned Task A synthetic evaluator validates its own offline-only purpose before SDK or catalog access. It has no dotenv, Firestore, real model or source composition.
 
 **Secrets** — none in code, fixtures, logs, Docker images, Terraform or tests; `.env*` and
 `*.tfvars` gitignored; no secrets via `NEXT_PUBLIC_*`; production secrets planned in Secret
@@ -46,7 +46,7 @@ with unsanitized content; external links use `rel="noopener noreferrer"`.
 
 **Prompt injection** — vacancy data is one JSON object; serialization is a structural boundary, not a model security guarantee. The instruction marks it as
 untrusted; no tools with side effects driven by model output; output re-validated with Zod;
-`enforceGroundedSkip` filters unsupported quotes and downgrades unsupported skips. Textual matches do not validate conclusions. Use `AbortSignal` for timeouts.
+`enforceGroundedSkip` filters unsupported quotes and downgrades unsupported skips. For Early M3, require the exact authoritative basis and admitted request, typed proof and pre-ADK response guards. Text matches establish presence. Bound cancellation/cleanup and report safe diagnostic codes.
 
 **Dependencies** — new packages justified and used; `pnpm-lock.yaml` diff reviewed
 (unexpected packages, registries, version jumps); `allowBuilds` entries reviewed; run

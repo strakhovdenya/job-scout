@@ -1,6 +1,6 @@
 # Architecture
 
-JobScout uses one pnpm workspace with two deployment artifacts. Next.js App Router serves the shell and HTTP health route. The Worker validates configuration, checks Firestore reachability with a deadline, terminates the client, and exits. There is currently no invocation path from either app to a real AI model.
+JobScout uses one pnpm workspace with two deployment artifacts. Next.js App Router serves the shell and HTTP health route. The Worker validates configuration, checks Firestore reachability with a deadline, terminates the client, and exits. The separate Worker ingestion CLI supports bounded Jobicy fixture preview and a persistent fixture pass with fenced Firestore receipts and recovery. The Agent bootstrap exercises a single-vacancy screening contract with a scripted double. Real model and source composition remain planned.
 
 ```mermaid
 flowchart LR
@@ -31,7 +31,7 @@ flowchart LR
   Run -. hosts .-> Web
   Run -. hosts .-> Worker
   Scheduler -. triggers .-> Run
-  Worker -. ingestion .-> API
+  Worker -. authorized source composition .-> API
   Worker -. screening .-> A
   F -. production .-> DB
   A -. model adapter .-> Models
@@ -42,4 +42,8 @@ Apps may use shared packages only through exported root entry points and may not
 
 All runtime entry points validate the environment. Local and test use synthetic projects and Firestore Emulator, with loopback required for seed and reset. Production rejects emulator settings, mock auth/providers, and demo IDs. Use server-only data and configuration, validate external boundaries and treat vacancy descriptions and model results as untrusted. See [local development](local-development.md) and [decisions](decisions/README.md).
 
-The planned Cloud Run deployment uses one initial production project, distinct least-privilege service identities, Secret Manager and WIF. Select the region and verify quotas, availability and billing before provisioning. Jobs should have bounded work, scale idle services to zero, and persist pending work. Planned provider routing uses Gemini Flash-Lite first, Groq-hosted GPT-OSS as fallback, and possibly Cloudflare Workers AI. Configure IDs outside code. Classify errors, bound retries, use circuit breakers, preserve pending work on exhaustion, and never switch to a paid provider automatically. Verify current quotas, terms, and European eligibility before enabling any provider.
+The planned Cloud Run deployment uses one initial production project, distinct least-privilege service identities, Secret Manager and WIF. Select the region and verify quotas, availability and billing before provisioning. Jobs have finite work and durable pending state. Idle services can scale to zero.
+
+## Approved Early M3 design
+
+The planned local daily command composes permitted source and status operations, Core triage and grounding, the single-vacancy ADK boundary, Firestore work/reuse persistence and a bounded private terminal session. Groq GPT-OSS 20B is the first evaluation candidate. Cloudflare Workers AI is a potential alternate and Gemini is another candidate. Each route needs independently verified account, free-only enforcement, quota, remote lifecycle and data-scope evidence. The candidate selects any destination manually. The finite daily phase allowances preserve each nested M2 bound. Source trust and Firestore cleanup remain separate from Agent model access. The [approved PRD](m3-early-screening-prd.md), [plan](m3-early-screening-technical-plan.md) and [ADR index](decisions/README.md) give the implementation and qualification gates.

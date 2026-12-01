@@ -23,13 +23,15 @@ Local tools never point at production. Never disable or bypass safeguards (`load
 2. Root `.env` (gitignored, optional) — local overrides and secrets.
 3. Variables already set in the process environment win over both.
 
-Scripts load the files via `node --env-file=config/local.env --env-file-if-exists=.env`.
+Current app and ingestion scripts load the files via `node --env-file=config/local.env --env-file-if-exists=.env`.
 A notice that `.env` was not found is harmless. The local entry point rejects any non-local JOBSCOUT_ENV before application code runs. See the [local guide](../../../docs/local-development.md) for the variable contract and isolated image smoke test.
 
 Provider modes: `offline` (default; fixtures, mock AI, no external calls) → `live_sources`
 (permitted vacancy APIs) → `live_integration` (real AI; requires
 `JOBSCOUT_AI_MAX_REQUESTS_PER_RUN` and `JOBSCOUT_AI_MAX_TOKENS_PER_RUN`). Use live modes only
 when the user asks.
+
+The planned Task A evaluator has a dedicated offline source-mode entry. It uses its own fixed synthetic catalog and validates its offline capability independently. The app env files and Firestore setup above apply to the existing entries. Document the evaluator command when it exists.
 
 ## Daily workflow
 
