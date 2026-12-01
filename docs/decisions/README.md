@@ -9,3 +9,5 @@ These records describe accepted project choices and explicitly identify future d
 - [ADR-005 — One production project and bounded resource use](005.md)
 - [ADR-006 — Conservative preliminary screening](006.md)
 - [ADR-007 — Codex skills and architecture verification](007.md)
+
+The 2026-12-01 Early M3 amendments record approved planned behavior for [local storage and checkpoints](003.md#2026-12-01--early-m3-amendment), [the ADK boundary](004.md#2026-12-01--early-m3-amendment), [free-only inference](005.md#2026-12-01--early-m3-amendment) and [exclusion proof and reuse](006.md#2026-12-01--early-m3-amendment). See the [approved plan](../m3-early-screening-technical-plan.md).

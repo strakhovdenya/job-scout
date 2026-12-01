@@ -342,3 +342,11 @@ Only this PRD, the dated M0 owner disposition and roadmap synchronization are in
 ### Owner verification and handoff
 
 Review revision 1's Open questions and marked added proposals. Approval authorizes the next technical-planning step within that scope; this task stops here. Live pilot dates, final budgets, permissions and actual usefulness remain separately reviewable.
+
+## 2026-12-01 Early M3 amendment
+
+The owner approved the [Early M3 PRD revision 2](m3-early-screening-prd.md) and [technical plan revision 2](m3-early-screening-technical-plan.md) on 2026-12-01, Europe/Berlin. Early M3 adds a separately authorized local manual daily profile. M2 fixture and source-only pilot operations retain their existing contract, including the pilot-end-plus-seven-day deadline, source/status limits, exact permissions, and source-specific deletion obligations.
+
+External AI remains disabled in the current M2 source policy. A future Early M3 source operation can transfer compact model-safe vacancy data only after an explicit policy revision naming that source, use and exact approved AI route, together with current rights, qualified free-only inference and a dated owner permit. Source-only operation can proceed under its own applicable readiness and approvals. The initial proposed Jobicy daily profile is 300 records and 72 hours, subject to owner approval and exact-profile verification. Himalayas remains conditional and session-only with complete pre-checkpoint erasure of identifying derivatives. Larger capacity and interday reuse require separate approval and verified rights.
+
+M2-01 through M2-13 and all twenty audit obligations carry forward through the [continuity map](m3-early-screening-technical-plan.md#m2-prd-continuity). M2-P1 retains its separate calendar, weekly criteria, coverage obligations and activation decision.

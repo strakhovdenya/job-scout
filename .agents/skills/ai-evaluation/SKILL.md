@@ -5,28 +5,26 @@ description: Evaluation of JobScout AI screening quality using synthetic labelle
 
 # AI screening evaluation
 
-Status: the dataset and offline doubles exist; an evaluation runner is **planned**
-(`planned: pnpm eval` — the script does not exist; do not reference it as runnable and do not
-add it unless the task asks).
+The bootstrap dataset and model doubles exist. Early M3 Task A specifies a separate offline evaluator. Document its command as runnable when delivered.
 
 ## When to use
 
 Any change that can alter screening output: instruction text, `screeningResultSchema`,
 `enforceGroundedSkip`, model ID, provider routing, input encoding.
 
-## Dataset
+## Bootstrap dataset
 
 - Source: `fixtures/synthetic-vacancies.json`, validated by `syntheticVacancyDatasetSchema`.
   Labels per case: `expected.outcome`, `expected.remoteFromGermany`,
   `expected.statedLanguages` (`language`, `requirement`), `expected.notes`.
 - Labels assume no configured candidate profile.
-- Add cases for every bug or new rule: ambiguous remote ("Remote" without countries →
+- For bootstrap regression updates, useful cases include: ambiguous remote ("Remote" without countries →
   `unknown`), languages not stated, general contact vs application email, prompt injection in
   the description, duplicates, UA/DE employers, German-language postings.
 - Synthetic only: invented companies, `.example` domains, no real people, recruiters or
   listings. Keep the `synthetic-vacancy.test.ts` invariants passing.
 
-## Metrics
+## Bootstrap diagnostics
 
 1. **False-negative rate (primary)**: cases labelled `worth_exploring` or `maybe` that the
    system returns as `skip`. Hiding a good vacancy is the costliest error; gate on it.
@@ -38,15 +36,13 @@ Any change that can alter screening output: instruction text, `screeningResultSc
    timeouts, `no_response`.
 6. Cost: input/output tokens and requests per vacancy (from provider usage metadata).
 
-## Workflow
+## Bootstrap verification and live authorization
 
 1. Write expected labels before running the model; do not tune labels to outputs.
 2. Offline first: run the pipeline with `BaseLlm` doubles (see `ScriptedLlm` in
    `packages/agent/src/screening-agent.test.ts`) to test parsing, grounding and metric code
    deterministically in `pnpm test`.
-3. Live evaluation only with explicit user approval, in `live_integration` mode with
-   `JOBSCOUT_AI_MAX_REQUESTS_PER_RUN` / `JOBSCOUT_AI_MAX_TOKENS_PER_RUN` set, sized to the
-   dataset. Check current quotas first (`free-tier-governance`).
+3. Live qualification requires the separately approved B2 or XQ operation, current verified free-only route, exact synthetic scope and quota/remote evidence. Runtime configuration alone grants no permission.
 4. Record each run: model ID (from config), provider, date, prompt/instruction version or
    hash, dataset version, metrics, token totals. Store reports outside committed secrets;
    never commit API keys or raw provider responses containing personal data.
@@ -63,6 +59,12 @@ pnpm lint && pnpm typecheck
 ```
 
 State explicitly whether any live evaluation ran, with which model ID and budget.
+
+## Early M3 evaluation
+
+Keep the bootstrap fixture and its existing regression tests. Task A adds a separate synthetic profile, tuning data, a frozen 60-case held-out decision cohort, an independent professional-scope companion and separate operational fault fixtures. Keep inputs, fixed scripted responses, reference labels and semantic adjudication distinct. Freeze labels, critical flags, exact annotated technical claims and the measurement cohort independently before implementation outputs. Professional scope removal stays outside the three published decisions. Preserve unresolved, absent and falsely removed cases in the applicable denominators.
+
+Grounded v1 validation binds exact source evidence to its observation, revision and admitted request. Literal quote presence alone supports no general semantic claim. Score interpreted requirements and polarity against the independent oracle. The offline source-mode entry uses Agent-owned ScriptedLlm, a fixed synthetic catalog and safe aggregate results. Document the command only when delivered. A scripted run establishes deterministic behavior and metric correctness. Operational model accuracy, actual free-tier availability and settled spend require separate authorization and independent B2/XQ evidence. See the [Early M3 technical plan](../../../docs/m3-early-screening-technical-plan.md#10-independent-tests-and-qualification).
 
 ## References
 

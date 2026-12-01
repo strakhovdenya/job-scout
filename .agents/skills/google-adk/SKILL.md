@@ -10,14 +10,14 @@ description: Google Agent Development Kit for TypeScript (@google/adk) in packag
 Changes in `packages/agent` or any code that constructs ADK agents, runners, tools or models.
 Provider choice/fallback → `llm-provider-routing`. Quality measurement → `ai-evaluation`.
 
-## Ground rules
+## Bootstrap ground rules
 
 - ADK TypeScript (`@google/adk` 2.5.x) is **not** at parity with Python ADK. Never port a
   Python example (e.g. `LiteLlm`, Python callbacks) assuming it exists. Verify every class,
   option and signature in `node_modules/@google/adk/dist/types/**` before using it.
 - ADK docs list Node 24.13+; the repo pins Node in `.node-version`.
 - `packages/agent` contains no UI/framework code; domain contracts come from `@job-scout/core`.
-- Model IDs come from config (`loadScreeningModelConfig` → `JOBSCOUT_SCREENING_MODEL`), never
+- For the existing configurable bootstrap, model IDs come from config (`loadScreeningModelConfig` → `JOBSCOUT_SCREENING_MODEL`), never
   literals in code or tests.
 
 ## Verified API surface (2.5)
@@ -25,7 +25,7 @@ Provider choice/fallback → `llm-provider-routing`. Quality measurement → `ai
 - `new LlmAgent({ name, description, model: string | BaseLlm, instruction, outputSchema,
 outputKey, tools, generateContentConfig, includeContents })`. `outputSchema` accepts a Zod v4
   `ZodObject` or a genai `Schema`; it sets `responseSchema` + `application/json`.
-- ADK only **logs** output-schema validation failures. Always re-validate the final text with
+- ADK output-schema processing confers no acceptance authority. When output-state storage is enabled, the SDK can log validation failures. Always re-validate the final text with
   Zod — here `parseScreeningResponse` (JSON parse → `screeningResultSchema` →
   `enforceGroundedSkip`).
 - If an agent has `tools` and the model is not Vertex Gemini 2+, ADK injects a
@@ -41,7 +41,7 @@ outputKey, tools, generateContentConfig, includeContents })`. `outputSchema` acc
 - There is no LiteLLM/OpenAI model class in TS. Groq or Cloudflare Workers AI require a custom
   `BaseLlm` subclass for an OpenAI-compatible endpoint (planned, not implemented).
 
-## Workflow
+## Bootstrap workflow
 
 1. Read `screening-agent.ts` and its test. Keep the pattern: `createScreeningAgent` (pure
    construction), `buildScreeningMessage` (input encoding), `screenVacancy` (bounded run),
@@ -76,7 +76,15 @@ pnpm exec vitest run --project unit packages/agent   # focused run
 pnpm test && pnpm build
 ```
 
-Live model calls only in `live_integration` mode, on explicit user request, with budgets.
+Live use requires the current Early M3 capability and exact dated authorization as well as a matching runtime mode and finite budgets.
+
+## Approved Early M3 boundary
+
+Task A is planned. It adds a profile-aware v1 wire claim schema and a grounded decision distinct from the existing bootstrap schema. Core retains the authoritative normalized basis with coverage, exact facts and profile identity. An exact quote proves text presence. A narrow typed contradiction, interpreted claims and independent semantic adjudication are distinct evidence.
+
+The offline Worker uses the Agent package root and the executable Agent-owned scripted binding. The bootstrap test-local double remains useful for existing tests. The standalone command has fixed synthetic inputs, no dotenv/provider/Firestore composition, and no arbitrary model ID. Check the actual complete model-visible request at the BaseLlm seam after SDK additions. Reject unexpected function/control output before ADK processes it. Use one non-streaming run, bounded execution and cleanup, safe diagnostics and no retry. Observe local calls separately from future physical HTTP starts. B1 owns physical dispatch and recovery, and C owns persistent work and result envelopes.
+
+Check installed TypeScript ADK declarations and runtime when a version changes. Use separately authorized B2/XQ evidence for real model behavior. Approved contract and implementation sequence are in the [Early M3 technical plan](../../../docs/m3-early-screening-technical-plan.md).
 
 ## References
 
