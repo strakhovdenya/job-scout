@@ -4,6 +4,13 @@ See [AGENTS.md](../AGENTS.md) for binding project rules and skill selection. Rea
 
 Significant functionality follows Epic Discovery → PRD → owner approval → Technical Plan → owner approval → GitHub Issues → Task Lifecycle → Test Engineer session → owner handoff review → fresh Implementation Engineer session → GREEN-to-REFACTOR → code review → implementation verification → PR. Use the [discovery](templates/epic-discovery.md), [PRD](templates/prd.md), [plan](templates/technical-plan.md), [issue](templates/github-issue.md), [ADR](templates/adr.md), [verification](templates/implementation-verification.md) and [PR](../.github/pull_request_template.md) forms. Approval names the revision and covers only its agreed scope. An explicitly authorized nonbehavioral change may use the request as its scope record. Do not require a product PRD for foundation work already explicitly authorized.
 
+Apply [Complexity justification](engineering-standards.md#complexity-justification--kiss-and-yagni) within the existing reviews. Record material findings and decisions in the documents already used at each stage. A brief statement is sufficient when there are no material concerns.
+
+- **During discovery and before PRD approval.** Challenge requirements, restrictions and non-goals against the actual user problem. Record scope decisions in discovery findings and the PRD.
+- **Before Technical Plan approval.** Compare nontrivial mechanisms with materially simpler alternatives and justify the least complex adequate design in the plan.
+- **Before presenting or publishing an Issue for approval.** Check the purpose and verification cost of material constraints and acceptance criteria. Keep hypothetical use cases out of the draft and flag proposed changes to approved scope for owner approval.
+- **During independent code review.** Assess complexity independently of the implementation author's reasoning. Record confirmed correctness, security or reliability blockers separately from discretionary simplification opportunities in the review findings.
+
 Before coding, verify dependencies and scope in the [issue contract](issue-contract.md). Work on one approved Issue, two independent sessions, one dedicated branch and one final PR. Approval of an implementation task authorizes normal task branching, commits, push and PR unless the owner says otherwise; research, PRD drafting and technical planning do not authorize implementation. If approved scope must expand, obtain approval for the specific change. Review scope, correctness, security, architecture and tests. Record actual evidence on the change, use English Conventional Commits and push before opening the final PR. Link the related Issue, verify CI on the latest PR head and leave issue closure to merge. Never force-push, rewrite the test baseline before implementation verification, bypass protections or merge automatically. Report newly unblocked work without starting it.
 
 ## Independent test-first sessions
@@ -12,7 +19,7 @@ Every approved task that introduces or changes functional behavior uses two sepa
 
 Session 1 uses [test-engineer](../.agents/skills/test-engineer/SKILL.md). It verifies dependencies and Git state, creates the task branch, derives observable positive, negative, boundary and failure tests, writes deterministic synthetic fixtures, and runs new and existing tests against the current implementation. It records expected and observed RED, distinguishing behavioral failures from missing contracts or infrastructure. It commits and pushes tests, publishes the [frozen handoff](templates/test-engineer-handoff.md), and stops. It must not implement functionality, fix the target bug, weaken CI or create the final implementation PR. Scaffolding requires explicit approved scope and must remain nonfunctional; unresolved design decisions block independent tests.
 
-The owner reviews the handoff and starts Session 2 in a fresh conversation using [implementation-engineer](../.agents/skills/implementation-engineer/SKILL.md). It verifies the same branch and committed baseline, reproduces applicable RED, implements approved behavior, adds supplementary tests in separate files, refactors and verifies. Frozen tests, fixtures and helpers cannot change without explicit owner approval. An invalid test requires exact evidence, a smallest correction proposal, an approval stop and a recorded replacement baseline. Session 2 reviews the complete diff, verifies baseline integrity, commits, pushes, creates the single final PR and reports CI on its latest head using the [implementation handoff](templates/implementation-engineer-handoff.md). It stops for owner review.
+The owner reviews the handoff, including the pre-freeze complexity decisions, and starts Session 2 in a fresh conversation using [implementation-engineer](../.agents/skills/implementation-engineer/SKILL.md). It verifies the same branch and committed baseline, reproduces applicable RED, implements approved behavior, adds supplementary tests in separate files, refactors and verifies. Frozen tests, fixtures and helpers cannot change without explicit owner approval. An invalid test requires exact evidence, a smallest correction proposal, an approval stop and a recorded replacement baseline. Session 2 reviews the complete diff, verifies baseline integrity, commits, pushes, creates the single final PR and reports CI on its latest head using the [implementation handoff](templates/implementation-engineer-handoff.md). It stops for owner review.
 
 The owner starts the second conversation unless an explicitly authorized supported orchestration mechanism exists. Do not simulate independence by performing both roles in one conversation. No orchestration runtime is introduced. A test-only commit may intentionally contain failing new tests on the task branch; it must never merge incomplete into main. Do not create unnecessary failing PRs merely to demonstrate RED or weaken normal CI.
 
@@ -20,18 +27,20 @@ The owner starts the second conversation unless an explicitly authorized support
 
 Both roles load [clean-code-ts-react](../.agents/skills/clean-code-ts-react/SKILL.md)
 and [code-simplifier](../.agents/skills/code-simplifier/SKILL.md) and apply the
-[engineering standards](engineering-standards.md).
+[engineering standards](engineering-standards.md), including [Complexity justification](engineering-standards.md#complexity-justification--kiss-and-yagni).
 
 - **Before freezing:** review scenario names, visible inputs, precise expectations,
-  deterministic setup, and the responsibilities of fixtures and test helpers. Record
-  what changed or why the design was retained, with evidence that applicable formatting
-  and lint checks cover the tests. Freeze only after this review.
-- **GREEN-to-REFACTOR:** after the frozen tests pass, review the authorized changes in a
-  distinct pass. Trace responsibility, coupling, abstraction, explicit control flow and
-  behavior at public boundaries. Preserve outputs, errors, effect order, cancellation and
-  cleanup. Record concrete findings, the disposition and supporting evidence. A reasoned
-  decision to retain a structure satisfies the review. Rerun the applicable verification
-  after the review and verify the final frozen baseline.
+  deterministic setup, scenario diversity, redundant cases, fixture volume, helper complexity
+  and test infrastructure. Each meaningful test should detect a distinct relevant failure
+  or independently verify an important requirement. Record decisions and applicable formatting
+  and lint evidence in the Test Engineer handoff before freezing.
+- **During implementation and GREEN-to-REFACTOR:** Check that abstractions, coordination
+  mechanisms and validation layers provide material value. After the frozen tests pass,
+  review the authorized changes in a distinct pass. Trace responsibility, coupling,
+  abstraction, explicit control flow and behavior at public boundaries. Preserve outputs,
+  errors, effect order, cancellation and cleanup. Record concrete findings, the disposition and supporting evidence. A reasoned
+  decision to retain a structure satisfies the review. Record the review in the Implementation
+  Engineer handoff, rerun applicable checks and verify the final frozen baseline.
 
 Use explicit paths for formatting and lint fixes. Keep frozen tests, fixtures and helpers
 byte-for-byte. Adding a supplementary test in a separate authorized file keeps its new
@@ -72,9 +81,10 @@ The active [Protect main ruleset](https://github.com/strakhovdenya/job-scout/rul
 requires a PR with a current base and four successful checks on its latest head:
 `Format, lint, typecheck, test, build`, `Integration tests (Firestore Emulator)`,
 `Container builds` and `Terraform`. GitHub's mandatory approving review count is zero.
-The owner still reviews the latest head, the approved criteria, and the frozen evidence
-before merge. Frozen-baseline CI is deferred because the workflow has no independently
-trusted baseline reference or protected-path manifest. Record explicit review evidence.
+The owner still reviews the latest head, the approved criteria, the frozen evidence and
+material complexity decisions in the plan, Issue, handoffs and review findings before merge.
+Frozen-baseline CI is deferred because the workflow has no independently trusted baseline
+reference or protected-path manifest. Record explicit review evidence.
 
 [Prettier](../.prettierrc) keeps width 100 for non-code and 16 exact legacy test
 paths. New code and tests use width 80. [ESLint's suppression file](../eslint-suppressions.json)

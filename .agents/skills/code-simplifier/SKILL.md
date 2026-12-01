@@ -9,15 +9,19 @@ Read [AGENTS.md](../../../AGENTS.md), the [engineering standards](../../../docs/
 and the approved scope. Use [clean-code-ts-react](../clean-code-ts-react/SKILL.md)
 to reason about names, cohesive modules and test readability. Limit review-driven
 changes to authorized work. Check actual callers, public outcomes and effects
-before editing.
+before editing. Apply [Complexity justification](../../../docs/engineering-standards.md#complexity-justification--kiss-and-yagni) to determine whether the
+underlying mechanisms, abstractions, test scenarios and infrastructure are necessary.
+Preserve approved behavior, security, resource limits and frozen artifacts.
 
 - Before freezing independent tests, review determinism, test names, visible
-  inputs, precise expectations and what the setup helpers own.
-- After GREEN, inspect the change for control flow, abstraction and responsibility.
-  Keep behavior, public contracts, error details, ordering, cancellation and cleanup.
-- Record concrete findings and their disposition. Retain existing structure when
-  a change adds indirection or would exceed the approved scope. Rerun applicable
-  checks after review and verify frozen bytes.
+  inputs and precise expectations. Examine behavioral diversity, redundant scenarios,
+  fixture size, helper complexity and whether instrumentation needs its current generality.
+- During implementation and after GREEN, look for unnecessary generalization, concurrency,
+  indirection, coordination and duplicate validation. Review control flow and responsibility.
+  Keep public contracts, error details, ordering, cancellation and cleanup.
+- Record concrete findings and their disposition in the existing handoff. Retain existing structure
+  when a change adds indirection or would exceed the approved scope. Rerun applicable checks
+  after review and verify frozen bytes.
 
 ## JobScout examples
 

@@ -21,7 +21,9 @@ Record unrelated regression commands, results and counts. Mark missing contracts
 
 Record the guidance applied, the findings and their disposition. Include scenario
 names, visible inputs, expectation precision, determinism, fixture and helper
-responsibilities, and exact lint and formatting evidence where applicable.
+responsibilities, and exact lint and formatting evidence where applicable. Record material test
+complexity identified during review, including what was removed or deliberately retained and why. A brief statement
+is sufficient when there are no material concerns.
 
 ## Owner review and readiness
 

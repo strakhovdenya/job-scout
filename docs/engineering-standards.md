@@ -1,7 +1,7 @@
 # Engineering standards
 
-These rules bind JobScout production code and new tests. Approved requirements, accepted
-[architecture decisions](decisions/README.md) and [package boundaries](architecture.md)
+These rules bind JobScout engineering decisions, production code and new tests. Approved
+requirements, accepted [architecture decisions](decisions/README.md) and [package boundaries](architecture.md)
 govern behavior and design. Skills illustrate how to apply the rules.
 
 ## Responsibilities and boundaries
@@ -37,6 +37,30 @@ illustrates these boundaries in [Worker ingestion](../apps/worker/src/ingestion)
 | `http-target.ts`           | Destination policy and resolved address classification           |
 | `http-response-headers.ts` | Response header interpretation, including body limits and retry  |
 | `node-https-dispatch.ts`   | Node HTTPS transport, stream adaptation and cleanup              |
+
+### Complexity justification — KISS and YAGNI
+
+Prefer the simplest solution that fully satisfies the approved requirements, preserves correctness, security and reliability, and supports the actual product use case.
+
+Every nontrivial mechanism, abstraction, constraint, validation rule and test infrastructure component must justify its complexity:
+
+1. What concrete JobScout problem does this mechanism solve?
+2. What would actually break or become materially worse if it were removed?
+3. Can the same required quality be achieved with a substantially simpler solution?
+4. Are we solving a hypothetical future problem instead of the current one?
+5. Is the cost of implementation, testing and maintenance proportionate to the practical benefit?
+
+Mathematical correctness, theoretical completeness, generalized applicability and architectural elegance alone do not justify additional complexity.
+
+Prefer concrete solutions over speculative generalization, sequential execution over unnecessary concurrency, and focused behavioral tests over universal testing infrastructure.
+
+Prefer behavioral diversity over repeated equivalent test scenarios. Introduce abstractions only for actual responsibilities, demonstrated variation or meaningful shared knowledge.
+
+If removing a mechanism has no material impact on approved requirements, correctness, security, reliability or practical product quality, prefer removing it.
+
+Do not weaken approved requirements or modify frozen tests without explicit owner approval.
+
+Apply this review proportionately. Do not introduce additional ceremonies, mandatory standalone reports, numerical complexity thresholds or speculative abstractions merely to demonstrate compliance.
 
 ## Readability and control flow
 
