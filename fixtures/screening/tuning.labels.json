@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "cohort": "tuning",
+  "revision": "synthetic-v1",
+  "cases": [
+    {
+      "kind": "decision",
+      "caseId": "tune-react",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "tune-ambiguous",
+      "outcome": "maybe",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "tune-adversarial",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "tune-hard-country",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "b-country",
+      "measureTechnical": false,
+      "technical": []
+    }
+  ]
+}

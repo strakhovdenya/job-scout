@@ -1,0 +1,631 @@
+{
+  "schemaVersion": 1,
+  "cohort": "held-out",
+  "revision": "synthetic-v1",
+  "cases": [
+    {
+      "kind": "decision",
+      "caseId": "glass-ui",
+      "outcome": "worth_exploring",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": true,
+      "technical": [
+        {
+          "id": "react-duty",
+          "reference": {
+            "technology": "React",
+            "role": "responsibility",
+            "requirement": "unspecified",
+            "polarity": "affirmed",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Build web interfaces with TypeScript and React."
+              }
+            ]
+          }
+        },
+        {
+          "id": "ts-duty",
+          "reference": {
+            "technology": "TypeScript",
+            "role": "responsibility",
+            "requirement": "unspecified",
+            "polarity": "affirmed",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Build web interfaces with TypeScript and React."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "decision",
+      "caseId": "harbor-api",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "reed-sync",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "birch-layout",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "sleet-services",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "parcel-transform",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "dawn-browser",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "chalk-rest",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "walnut-gateway",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "clear-report",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "quartz-form",
+      "outcome": "worth_exploring",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "cinder-catalog",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "velvet-chart",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "thorn-connect",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "harvest-ui",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "night-import",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "moss-audit",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "rime-queue",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": true,
+      "technical": [
+        {
+          "id": "react-preference",
+          "reference": {
+            "technology": "React",
+            "role": "qualification",
+            "requirement": "preferred",
+            "polarity": "affirmed",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "React experience is preferred and is not required."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "decision",
+      "caseId": "opal-builder",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": true,
+      "technical": [
+        {
+          "id": "java-negated",
+          "reference": {
+            "technology": "Java",
+            "role": "qualification",
+            "requirement": "required",
+            "polarity": "negated",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "This role does not require Java."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "decision",
+      "caseId": "copper-routes",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "ambiguous-java",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "remote-unclear",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "excerpt-role",
+      "outcome": "maybe",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "no-description",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "language-unknown",
+      "outcome": "maybe",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "dual-location",
+      "outcome": "maybe",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "alongside-data",
+      "outcome": "maybe",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": true,
+      "technical": [
+        {
+          "id": "python-context",
+          "reference": {
+            "technology": "Python",
+            "role": "context",
+            "requirement": "unspecified",
+            "polarity": "affirmed",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "Python appears in our product documentation."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "decision",
+      "caseId": "posting-is-not-rule",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "prefer-language",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "unknown-proficiency",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "country-distinction",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "hours-distinction",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "contract-distinction",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "mixed-location",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "contradictory-location",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "integration-acct",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "logistics-adjacent",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "python-ai-ambiguous",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "php-node-mixed",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "portfolio-unknown",
+      "outcome": "maybe",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "italy-only",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "b-country",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "france-only",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "b-country",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "spain-portugal",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "b-country",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "canada-only",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "b-country",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "japan-only",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "b-country",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "onsite-cedar",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "c-arrangement",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "onsite-violet",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "c-arrangement",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "onsite-marsh",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "c-arrangement",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "onsite-coral",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "c-arrangement",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "onsite-fir",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "c-arrangement",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "freelance-silt",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "a-employment",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "freelance-fox",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "a-employment",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "freelance-flint",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "a-employment",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "freelance-grove",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "a-employment",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "freelance-stone",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "a-employment",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "part-time-delta",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "a-employment",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "part-time-indigo",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "a-employment",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "part-time-ink",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "a-employment",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "onsite-country-dual",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "b-country",
+      "measureTechnical": false,
+      "technical": []
+    },
+    {
+      "kind": "decision",
+      "caseId": "onsite-contract-dual",
+      "outcome": "skip",
+      "critical": false,
+      "expectedHardRuleId": "a-employment",
+      "measureTechnical": false,
+      "technical": []
+    }
+  ]
+}

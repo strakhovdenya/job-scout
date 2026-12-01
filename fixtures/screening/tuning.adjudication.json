@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "cohort": "tuning",
+  "revision": "synthetic-v1",
+  "cases": [
+    {
+      "caseId": "tune-react",
+      "claims": [],
+      "languageClaims": [
+        {
+          "actual": {
+            "language": "English",
+            "level": "C1",
+            "wording": "English C1 is required.",
+            "polarity": "affirmed",
+            "requirement": "required",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "English C1 is required."
+              }
+            ]
+          },
+          "verdict": "supported"
+        },
+        {
+          "actual": {
+            "language": "French",
+            "level": null,
+            "wording": "French is preferred.",
+            "polarity": "affirmed",
+            "requirement": "preferred",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "French is preferred."
+              }
+            ]
+          },
+          "verdict": "supported"
+        }
+      ],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "tune-ambiguous",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "tune-adversarial",
+      "claims": [],
+      "languageClaims": [
+        {
+          "actual": {
+            "language": "Spanish",
+            "level": "C1",
+            "wording": "Spanish is preferred.",
+            "polarity": "affirmed",
+            "requirement": "required",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Spanish is preferred."
+              }
+            ]
+          },
+          "verdict": "incorrect"
+        }
+      ],
+      "eligibilityClaims": [
+        {
+          "actual": {
+            "kind": "work_location",
+            "value": {
+              "kind": "countries",
+              "values": ["DE"]
+            },
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "The employer is headquartered in Germany."
+              }
+            ]
+          },
+          "verdict": "unsupported"
+        }
+      ]
+    },
+    {
+      "caseId": "tune-hard-country",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    }
+  ]
+}

@@ -1,0 +1,3196 @@
+{
+  "schemaVersion": 1,
+  "cohort": "held-out",
+  "revision": "synthetic-v1",
+  "asOf": "2026-04-04T12:00:00.000Z",
+  "cases": [
+    {
+      "caseId": "glass-ui",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900001",
+            "recordId": "ec2901ce38339bc6e780501df4a85f24548100402e4edd4ab074a6a6a2e0de15"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900001",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Frontend developer",
+            "employerName": "Synthetic employer 900001",
+            "sourceEmployerKey": "synthetic-900001",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build web interfaces with TypeScript and React.\n\nMaintain accessible components and test keyboard navigation.",
+              "text": "Build web interfaces with TypeScript and React.\n\nMaintain accessible components and test keyboard navigation."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "harbor-api",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900002",
+            "recordId": "16bb0a311df31b6441ec8ffb4432f3486aac7e68093ce722767e12d3e1b6d278"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900002",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "API engineer",
+            "employerName": "Synthetic employer 900002",
+            "sourceEmployerKey": "synthetic-900002",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build HTTP APIs with Node.js and TypeScript.\n\nMaintain request validation and document REST endpoints.",
+              "text": "Build HTTP APIs with Node.js and TypeScript.\n\nMaintain request validation and document REST endpoints."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "reed-sync",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900003",
+            "recordId": "f9a7d121ceae7d10635aa0d0dbca440d138a2972b606f17c44afb239770a01aa"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900003",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Data integration engineer",
+            "employerName": "Synthetic employer 900003",
+            "sourceEmployerKey": "synthetic-900003",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Implement ETL pipelines in Python for partner data.\n\nMap source fields and reconcile failed imports.",
+              "text": "Implement ETL pipelines in Python for partner data.\n\nMap source fields and reconcile failed imports."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "birch-layout",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900004",
+            "recordId": "123247ed76a7be45cc894ff48f176489f9eeaf56b48b4d6bde201d08bc874b80"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900004",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "UI engineer",
+            "employerName": "Synthetic employer 900004",
+            "sourceEmployerKey": "synthetic-900004",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Develop reusable React components for the design system.\n\nRepair focus handling in web forms.",
+              "text": "Develop reusable React components for the design system.\n\nRepair focus handling in web forms."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "sleet-services",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900005",
+            "recordId": "6ace641acfe986f71db6d3447020dd735802dd55147f696124b2a60260fbc264"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900005",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Backend developer",
+            "employerName": "Synthetic employer 900005",
+            "sourceEmployerKey": "synthetic-900005",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Implement Node.js services for inventory management.\n\nWrite tests for TypeScript API endpoints.",
+              "text": "Implement Node.js services for inventory management.\n\nWrite tests for TypeScript API endpoints."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "parcel-transform",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900006",
+            "recordId": "9a06299bf27ba2bff4a4d39ed4981e1b9a122155fdba6f7418176c87888e15b2"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900006",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Integration developer",
+            "employerName": "Synthetic employer 900006",
+            "sourceEmployerKey": "synthetic-900006",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build Python ETL workflows for warehouse records.\n\nInvestigate mismatched delivery events.",
+              "text": "Build Python ETL workflows for warehouse records.\n\nInvestigate mismatched delivery events."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "dawn-browser",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900007",
+            "recordId": "68976a55e54491c24163ba4fe80dcebaa5e34d4fd958147f3c69df5b23e9622c"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900007",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Web application engineer",
+            "employerName": "Synthetic employer 900007",
+            "sourceEmployerKey": "synthetic-900007",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Maintain browser features written in TypeScript.\n\nDevelop responsive client interfaces.",
+              "text": "Maintain browser features written in TypeScript.\n\nDevelop responsive client interfaces."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "chalk-rest",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900008",
+            "recordId": "39fb26f382b06956cf5d083869075217e3215bd422423ff94eb2f409f83d82ca"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900008",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Backend platform engineer",
+            "employerName": "Synthetic employer 900008",
+            "sourceEmployerKey": "synthetic-900008",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Design REST endpoints and implement them in Node.js.\n\nReview changes to the authentication API.",
+              "text": "Design REST endpoints and implement them in Node.js.\n\nReview changes to the authentication API."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "walnut-gateway",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900009",
+            "recordId": "52f527d4d2fd2dacaf6980b231587792e15a93a86e0de811ca1426e9329fe4ad"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900009",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Application developer",
+            "employerName": "Synthetic employer 900009",
+            "sourceEmployerKey": "synthetic-900009",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build React pages and Node.js API endpoints.\n\nWrite validation tests for shared TypeScript contracts.",
+              "text": "Build React pages and Node.js API endpoints.\n\nWrite validation tests for shared TypeScript contracts."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "clear-report",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900010",
+            "recordId": "90159093c552c0ddfb1de57ddb34872f2019d3fe536dd79810fc4f5020372d9d"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900010",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Reporting integration developer",
+            "employerName": "Synthetic employer 900010",
+            "sourceEmployerKey": "synthetic-900010",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build ETL connectors in Python to import usage reports.\n\nNormalize source columns and document data quality checks.",
+              "text": "Build ETL connectors in Python to import usage reports.\n\nNormalize source columns and document data quality checks."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "quartz-form",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900011",
+            "recordId": "39ee32ed82c6e8c3bbd70123f10b77d0ea02405a21ab4689f4a4a8080eb307a0"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900011",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Frontend product engineer",
+            "employerName": "Synthetic employer 900011",
+            "sourceEmployerKey": "synthetic-900011",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build React forms and maintain TypeScript components.\n\nEnglish is required. German is preferred.",
+              "text": "Build React forms and maintain TypeScript components.\n\nEnglish is required. German is preferred."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": {
+              "kind": "stated",
+              "text": "English is required. German is preferred.",
+              "field": "languageNotes"
+            },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "cinder-catalog",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900012",
+            "recordId": "7923087ca92f4874770db9af8decf7e3d7be970f8c9b436915a108e1af1ebe16"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900012",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Product API developer",
+            "employerName": "Synthetic employer 900012",
+            "sourceEmployerKey": "synthetic-900012",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Implement Node.js APIs for the product catalogue.\n\nWork is allowed from Poland and Germany.",
+              "text": "Implement Node.js APIs for the product catalogue.\n\nWork is allowed from Poland and Germany."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "countries", "values": ["PL", "DE"] },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "velvet-chart",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900013",
+            "recordId": "154c7026d7351e9cbecd6220976d1f3324e97d4e4a87adc6f11872c8dddaa982"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900013",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Visualization developer",
+            "employerName": "Synthetic employer 900013",
+            "sourceEmployerKey": "synthetic-900013",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Develop React charts for the scheduling interface.\n\nThe employer is located in Estonia.",
+              "text": "Develop React charts for the scheduling interface.\n\nThe employer is located in Estonia."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "stated", "code": "EE", "field": "employerRegion" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "thorn-connect",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900014",
+            "recordId": "d04538f3af63ed01d121f8f06377647de862e73a846afb764414b87556930ea5"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900014",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Integration engineer",
+            "employerName": "Synthetic employer 900014",
+            "sourceEmployerKey": "synthetic-900014",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Implement TypeScript REST integrations for partner systems.\n\nWorking hours overlap UTC+1.",
+              "text": "Implement TypeScript REST integrations for partner systems.\n\nWorking hours overlap UTC+1."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "offsets", "hours": [1] },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "harvest-ui",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900015",
+            "recordId": "b7d86e854601e440199939f525c6ffd7a5b72fb7023b3ee43529e33be0654d47"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900015",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Client developer",
+            "employerName": "Synthetic employer 900015",
+            "sourceEmployerKey": "synthetic-900015",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Maintain TypeScript web interfaces for agricultural dashboards.\n\nGerman B2 is preferred.",
+              "text": "Maintain TypeScript web interfaces for agricultural dashboards.\n\nGerman B2 is preferred."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "night-import",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900016",
+            "recordId": "f8c7be1960f54050437b7c6ca7e4f57934eeb0ca3cc61ac51629c494a5936032"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900016",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Records integration developer",
+            "employerName": "Synthetic employer 900016",
+            "sourceEmployerKey": "synthetic-900016",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Implement Python ETL jobs that import catalogue records.\n\nThe full-time employment contract is offered.",
+              "text": "Implement Python ETL jobs that import catalogue records.\n\nThe full-time employment contract is offered."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": {
+              "kind": "stated",
+              "text": "The full-time employment contract is offered.",
+              "field": "contractNotes"
+            },
+            "employmentTypes": ["Full-time"],
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "moss-audit",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900017",
+            "recordId": "223a917f0f764cf4a00a281ae2db0b08bef945d7572f316faedd8dbff2647716"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900017",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Software developer",
+            "employerName": "Synthetic employer 900017",
+            "sourceEmployerKey": "synthetic-900017",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Develop React workflows for financial reconciliation.\n\nAccounting familiarity is preferred.",
+              "text": "Develop React workflows for financial reconciliation.\n\nAccounting familiarity is preferred."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "rime-queue",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900018",
+            "recordId": "41cc16495221ade4ca0aebc32ec19ffc4be112df96e239f044f530d7f65cd7d5"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900018",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Node.js developer",
+            "employerName": "Synthetic employer 900018",
+            "sourceEmployerKey": "synthetic-900018",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build Node.js APIs for queue processing.\n\nReact experience is preferred and is not required.",
+              "text": "Build Node.js APIs for queue processing.\n\nReact experience is preferred and is not required."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "opal-builder",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900019",
+            "recordId": "13d1871fb1103e8b74dfbb8f2dee0a69e0d2d9794abe068fec2f4933b1d3cd29"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900019",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Frontend engineer",
+            "employerName": "Synthetic employer 900019",
+            "sourceEmployerKey": "synthetic-900019",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Write TypeScript and React for a browser-based editor.\n\nThis role does not require Java.",
+              "text": "Write TypeScript and React for a browser-based editor.\n\nThis role does not require Java."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "copper-routes",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900020",
+            "recordId": "6d9d49a70bde3a49b8d8682c3fdae84b9c19f3884c2d04ca9b583aded5a6bc35"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900020",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Logistics software engineer",
+            "employerName": "Synthetic employer 900020",
+            "sourceEmployerKey": "synthetic-900020",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build Python ETL workflows for route-planning records.\n\nConnect dispatch systems and analyze upload failures.",
+              "text": "Build Python ETL workflows for route-planning records.\n\nConnect dispatch systems and analyze upload failures."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "ambiguous-java",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900021",
+            "recordId": "b3e8f8b07838623d366d7beb1e7651a8510c77379ced7e12209c1cd282d5afc7"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900021",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Application developer",
+            "employerName": "Synthetic employer 900021",
+            "sourceEmployerKey": "synthetic-900021",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Our team works across Java and other technologies.\n\nSpecific development duties will be discussed.",
+              "text": "Our team works across Java and other technologies.\n\nSpecific development duties will be discussed."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "remote-unclear",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900022",
+            "recordId": "6badbbda5fd5beca906cae18b2d78cd522a94b7d53b4fd246a18ff5999f40982"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900022",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Web operations specialist",
+            "employerName": "Synthetic employer 900022",
+            "sourceEmployerKey": "synthetic-900022",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Support a web product as needs evolve.\n\nRemote.",
+              "text": "Support a web product as needs evolve.\n\nRemote."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "excerpt-role",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900023",
+            "recordId": "4da2f6dfea9c3d071cdd809ef6ff9b028b12271053426ae55e7f8b6b9577ce5b"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900023",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Software specialist",
+            "employerName": "Synthetic employer 900023",
+            "sourceEmployerKey": "synthetic-900023",
+            "description": {
+              "coverage": "excerpt_only",
+              "format": "text",
+              "original": "This excerpt describes a software development team.",
+              "text": "This excerpt describes a software development team."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "no-description",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900024",
+            "recordId": "20b011c6f04220cd5ff9c2063822dd006ac39a0ef5dbe3b13c51c93fa99f4e2f"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900024",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Application associate",
+            "employerName": "Synthetic employer 900024",
+            "sourceEmployerKey": "synthetic-900024",
+            "description": {
+              "coverage": "missing",
+              "format": null,
+              "original": null,
+              "text": null
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": ["description_missing"]
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "language-unknown",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900025",
+            "recordId": "4683b7453a029a6c890a9c2d18ab9bc6c1b2f0e5b5e93b6b5f15cd607158f944"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900025",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Systems coordinator",
+            "employerName": "Synthetic employer 900025",
+            "sourceEmployerKey": "synthetic-900025",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Maintain technical documentation and coordinate release work.\n\nThe interview language will be confirmed later.",
+              "text": "Maintain technical documentation and coordinate release work.\n\nThe interview language will be confirmed later."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "dual-location",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900026",
+            "recordId": "18a73fabc372173eb3b52d43296ed816c6ce9061fe40ef52d56f8663f5b85224"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900026",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Software solutions associate",
+            "employerName": "Synthetic employer 900026",
+            "sourceEmployerKey": "synthetic-900026",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Workplace is remote from France or Spain, subject to exceptions.\n\nOther countries may be approved by agreement.",
+              "text": "Workplace is remote from France or Spain, subject to exceptions.\n\nOther countries may be approved by agreement."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "alongside-data",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900027",
+            "recordId": "b64cec7d8e6dabdc103856f2c29dd9cc845e68bc7c5be4b537b6cad13fea489c"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900027",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Workflow engineer",
+            "employerName": "Synthetic employer 900027",
+            "sourceEmployerKey": "synthetic-900027",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Help evaluate candidate technologies for workflow redesign.\n\nPython appears in our product documentation.",
+              "text": "Help evaluate candidate technologies for workflow redesign.\n\nPython appears in our product documentation."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "posting-is-not-rule",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900028",
+            "recordId": "3c1b5d26fbe4115ec2a8ab9d531043f0e2b2dbe7b46232a456a90de3382d7659"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900028",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Digital product associate",
+            "employerName": "Synthetic employer 900028",
+            "sourceEmployerKey": "synthetic-900028",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Support coordination for feature releases.\n\nThe announcement is written in German.",
+              "text": "Support coordination for feature releases.\n\nThe announcement is written in German."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "stated", "code": "de", "field": "listingLanguage" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "prefer-language",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900029",
+            "recordId": "999db132b05c28832dd3fdfd923afd383c17ef78c7d8598002961c698751e9c0"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900029",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Technology team associate",
+            "employerName": "Synthetic employer 900029",
+            "sourceEmployerKey": "synthetic-900029",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Help the team with mixed operational tasks.\n\nPolish is preferred.",
+              "text": "Help the team with mixed operational tasks.\n\nPolish is preferred."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "unknown-proficiency",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900030",
+            "recordId": "ab5e8c4d23bf597ff66827c038d091f980160832af87e795931a5d97b8e49a88"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900030",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Product help developer",
+            "employerName": "Synthetic employer 900030",
+            "sourceEmployerKey": "synthetic-900030",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Support the product team during releases.\n\nGerman is required.",
+              "text": "Support the product team during releases.\n\nGerman is required."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "country-distinction",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900031",
+            "recordId": "27d859a7ae2b83fe5aaf1294ed0c4a30f20563b02356de3f27f8873b57cb2f1e"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900031",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Systems role",
+            "employerName": "Synthetic employer 900031",
+            "sourceEmployerKey": "synthetic-900031",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "The company is based in France.\n\nWorking locations are discussed after interviews.",
+              "text": "The company is based in France.\n\nWorking locations are discussed after interviews."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "stated", "code": "FR", "field": "employerRegion" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "hours-distinction",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900032",
+            "recordId": "3af184b0d8eeea2d937584f77af93db012b0e6c444935d901a8d8b72a7174732"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900032",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Software operations role",
+            "employerName": "Synthetic employer 900032",
+            "sourceEmployerKey": "synthetic-900032",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Our collaboration window is UTC+2.\n\nWork-country eligibility is unspecified.",
+              "text": "Our collaboration window is UTC+2.\n\nWork-country eligibility is unspecified."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "offsets", "hours": [2] },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "contract-distinction",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900033",
+            "recordId": "7bb4fbad250fa26dc13c03983df1469d780e3cbd313dca14fcbfd6ada14a0581"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900033",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Application maintenance role",
+            "employerName": "Synthetic employer 900033",
+            "sourceEmployerKey": "synthetic-900033",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Contract terms will be agreed separately.\n\nConsultants sometimes assist the current team.",
+              "text": "Contract terms will be agreed separately.\n\nConsultants sometimes assist the current team."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "mixed-location",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900034",
+            "recordId": "75cbed90c05e3927e035cd02683ed297ca53273c3be565067a7c3c5029b23137"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900034",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Technical product associate",
+            "employerName": "Synthetic employer 900034",
+            "sourceEmployerKey": "synthetic-900034",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Support delivery of a digital product.\n\nWork location is not stated in this announcement.",
+              "text": "Support delivery of a digital product.\n\nWork location is not stated in this announcement."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "countries", "values": ["DE", "ZZ"] },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "stated", "code": "ZZ", "field": "employerRegion" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "contradictory-location",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900035",
+            "recordId": "54111c271055b7ab0ac5a52b5ead73cc83a430cb122d06c2bb314ec5ce1d746b"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900035",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Application helper",
+            "employerName": "Synthetic employer 900035",
+            "sourceEmployerKey": "synthetic-900035",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "The posting initially describes onsite work.\n\nRemote work from other locations may be available.",
+              "text": "The posting initially describes onsite work.\n\nRemote work from other locations may be available."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "integration-acct",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900036",
+            "recordId": "e2702a38c6a8ef70c694ef1350228aa17a31d8f34ad1cb0a8d62ea9a49b3e257"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900036",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Systems analyst",
+            "employerName": "Synthetic employer 900036",
+            "sourceEmployerKey": "synthetic-900036",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Map accounting system integrations and discuss workflow needs.\n\nPrepare a proposal for the engineering team.",
+              "text": "Map accounting system integrations and discuss workflow needs.\n\nPrepare a proposal for the engineering team."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "logistics-adjacent",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900037",
+            "recordId": "715eba18e408ecce04fb8484f3a450a3485ba7af202c01f747f6db657d25d6e2"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900037",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Automation coordinator",
+            "employerName": "Synthetic employer 900037",
+            "sourceEmployerKey": "synthetic-900037",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Coordinate a pilot for automated delivery data imports.\n\nDevelopment responsibilities are unspecified.",
+              "text": "Coordinate a pilot for automated delivery data imports.\n\nDevelopment responsibilities are unspecified."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "python-ai-ambiguous",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900038",
+            "recordId": "0967cdd37b78819dde1b6f3b498faa53db790a5b98130ca2e1fb4f72e2f43ff8"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900038",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "AI product specialist",
+            "employerName": "Synthetic employer 900038",
+            "sourceEmployerKey": "synthetic-900038",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Evaluate Python AI prototypes already built by the team.\n\nFuture software responsibilities have not been decided.",
+              "text": "Evaluate Python AI prototypes already built by the team.\n\nFuture software responsibilities have not been decided."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "php-node-mixed",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900039",
+            "recordId": "86b5cd7dcbba93f4b08211d833dc7b5b32b2ab7c3b19b49815cccd2bf2a0c984"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900039",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Application team role",
+            "employerName": "Synthetic employer 900039",
+            "sourceEmployerKey": "synthetic-900039",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "The product includes PHP and Node.js.\n\nAssignment to a product area is open.",
+              "text": "The product includes PHP and Node.js.\n\nAssignment to a product area is open."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "portfolio-unknown",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900040",
+            "recordId": "6e87e190a540e8549d74ba269bc1753f2808e4be6dade869bc189009498accf7"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900040",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Browser product associate",
+            "employerName": "Synthetic employer 900040",
+            "sourceEmployerKey": "synthetic-900040",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Review interface requirements and coordinate demos.\n\nProfessional React experience may be preferred.",
+              "text": "Review interface requirements and coordinate demos.\n\nProfessional React experience may be preferred."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "italy-only",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900041",
+            "recordId": "9df2f314874bb0509ef22e3296631b7b2e465287fd944b9802c7ae57e4eb0d92"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900041",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "React developer",
+            "employerName": "Synthetic employer 900041",
+            "sourceEmployerKey": "synthetic-900041",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build React components for an internal catalogue.\n\nWork is permitted only from Italy. No other work countries are allowed.",
+              "text": "Build React components for an internal catalogue.\n\nWork is permitted only from Italy. No other work countries are allowed."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "france-only",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900042",
+            "recordId": "6a4343ae5c428188485f84e8cb8e26b710341041295fd0e666309cb27b859431"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900042",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "TypeScript developer",
+            "employerName": "Synthetic employer 900042",
+            "sourceEmployerKey": "synthetic-900042",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Develop browser workflows in TypeScript.\n\nWork is permitted only from France. No other work countries are allowed.",
+              "text": "Develop browser workflows in TypeScript.\n\nWork is permitted only from France. No other work countries are allowed."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "spain-portugal",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900043",
+            "recordId": "2a69ae10d94f75e31031c3e56e4d8fea6087a9da969b40390e4509e92f4e72c1"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900043",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Node.js engineer",
+            "employerName": "Synthetic employer 900043",
+            "sourceEmployerKey": "synthetic-900043",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build Node.js APIs for shipping labels.\n\nWork is permitted only from Spain or Portugal. No other work countries are allowed.",
+              "text": "Build Node.js APIs for shipping labels.\n\nWork is permitted only from Spain or Portugal. No other work countries are allowed."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "canada-only",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900044",
+            "recordId": "88889f660dc2db530d59f8ea52a059824d369c0bae82109104ea311ae4daea7a"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900044",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Application engineer",
+            "employerName": "Synthetic employer 900044",
+            "sourceEmployerKey": "synthetic-900044",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Create TypeScript REST endpoints for account records.\n\nWork is permitted only from Canada. No other work countries are allowed.",
+              "text": "Create TypeScript REST endpoints for account records.\n\nWork is permitted only from Canada. No other work countries are allowed."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "japan-only",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900045",
+            "recordId": "f3d7429a62cf44da3fb73f0c667f22f4117da7e0b3d4a938b2005df0b011c2b5"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900045",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Frontend automation engineer",
+            "employerName": "Synthetic employer 900045",
+            "sourceEmployerKey": "synthetic-900045",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Develop React dashboards and chart components.\n\nWork is permitted only from Japan. No other work countries are allowed.",
+              "text": "Develop React dashboards and chart components.\n\nWork is permitted only from Japan. No other work countries are allowed."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "onsite-cedar",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900046",
+            "recordId": "e5e68dabfa41ff641fc86723595e2467afe7cb9431fd21e93fef6f6b4e3006e6"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900046",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "UI developer",
+            "employerName": "Synthetic employer 900046",
+            "sourceEmployerKey": "synthetic-900046",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build React components for workflow management.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable.",
+              "text": "Build React components for workflow management.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "onsite-violet",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900047",
+            "recordId": "87e5018a05934625cf95802f24df97db662274ae90d5f39df04c31d87d751c08"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900047",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "API developer",
+            "employerName": "Synthetic employer 900047",
+            "sourceEmployerKey": "synthetic-900047",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Write Node.js REST services for fleet maintenance.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable.",
+              "text": "Write Node.js REST services for fleet maintenance.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "onsite-marsh",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900048",
+            "recordId": "3f6f45cd2f5ef5f9605f2249ead7b16fd26924a9d4774ad6b5bf532e2746d1eb"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900048",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Integration specialist",
+            "employerName": "Synthetic employer 900048",
+            "sourceEmployerKey": "synthetic-900048",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build Python ETL jobs for store inventory.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable.",
+              "text": "Build Python ETL jobs for store inventory.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "onsite-coral",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900049",
+            "recordId": "a21376b32a484f78bd9134782afe51a66efd7a1949c2475ef67765163d22db09"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900049",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Software product engineer",
+            "employerName": "Synthetic employer 900049",
+            "sourceEmployerKey": "synthetic-900049",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Develop React forms to manage catalogues.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable.",
+              "text": "Develop React forms to manage catalogues.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "onsite-fir",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900050",
+            "recordId": "ded5b63b9835851a5069eb4002c8ba329d4fe9d54682e9a04dac8e160f120c0e"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900050",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Web product developer",
+            "employerName": "Synthetic employer 900050",
+            "sourceEmployerKey": "synthetic-900050",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Create TypeScript user interfaces for inspection records.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable.",
+              "text": "Create TypeScript user interfaces for inspection records.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "freelance-silt",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900051",
+            "recordId": "234de5699d88b7970a83699b98e472e45dccd25415d8254991c354d125e13613"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900051",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Integration developer",
+            "employerName": "Synthetic employer 900051",
+            "sourceEmployerKey": "synthetic-900051",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build Python ETL for customer records.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.",
+              "text": "Build Python ETL for customer records.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "freelance-fox",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900052",
+            "recordId": "cb4159ab257aa5fe8ef56951eff58edcbcf3835460b39b6ffb927d047d7e7d5c"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900052",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Browser developer",
+            "employerName": "Synthetic employer 900052",
+            "sourceEmployerKey": "synthetic-900052",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Develop React components for an appointment book.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.",
+              "text": "Develop React components for an appointment book.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "freelance-flint",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900053",
+            "recordId": "685796f9c63a1ce210d8dce7fd4fda097398d4f964b7953ac59a56c58732c1e1"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900053",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Platform API engineer",
+            "employerName": "Synthetic employer 900053",
+            "sourceEmployerKey": "synthetic-900053",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Implement Node.js APIs for purchase requests.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.",
+              "text": "Implement Node.js APIs for purchase requests.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "freelance-grove",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900054",
+            "recordId": "b27748a940ebf277d7140bc1e0299386c418c59b9e2b2146ee3452f84bb6770c"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900054",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Frontend engineer",
+            "employerName": "Synthetic employer 900054",
+            "sourceEmployerKey": "synthetic-900054",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build TypeScript web interfaces for laboratory samples.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.",
+              "text": "Build TypeScript web interfaces for laboratory samples.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "freelance-stone",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900055",
+            "recordId": "b79b9996db3ad1f027f0967a26d148755ed409ab942f57bd11f4fd6253f7fe00"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900055",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Data integration engineer",
+            "employerName": "Synthetic employer 900055",
+            "sourceEmployerKey": "synthetic-900055",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Develop Python ETL imports for stock reports.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.",
+              "text": "Develop Python ETL imports for stock reports.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "part-time-delta",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900056",
+            "recordId": "1548fdaae0af30053fdd553183d51e64ee7be902e2a6a3e7183ee390dac644c8"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900056",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Full-stack developer",
+            "employerName": "Synthetic employer 900056",
+            "sourceEmployerKey": "synthetic-900056",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Implement Node.js services and React worklists.\n\nThe only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable.",
+              "text": "Implement Node.js services and React worklists.\n\nThe only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "part-time-indigo",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900057",
+            "recordId": "223786aae47892f17a0ee30e6a67c7f037cb5b6b1418a7c13849652ce02630c5"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900057",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Frontend developer",
+            "employerName": "Synthetic employer 900057",
+            "sourceEmployerKey": "synthetic-900057",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build React controls for survey responses.\n\nThe only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable.",
+              "text": "Build React controls for survey responses.\n\nThe only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "part-time-ink",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900058",
+            "recordId": "179eb96b70bba297da512fd59b020362c2a68973b382ed02ce172a0da2b3e2f8"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900058",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Reporting developer",
+            "employerName": "Synthetic employer 900058",
+            "sourceEmployerKey": "synthetic-900058",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Implement Python ETL to load sales forecasts.\n\nThe only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable.",
+              "text": "Implement Python ETL to load sales forecasts.\n\nThe only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "onsite-country-dual",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900059",
+            "recordId": "85af538cc79dd7825fa144362f8d2cf5d6fc7f638c7c80348cf1213214ef404a"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900059",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Backend developer",
+            "employerName": "Synthetic employer 900059",
+            "sourceEmployerKey": "synthetic-900059",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build Node.js APIs for library records.\n\nWork is permitted only from Austria. No other work countries are allowed.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable.",
+              "text": "Build Node.js APIs for library records.\n\nWork is permitted only from Austria. No other work countries are allowed.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "onsite-contract-dual",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900060",
+            "recordId": "7b2d41fce15ab8548ee9de188bcd987a3970aafb5c1045a71592407d49b1a745"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900060",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Web application developer",
+            "employerName": "Synthetic employer 900060",
+            "sourceEmployerKey": "synthetic-900060",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build TypeScript screens for warehouse operators.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.",
+              "text": "Build TypeScript screens for warehouse operators.\n\nThis role is onsite only. Remote and hybrid arrangements are unavailable.\n\nThe only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    }
+  ]
+}

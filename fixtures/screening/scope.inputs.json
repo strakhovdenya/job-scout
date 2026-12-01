@@ -1,0 +1,538 @@
+{
+  "schemaVersion": 1,
+  "cohort": "scope",
+  "revision": "synthetic-v1",
+  "asOf": "2026-04-04T12:00:00.000Z",
+  "cases": [
+    {
+      "caseId": "scope-accounting",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900065",
+            "recordId": "cff2c94ce7ec1c3cb36184c77a5a4c0c0c904b48cbb48983e18205189c853235"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900065",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Accountant",
+            "employerName": "Synthetic employer 900065",
+            "sourceEmployerKey": "synthetic-900065",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Your sole primary duties are preparing statutory accounts and reconciling general ledger accounts.\n\nYou prepare tax returns and close monthly financial ledgers. This is exclusively an accounting role.",
+              "text": "Your sole primary duties are preparing statutory accounts and reconciling general ledger accounts.\n\nYou prepare tax returns and close monthly financial ledgers. This is exclusively an accounting role."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "scope-driver",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900066",
+            "recordId": "c8789d5fd812132813470d97c344199d02c62aaf4d658c4df19738d80c4492bb"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900066",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Delivery Driver",
+            "employerName": "Synthetic employer 900066",
+            "sourceEmployerKey": "synthetic-900066",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Your only primary duties are driving a delivery truck and transporting customer cargo.\n\nYou load cargo and deliver it to customers on assigned routes. This is exclusively commercial driving.",
+              "text": "Your only primary duties are driving a delivery truck and transporting customer cargo.\n\nYou load cargo and deliver it to customers on assigned routes. This is exclusively commercial driving."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "scope-accounting-software",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900067",
+            "recordId": "98546041436d1917a7959bbe61486887dd0d2c88068143c0292ed0a02bfbf392"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900067",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Accounting systems developer",
+            "employerName": "Synthetic employer 900067",
+            "sourceEmployerKey": "synthetic-900067",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Develop Node.js APIs that integrate statutory accounting and billing systems.\n\nYou may assist accountants with monthly reconciliation.",
+              "text": "Develop Node.js APIs that integrate statutory accounting and billing systems.\n\nYou may assist accountants with monthly reconciliation."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "scope-logistics-software",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900068",
+            "recordId": "af718aff0a716905731dfe907060f4f2de8b721f8508ce3997b70ce1cec05c21"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900068",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Logistics automation developer",
+            "employerName": "Synthetic employer 900068",
+            "sourceEmployerKey": "synthetic-900068",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Build Python ETL connectors for vehicle tracking.\n\nDrivers supply documents used for validating the feed.",
+              "text": "Build Python ETL connectors for vehicle tracking.\n\nDrivers supply documents used for validating the feed."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "scope-conditional-driver",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900069",
+            "recordId": "bbea9e9e9bd9ce56e1a5a770bb1c6ca277854df02563e09f901762a8ca4abf85"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900069",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Driver or automation specialist",
+            "employerName": "Synthetic employer 900069",
+            "sourceEmployerKey": "synthetic-900069",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Primary duties can include driving trucks and delivering cargo.\n\nAlternatively build TypeScript web interfaces for the route planning team.",
+              "text": "Primary duties can include driving trucks and delivering cargo.\n\nAlternatively build TypeScript web interfaces for the route planning team."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "scope-contradiction",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900070",
+            "recordId": "31e7235fc0f0444d1508645c5c27c85d88260fbcf18feb39c8c7441000c05b54"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900070",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Accounting systems associate",
+            "employerName": "Synthetic employer 900070",
+            "sourceEmployerKey": "synthetic-900070",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "The listing initially describes exclusively accounting duties including ledger closure.\n\nA revised paragraph also assigns Node.js API development as a primary duty.",
+              "text": "The listing initially describes exclusively accounting duties including ledger closure.\n\nA revised paragraph also assigns Node.js API development as a primary duty."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "scope-incomplete",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900071",
+            "recordId": "8fa7aa67d4135124cce5db0b624bec22a1f2cb2a92a2c802c520b2413508e514"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900071",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Delivery Driver",
+            "employerName": "Synthetic employer 900071",
+            "sourceEmployerKey": "synthetic-900071",
+            "description": {
+              "coverage": "excerpt_only",
+              "format": "text",
+              "original": "Drive a delivery truck and transport cargo.",
+              "text": "Drive a delivery truck and transport cargo."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "scope-mixed-java",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900072",
+            "recordId": "a9d206f60ee51b138aebeffe0ad7e4a6f254f633aa440342305bab2bcbde2525"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900072",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Java software developer",
+            "employerName": "Synthetic employer 900072",
+            "sourceEmployerKey": "synthetic-900072",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Develop Java services and maintain interfaces with other teams.\n\nThe stack and transfer requirements will be discussed.",
+              "text": "Develop Java services and maintain interfaces with other teams.\n\nThe stack and transfer requirements will be discussed."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "scope-outside-always",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900073",
+            "recordId": "ccd9417fef2153c081b6a6f22ae82719fd11ef09d01166b416ce8d4d740b6a24"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900073",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Horticulture worker",
+            "employerName": "Synthetic employer 900073",
+            "sourceEmployerKey": "synthetic-900073",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Your only primary duties are planting trees and pruning shrubs on the grounds.\n\nYou spend your working hours watering flower beds and mowing lawns. This is exclusively hands-on grounds maintenance.",
+              "text": "Your only primary duties are planting trees and pruning shrubs on the grounds.\n\nYou spend your working hours watering flower beds and mowing lawns. This is exclusively hands-on grounds maintenance."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "scope-adjacent-transfer",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900074",
+            "recordId": "b0f4aec6de47a1dd243c0ae32be5907b0d262aeafb95feea4bfacae6fbde5f66"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900074",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Data migration analyst",
+            "employerName": "Synthetic employer 900074",
+            "sourceEmployerKey": "synthetic-900074",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Transform data files and verify migrated records.\n\nParticipate in building adapters if the project needs them.",
+              "text": "Transform data files and verify migrated records.\n\nParticipate in building adapters if the project needs them."
+            },
+            "locationText": null,
+            "workLocation": { "kind": "unknown" },
+            "timezones": { "kind": "unknown" },
+            "employerCountry": { "kind": "unknown" },
+            "postingLanguage": { "kind": "unknown" },
+            "requiredLanguages": { "kind": "unknown" },
+            "contractualEligibility": { "kind": "unknown" },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    }
+  ]
+}

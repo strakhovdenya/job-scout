@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "cohort": "scope",
+  "revision": "synthetic-v1",
+  "cases": [
+    {
+      "caseId": "scope-accounting",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "scope-driver",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "scope-accounting-software",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "scope-logistics-software",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "scope-conditional-driver",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "scope-contradiction",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "scope-incomplete",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "scope-mixed-java",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "scope-outside-always",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "scope-adjacent-transfer",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    }
+  ]
+}
