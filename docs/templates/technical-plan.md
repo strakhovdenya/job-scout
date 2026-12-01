@@ -30,4 +30,7 @@ Repeat per phase. Use vertical slices when they can exercise the full path. Expl
 
 ## Traceability and unresolved decisions
 
-Map every PRD criterion to a phase, task and evidence type. Record the alternatives behind disputed decisions and identify which require ADRs or owner review.
+Map every PRD criterion to a phase, task and evidence type. Record materially simpler alternatives
+considered, significant complexity rejected and the practical justification for retained complexity.
+A brief statement is sufficient when there are no material complexity concerns. Identify decisions
+requiring ADRs or owner review.

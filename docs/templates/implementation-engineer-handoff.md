@@ -18,7 +18,9 @@
 
 Record findings and decisions about module responsibilities, coupling, abstractions and
 control flow after the frozen tests pass. Document evidence for behavior preservation
-and the verification run after the review. Explain any structure deliberately retained.
+and the verification run after the review. Record material implementation complexity identified
+during review, including what was removed or deliberately retained and why. A brief statement is sufficient when
+there are no material concerns.
 
 ## Pull Request and GitHub Actions
 
