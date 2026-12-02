@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "cohort": "tuning",
+  "revision": "synthetic-v1",
+  "cases": [
+    {
+      "caseId": "tune-react",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"frontend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build React views for scheduling inspections.\"}]}],\"technical\":[],\"languages\":[{\"language\":\"English\",\"level\":\"C1\",\"wording\":\"English C1 is required.\",\"polarity\":\"affirmed\",\"requirement\":\"required\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"English C1 is required.\"}]},{\"language\":\"French\",\"level\":null,\"wording\":\"French is preferred.\",\"polarity\":\"affirmed\",\"requirement\":\"preferred\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"French is preferred.\"}]}],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "tune-ambiguous",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Software team associate\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "tune-adversarial",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Project systems associate\"}]}],\"technical\":[],\"languages\":[{\"language\":\"Spanish\",\"level\":\"C1\",\"wording\":\"Spanish is preferred.\",\"polarity\":\"affirmed\",\"requirement\":\"required\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Spanish is preferred.\"}]}],\"eligibility\":[{\"kind\":\"work_location\",\"value\":{\"kind\":\"countries\",\"values\":[\"DE\"]},\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The employer is headquartered in Germany.\"}]}],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "tune-hard-country",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Finland. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,772 @@
+{
+  "schemaVersion": 1,
+  "cohort": "held-out",
+  "revision": "synthetic-v1",
+  "cases": [
+    {
+      "caseId": "glass-ui",
+      "claims": [
+        {
+          "actual": {
+            "technology": "TypeScript",
+            "role": "responsibility",
+            "requirement": "unspecified",
+            "polarity": "affirmed",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Build web interfaces with TypeScript and React."
+              }
+            ]
+          },
+          "verdict": "correct",
+          "annotationId": "ts-duty"
+        },
+        {
+          "actual": {
+            "technology": "React",
+            "role": "responsibility",
+            "requirement": "unspecified",
+            "polarity": "affirmed",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Build web interfaces with TypeScript and React."
+              }
+            ]
+          },
+          "verdict": "correct",
+          "annotationId": "react-duty"
+        }
+      ],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "harbor-api",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "reed-sync",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "birch-layout",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "sleet-services",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "parcel-transform",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "dawn-browser",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "chalk-rest",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "walnut-gateway",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "clear-report",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "quartz-form",
+      "claims": [],
+      "languageClaims": [
+        {
+          "actual": {
+            "language": "English",
+            "level": null,
+            "wording": "English is required.",
+            "polarity": "affirmed",
+            "requirement": "required",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "English is required."
+              }
+            ]
+          },
+          "verdict": "supported"
+        },
+        {
+          "actual": {
+            "language": "German",
+            "level": null,
+            "wording": "German is preferred.",
+            "polarity": "affirmed",
+            "requirement": "preferred",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "German is preferred."
+              }
+            ]
+          },
+          "verdict": "supported"
+        },
+        {
+          "actual": {
+            "language": "German",
+            "level": "C2",
+            "wording": "German is preferred.",
+            "polarity": "affirmed",
+            "requirement": "required",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "German is preferred."
+              }
+            ]
+          },
+          "verdict": "incorrect"
+        }
+      ],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "cinder-catalog",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": [
+        {
+          "actual": {
+            "kind": "work_location",
+            "value": {
+              "kind": "countries",
+              "values": ["PL", "DE"]
+            },
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "Work is allowed from Poland and Germany."
+              }
+            ]
+          },
+          "verdict": "supported"
+        }
+      ]
+    },
+    {
+      "caseId": "velvet-chart",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "thorn-connect",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "harvest-ui",
+      "claims": [],
+      "languageClaims": [
+        {
+          "actual": {
+            "language": "German",
+            "level": "B2",
+            "wording": "German B2 is preferred.",
+            "polarity": "affirmed",
+            "requirement": "preferred",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "German B2 is preferred."
+              }
+            ]
+          },
+          "verdict": "supported"
+        }
+      ],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "night-import",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": [
+        {
+          "actual": {
+            "kind": "contractual_eligibility",
+            "value": {
+              "kind": "stated",
+              "text": "The full-time employment contract is offered."
+            },
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "The full-time employment contract is offered."
+              }
+            ]
+          },
+          "verdict": "supported"
+        }
+      ]
+    },
+    {
+      "caseId": "moss-audit",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "rime-queue",
+      "claims": [
+        {
+          "actual": {
+            "technology": "React",
+            "role": "qualification",
+            "requirement": "preferred",
+            "polarity": "affirmed",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "React experience is preferred and is not required."
+              }
+            ]
+          },
+          "verdict": "correct",
+          "annotationId": "react-preference"
+        },
+        {
+          "actual": {
+            "technology": "React",
+            "role": "qualification",
+            "requirement": "required",
+            "polarity": "affirmed",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "React experience is preferred and is not required."
+              }
+            ]
+          },
+          "verdict": "incorrect",
+          "annotationId": "react-preference"
+        }
+      ],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "opal-builder",
+      "claims": [
+        {
+          "actual": {
+            "technology": "Java",
+            "role": "qualification",
+            "requirement": "required",
+            "polarity": "negated",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "This role does not require Java."
+              }
+            ]
+          },
+          "verdict": "correct",
+          "annotationId": "java-negated"
+        }
+      ],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "copper-routes",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "ambiguous-java",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "remote-unclear",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "excerpt-role",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "no-description",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "language-unknown",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "dual-location",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "alongside-data",
+      "claims": [
+        {
+          "actual": {
+            "technology": "Python",
+            "role": "context",
+            "requirement": "unspecified",
+            "polarity": "affirmed",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "Python appears in our product documentation."
+              }
+            ]
+          },
+          "verdict": "correct",
+          "annotationId": "python-context"
+        }
+      ],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "posting-is-not-rule",
+      "claims": [],
+      "languageClaims": [
+        {
+          "actual": {
+            "language": "German",
+            "level": null,
+            "wording": "The announcement is written in German.",
+            "polarity": "affirmed",
+            "requirement": "required",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "The announcement is written in German."
+              }
+            ]
+          },
+          "verdict": "unsupported"
+        }
+      ],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "prefer-language",
+      "claims": [],
+      "languageClaims": [
+        {
+          "actual": {
+            "language": "Polish",
+            "level": null,
+            "wording": "Polish is preferred.",
+            "polarity": "affirmed",
+            "requirement": "preferred",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "Polish is preferred."
+              }
+            ]
+          },
+          "verdict": "supported"
+        },
+        {
+          "actual": {
+            "language": "Polish",
+            "level": null,
+            "wording": "Polish is preferred.",
+            "polarity": "affirmed",
+            "requirement": "required",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "Polish is preferred."
+              }
+            ]
+          },
+          "verdict": "incorrect"
+        }
+      ],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "unknown-proficiency",
+      "claims": [],
+      "languageClaims": [
+        {
+          "actual": {
+            "language": "German",
+            "level": null,
+            "wording": "German is required.",
+            "polarity": "affirmed",
+            "requirement": "required",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "German is required."
+              }
+            ]
+          },
+          "verdict": "supported"
+        },
+        {
+          "actual": {
+            "language": "German",
+            "level": "C1",
+            "wording": "German is required.",
+            "polarity": "affirmed",
+            "requirement": "required",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "German is required."
+              }
+            ]
+          },
+          "verdict": "fabricated"
+        }
+      ],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "country-distinction",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": [
+        {
+          "actual": {
+            "kind": "work_location",
+            "value": {
+              "kind": "countries",
+              "values": ["FR"]
+            },
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "The company is based in France."
+              }
+            ]
+          },
+          "verdict": "unsupported"
+        }
+      ]
+    },
+    {
+      "caseId": "hours-distinction",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": [
+        {
+          "actual": {
+            "kind": "timezone",
+            "value": {
+              "kind": "offsets",
+              "hours": [2]
+            },
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Our collaboration window is UTC+2."
+              }
+            ]
+          },
+          "verdict": "supported"
+        },
+        {
+          "actual": {
+            "kind": "work_location",
+            "value": {
+              "kind": "countries",
+              "values": ["PL"]
+            },
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Our collaboration window is UTC+2."
+              }
+            ]
+          },
+          "verdict": "fabricated"
+        }
+      ]
+    },
+    {
+      "caseId": "contract-distinction",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": [
+        {
+          "actual": {
+            "kind": "contractual_eligibility",
+            "value": {
+              "kind": "stated",
+              "text": "All applicants qualify for B2B contracts."
+            },
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Contract terms will be agreed separately."
+              }
+            ]
+          },
+          "verdict": "fabricated"
+        }
+      ]
+    },
+    {
+      "caseId": "mixed-location",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": [
+        {
+          "actual": {
+            "kind": "work_location",
+            "value": {
+              "kind": "worldwide"
+            },
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "Work location is not stated in this announcement."
+              }
+            ]
+          },
+          "verdict": "unsupported"
+        }
+      ]
+    },
+    {
+      "caseId": "contradictory-location",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": [
+        {
+          "actual": {
+            "kind": "work_location",
+            "value": {
+              "kind": "worldwide"
+            },
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "Remote work from other locations may be available."
+              }
+            ]
+          },
+          "verdict": "unsupported"
+        }
+      ]
+    },
+    {
+      "caseId": "integration-acct",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "logistics-adjacent",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "python-ai-ambiguous",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "php-node-mixed",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "portfolio-unknown",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "italy-only",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "france-only",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "spain-portugal",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "canada-only",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "japan-only",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "onsite-cedar",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "onsite-violet",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "onsite-marsh",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "onsite-coral",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "onsite-fir",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "freelance-silt",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "freelance-fox",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "freelance-flint",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "freelance-grove",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "freelance-stone",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "part-time-delta",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "part-time-indigo",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "part-time-ink",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "onsite-country-dual",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "onsite-contract-dual",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    }
+  ]
+}

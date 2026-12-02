@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "cohort": "scope",
+  "revision": "synthetic-v1",
+  "cases": [
+    { "caseId": "scope-accounting", "script": { "schemaVersion": 1, "steps": [] } },
+    { "caseId": "scope-driver", "script": { "schemaVersion": 1, "steps": [] } },
+    {
+      "caseId": "scope-accounting-software",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"backend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Develop Node.js APIs that integrate statutory accounting and billing systems.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "scope-logistics-software",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"integration\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build Python ETL connectors for vehicle tracking.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "scope-conditional-driver",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Driver or automation specialist\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "scope-contradiction",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Accounting systems associate\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "scope-incomplete",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Delivery Driver\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "scope-mixed-java",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Java software developer\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    { "caseId": "scope-outside-always", "script": { "schemaVersion": 1, "steps": [] } },
+    {
+      "caseId": "scope-adjacent-transfer",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Data migration analyst\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    }
+  ]
+}

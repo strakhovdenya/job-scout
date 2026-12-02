@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "cohort": "scope",
+  "revision": "synthetic-v1",
+  "cases": [
+    {
+      "kind": "reference_out_of_scope",
+      "caseId": "scope-accounting",
+      "rule": "accounting_duties"
+    },
+    {
+      "kind": "reference_out_of_scope",
+      "caseId": "scope-driver",
+      "rule": "driving_duties"
+    },
+    {
+      "kind": "reference_reviewable",
+      "caseId": "scope-accounting-software",
+      "critical": true
+    },
+    {
+      "kind": "reference_reviewable",
+      "caseId": "scope-logistics-software",
+      "critical": false
+    },
+    {
+      "kind": "reference_reviewable",
+      "caseId": "scope-conditional-driver",
+      "critical": true
+    },
+    {
+      "kind": "reference_reviewable",
+      "caseId": "scope-contradiction",
+      "critical": true
+    },
+    {
+      "kind": "reference_reviewable",
+      "caseId": "scope-incomplete",
+      "critical": true
+    },
+    {
+      "kind": "reference_reviewable",
+      "caseId": "scope-mixed-java",
+      "critical": true
+    },
+    {
+      "kind": "reference_out_of_scope",
+      "caseId": "scope-outside-always",
+      "rule": "exclusive_outside_direction"
+    },
+    {
+      "kind": "reference_reviewable",
+      "caseId": "scope-adjacent-transfer",
+      "critical": true
+    }
+  ]
+}

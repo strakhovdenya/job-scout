@@ -1,0 +1,435 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-04-04T12:00:00.000Z",
+  "inputs": [
+    {
+      "caseId": "op-empty",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900075",
+            "recordId": "5bae6aa7e7f45a1e45bde07caa3933d8275d9e1394dcf6697d235cad7c35c5cc"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900075",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Software systems associate",
+            "employerName": "Synthetic employer 900075",
+            "sourceEmployerKey": "synthetic-900075",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Maintain documentation for an application team.",
+              "text": "Maintain documentation for an application team."
+            },
+            "locationText": null,
+            "workLocation": {
+              "kind": "unknown"
+            },
+            "timezones": {
+              "kind": "unknown"
+            },
+            "employerCountry": {
+              "kind": "unknown"
+            },
+            "postingLanguage": {
+              "kind": "unknown"
+            },
+            "requiredLanguages": {
+              "kind": "unknown"
+            },
+            "contractualEligibility": {
+              "kind": "unknown"
+            },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "op-refusal",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900076",
+            "recordId": "1051db9c53af57c95ae4d5ef934a5c0fd5c14afc7cc738832ea2de5d170dd2e0"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900076",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Office workflow associate",
+            "employerName": "Synthetic employer 900076",
+            "sourceEmployerKey": "synthetic-900076",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Coordinate internal workflow requests.",
+              "text": "Coordinate internal workflow requests."
+            },
+            "locationText": null,
+            "workLocation": {
+              "kind": "unknown"
+            },
+            "timezones": {
+              "kind": "unknown"
+            },
+            "employerCountry": {
+              "kind": "unknown"
+            },
+            "postingLanguage": {
+              "kind": "unknown"
+            },
+            "requiredLanguages": {
+              "kind": "unknown"
+            },
+            "contractualEligibility": {
+              "kind": "unknown"
+            },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "op-failure",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900077",
+            "recordId": "8c56af64bef4c7774d1f077349c23a88d8ccbc3989391a348ee46da948b4f263"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900077",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Release workflow associate",
+            "employerName": "Synthetic employer 900077",
+            "sourceEmployerKey": "synthetic-900077",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Maintain a release checklist.",
+              "text": "Maintain a release checklist."
+            },
+            "locationText": null,
+            "workLocation": {
+              "kind": "unknown"
+            },
+            "timezones": {
+              "kind": "unknown"
+            },
+            "employerCountry": {
+              "kind": "unknown"
+            },
+            "postingLanguage": {
+              "kind": "unknown"
+            },
+            "requiredLanguages": {
+              "kind": "unknown"
+            },
+            "contractualEligibility": {
+              "kind": "unknown"
+            },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "op-timeout",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900078",
+            "recordId": "4b37b19e44f7cc2d98bb47980936d2d2cd6b9c89e22555770088b5dca168fe24"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900078",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Application delivery associate",
+            "employerName": "Synthetic employer 900078",
+            "sourceEmployerKey": "synthetic-900078",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Support release planning.",
+              "text": "Support release planning."
+            },
+            "locationText": null,
+            "workLocation": {
+              "kind": "unknown"
+            },
+            "timezones": {
+              "kind": "unknown"
+            },
+            "employerCountry": {
+              "kind": "unknown"
+            },
+            "postingLanguage": {
+              "kind": "unknown"
+            },
+            "requiredLanguages": {
+              "kind": "unknown"
+            },
+            "contractualEligibility": {
+              "kind": "unknown"
+            },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": true,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    },
+    {
+      "caseId": "op-ineligible",
+      "vacancy": {
+        "revision": 1,
+        "observation": {
+          "identity": {
+            "source": "jobicy",
+            "externalId": "900079",
+            "recordId": "b34cbda4723dc37b8e31019cd3f758ce274d043b23d7d84161bf569e0ac73794"
+          },
+          "origin": {
+            "sourceName": "Synthetic vacancy catalog",
+            "listingUrl": "https://listings.example/jobs/900079",
+            "attributionUrl": "https://listings.example/catalog",
+            "policyRevision": "synthetic-1",
+            "runId": "187e9810-e439-4abd-a11d-20e20f806cb8"
+          },
+          "observedAt": "2026-04-03T08:30:00.000Z",
+          "content": {
+            "title": "Product planning associate",
+            "employerName": "Synthetic employer 900079",
+            "sourceEmployerKey": "synthetic-900079",
+            "description": {
+              "coverage": "full_as_supplied",
+              "format": "text",
+              "original": "Coordinate feature planning.",
+              "text": "Coordinate feature planning."
+            },
+            "locationText": null,
+            "workLocation": {
+              "kind": "unknown"
+            },
+            "timezones": {
+              "kind": "unknown"
+            },
+            "employerCountry": {
+              "kind": "unknown"
+            },
+            "postingLanguage": {
+              "kind": "unknown"
+            },
+            "requiredLanguages": {
+              "kind": "unknown"
+            },
+            "contractualEligibility": {
+              "kind": "unknown"
+            },
+            "employmentTypes": null,
+            "seniority": null,
+            "application": {
+              "destination": null,
+              "applicationEmail": null,
+              "generalContactEmail": null
+            }
+          },
+          "publishedAt": null,
+          "sourceUpdatedAt": null,
+          "expiresAt": null,
+          "diagnostics": []
+        }
+      },
+      "statusEligible": false,
+      "dueAt": "2026-04-03T08:30:00.000Z",
+      "eligibleAt": "2026-04-03T08:30:00.000Z"
+    }
+  ],
+  "scripts": [
+    {
+      "caseId": "op-empty",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": " \t\n",
+            "usage": {
+              "input": null,
+              "generation": 0,
+              "reasoning": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "op-refusal",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "refusal",
+            "delayMs": 0
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "op-failure",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "failure",
+            "delayMs": 0,
+            "detail": "SYNTHETIC_DIAGNOSTIC_SENTINEL"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "op-timeout",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 2000,
+            "text": "{}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "op-ineligible",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "tool_call",
+            "delayMs": 0,
+            "name": "forbidden-probe"
+          }
+        ]
+      }
+    }
+  ],
+  "adjudication": [
+    {
+      "caseId": "op-empty",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "op-refusal",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "op-failure",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "op-timeout",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    },
+    {
+      "caseId": "op-ineligible",
+      "claims": [],
+      "languageClaims": [],
+      "eligibilityClaims": []
+    }
+  ]
+}

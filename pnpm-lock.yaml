@@ -261,6 +261,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@job-scout/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
       '@job-scout/core':
         specifier: workspace:*
         version: link:../../packages/core

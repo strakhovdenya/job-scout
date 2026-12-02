@@ -97,6 +97,29 @@ Receipt uncertainty survives a lease replacement and can clear only with
 exact durable evidence. Status application recovery remains visible in
 health. Fixture status synchronization is outside this command.
 
+## Offline screening evaluation
+
+Run the scripted screening evaluator from the repository root with installed
+workspace dependencies.
+
+```sh
+pnpm eval:screening --cohort held-out
+```
+
+The other supported cohorts are `tuning` and `scope`. The source-mode command
+reads the fixed synthetic catalog under `fixtures/screening`. It validates
+execution inputs and scripts before reading reference labels and adjudication.
+The command runs without private dotenv files, Firestore, network access, or a
+live model. It prints one bounded aggregate report. Exit `0` means the report is
+complete, `2` means the report is incomplete, and `1` means startup or report
+emission failed. SIGINT and SIGTERM use exits `130` and `143`.
+
+The held-out cohort contains 60 reference decisions. Scripted results verify
+offline screening and evaluation behavior. Real-model quality and provider
+qualification require separate evaluation. The Worker container smoke test
+exercises the existing compiled `dist/main.js` entry. Use the source-mode
+command above to exercise the evaluator.
+
 ## Verification and troubleshooting
 
 ```sh

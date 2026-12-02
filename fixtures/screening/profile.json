@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "profileRevision": "synthetic-v1",
+  "directions": {
+    "primary": [
+      {
+        "id": "backend",
+        "label": "Backend application engineering",
+        "responsibilities": [
+          "Build HTTP APIs",
+          "Implement backend services",
+          "Maintain API integrations"
+        ],
+        "technologyAliases": ["Node.js", "REST", "TypeScript"],
+        "contextTerms": ["API endpoints", "backend services"]
+      },
+      {
+        "id": "frontend",
+        "label": "Frontend application engineering",
+        "responsibilities": [
+          "Build web interfaces",
+          "Develop React components",
+          "Maintain web forms"
+        ],
+        "technologyAliases": ["JavaScript", "React", "TypeScript"],
+        "contextTerms": ["browser interfaces", "web applications"]
+      }
+    ],
+    "additional": [
+      {
+        "id": "integration",
+        "label": "Data integration engineering",
+        "responsibilities": [
+          "Build ETL pipelines",
+          "Integrate external data",
+          "Transform data files"
+        ],
+        "technologyAliases": ["ETL", "Python"],
+        "contextTerms": ["data integration", "source mappings"]
+      }
+    ]
+  },
+  "experience": [
+    {
+      "id": "api-production",
+      "tier": "commercial_production",
+      "roleFamily": "Backend application engineering",
+      "technologies": ["Node.js", "TypeScript"],
+      "capabilities": ["Build HTTP APIs", "Validate requests"],
+      "fromMonth": "2020-03",
+      "toMonth": "2021-08"
+    },
+    {
+      "id": "data-independent",
+      "tier": "independent",
+      "roleFamily": "Data integration engineering",
+      "technologies": ["Python"],
+      "capabilities": ["Transform data files"],
+      "fromMonth": "2023-02",
+      "toMonth": null
+    },
+    {
+      "id": "react-portfolio",
+      "tier": "portfolio",
+      "roleFamily": "Frontend application engineering",
+      "technologies": ["React", "TypeScript"],
+      "capabilities": ["Build web interfaces"],
+      "fromMonth": null,
+      "toMonth": null
+    },
+    {
+      "id": "sql-training",
+      "tier": "training",
+      "roleFamily": "Database fundamentals",
+      "technologies": ["SQL"],
+      "capabilities": ["Read relational schemas"],
+      "fromMonth": null,
+      "toMonth": null
+    }
+  ],
+  "transferableSkills": [
+    {
+      "label": "Data transformation",
+      "experienceIds": ["data-independent"]
+    },
+    {
+      "label": "Input validation",
+      "experienceIds": ["api-production", "react-portfolio"]
+    }
+  ],
+  "work": {
+    "country": "PL",
+    "locality": "Synthetic locality",
+    "authorization": [
+      {
+        "country": "DE",
+        "state": "unknown"
+      },
+      {
+        "country": "PL",
+        "state": "authorized"
+      }
+    ],
+    "hybridRadiusKm": 30,
+    "arrangements": ["hybrid", "remote"],
+    "employment": ["contract_b2b", "full_time"]
+  },
+  "seniorities": ["junior_plus", "middle"],
+  "languages": [
+    {
+      "tag": "de",
+      "level": {
+        "kind": "unknown"
+      },
+      "workingUse": null,
+      "improving": true
+    },
+    {
+      "tag": "en",
+      "level": {
+        "kind": "cefr",
+        "low": "B1",
+        "high": "B2"
+      },
+      "workingUse": true,
+      "improving": null
+    },
+    {
+      "tag": "pl",
+      "level": {
+        "kind": "native"
+      },
+      "workingUse": null,
+      "improving": false
+    }
+  ],
+  "hardConstraints": [
+    {
+      "kind": "allowed_employment_arrangement",
+      "id": "a-employment",
+      "modes": ["contract_b2b", "full_time"]
+    },
+    {
+      "kind": "eligible_work_country",
+      "id": "b-country",
+      "countries": ["DE", "PL"]
+    },
+    {
+      "kind": "allowed_work_arrangement",
+      "id": "c-arrangement",
+      "modes": ["hybrid", "remote"]
+    }
+  ],
+  "softPreferences": [
+    {
+      "kind": "complementary_technology",
+      "technologies": ["SQL"]
+    },
+    {
+      "kind": "preferred_employer_regions",
+      "regions": ["DE", "PL"]
+    }
+  ]
+}

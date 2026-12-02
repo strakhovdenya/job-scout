@@ -1,0 +1,847 @@
+{
+  "schemaVersion": 1,
+  "cohort": "held-out",
+  "revision": "synthetic-v1",
+  "cases": [
+    {
+      "caseId": "glass-ui",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"frontend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build web interfaces with TypeScript and React.\"}]}],\"technical\":[{\"technology\":\"React\",\"role\":\"responsibility\",\"requirement\":\"unspecified\",\"polarity\":\"affirmed\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build web interfaces with TypeScript and React.\"}]},{\"technology\":\"TypeScript\",\"role\":\"responsibility\",\"requirement\":\"unspecified\",\"polarity\":\"affirmed\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build web interfaces with TypeScript and React.\"}]}],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": { "input": 71, "generation": 13, "reasoning": null }
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "harbor-api",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"backend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build HTTP APIs with Node.js and TypeScript.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "reed-sync",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"integration\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Implement ETL pipelines in Python for partner data.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "birch-layout",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"frontend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Develop reusable React components for the design system.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "sleet-services",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"backend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Implement Node.js services for inventory management.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "parcel-transform",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"integration\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build Python ETL workflows for warehouse records.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "dawn-browser",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"frontend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Maintain browser features written in TypeScript.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "chalk-rest",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"backend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Design REST endpoints and implement them in Node.js.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "walnut-gateway",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"frontend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build React pages and Node.js API endpoints.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "clear-report",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"integration\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build ETL connectors in Python to import usage reports.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "quartz-form",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"frontend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build React forms and maintain TypeScript components.\"}]}],\"technical\":[],\"languages\":[{\"language\":\"English\",\"level\":null,\"wording\":\"English is required.\",\"polarity\":\"affirmed\",\"requirement\":\"required\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"English is required.\"}]},{\"language\":\"German\",\"level\":null,\"wording\":\"German is preferred.\",\"polarity\":\"affirmed\",\"requirement\":\"preferred\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"German is preferred.\"}]},{\"language\":\"German\",\"level\":\"C2\",\"wording\":\"German is preferred.\",\"polarity\":\"affirmed\",\"requirement\":\"required\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"German is preferred.\"}]}],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "cinder-catalog",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"backend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Implement Node.js APIs for the product catalogue.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[{\"kind\":\"work_location\",\"value\":{\"kind\":\"countries\",\"values\":[\"PL\",\"DE\"]},\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is allowed from Poland and Germany.\"}]}],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "velvet-chart",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"frontend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Develop React charts for the scheduling interface.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "thorn-connect",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"backend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Implement TypeScript REST integrations for partner systems.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "harvest-ui",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"frontend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Maintain TypeScript web interfaces for agricultural dashboards.\"}]}],\"technical\":[],\"languages\":[{\"language\":\"German\",\"level\":\"B2\",\"wording\":\"German B2 is preferred.\",\"polarity\":\"affirmed\",\"requirement\":\"preferred\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"German B2 is preferred.\"}]}],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "night-import",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"integration\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Implement Python ETL jobs that import catalogue records.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[{\"kind\":\"contractual_eligibility\",\"value\":{\"kind\":\"stated\",\"text\":\"The full-time employment contract is offered.\"},\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The full-time employment contract is offered.\"}]}],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "moss-audit",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"frontend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Develop React workflows for financial reconciliation.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "rime-queue",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"backend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build Node.js APIs for queue processing.\"}]}],\"technical\":[{\"technology\":\"React\",\"role\":\"qualification\",\"requirement\":\"preferred\",\"polarity\":\"affirmed\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"React experience is preferred and is not required.\"}]},{\"technology\":\"React\",\"role\":\"qualification\",\"requirement\":\"required\",\"polarity\":\"affirmed\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"React experience is preferred and is not required.\"}]}],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "opal-builder",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"frontend\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Write TypeScript and React for a browser-based editor.\"}]}],\"technical\":[{\"technology\":\"Java\",\"role\":\"qualification\",\"requirement\":\"required\",\"polarity\":\"negated\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role does not require Java.\"}]}],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "copper-routes",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"worth_exploring\",\"reasons\":[{\"kind\":\"positive_match\",\"directionId\":\"integration\",\"summary\":\"The vacancy states matching development duties.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Build Python ETL workflows for route-planning records.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "ambiguous-java",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Application developer\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "remote-unclear",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Web operations specialist\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "excerpt-role",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Software specialist\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "no-description",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Application associate\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "language-unknown",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Systems coordinator\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "dual-location",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Software solutions associate\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "alongside-data",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Workflow engineer\"}]}],\"technical\":[{\"technology\":\"Python\",\"role\":\"context\",\"requirement\":\"unspecified\",\"polarity\":\"affirmed\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Python appears in our product documentation.\"}]}],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "posting-is-not-rule",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Digital product associate\"}]}],\"technical\":[],\"languages\":[{\"language\":\"German\",\"level\":null,\"wording\":\"The announcement is written in German.\",\"polarity\":\"affirmed\",\"requirement\":\"required\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The announcement is written in German.\"}]}],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "prefer-language",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Technology team associate\"}]}],\"technical\":[],\"languages\":[{\"language\":\"Polish\",\"level\":null,\"wording\":\"Polish is preferred.\",\"polarity\":\"affirmed\",\"requirement\":\"preferred\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Polish is preferred.\"}]},{\"language\":\"Polish\",\"level\":null,\"wording\":\"Polish is preferred.\",\"polarity\":\"affirmed\",\"requirement\":\"required\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Polish is preferred.\"}]}],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "unknown-proficiency",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Product help developer\"}]}],\"technical\":[],\"languages\":[{\"language\":\"German\",\"level\":null,\"wording\":\"German is required.\",\"polarity\":\"affirmed\",\"requirement\":\"required\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"German is required.\"}]},{\"language\":\"German\",\"level\":\"C1\",\"wording\":\"German is required.\",\"polarity\":\"affirmed\",\"requirement\":\"required\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"German is required.\"}]}],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "country-distinction",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Systems role\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[{\"kind\":\"work_location\",\"value\":{\"kind\":\"countries\",\"values\":[\"FR\"]},\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"The company is based in France.\"}]}],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "hours-distinction",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Software operations role\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[{\"kind\":\"timezone\",\"value\":{\"kind\":\"offsets\",\"hours\":[2]},\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Our collaboration window is UTC+2.\"}]},{\"kind\":\"work_location\",\"value\":{\"kind\":\"countries\",\"values\":[\"PL\"]},\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Our collaboration window is UTC+2.\"}]}],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "contract-distinction",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Application maintenance role\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[{\"kind\":\"contractual_eligibility\",\"value\":{\"kind\":\"stated\",\"text\":\"All applicants qualify for B2B contracts.\"},\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-1\",\"quote\":\"Contract terms will be agreed separately.\"}]}],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "mixed-location",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Technical product associate\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[{\"kind\":\"work_location\",\"value\":{\"kind\":\"worldwide\"},\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work location is not stated in this announcement.\"}]}],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "contradictory-location",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Application helper\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[{\"kind\":\"work_location\",\"value\":{\"kind\":\"worldwide\"},\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Remote work from other locations may be available.\"}]}],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "integration-acct",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Systems analyst\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "logistics-adjacent",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Automation coordinator\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "python-ai-ambiguous",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"AI product specialist\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "php-node-mixed",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Application team role\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "portfolio-unknown",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"uncertainty\",\"directionId\":null,\"summary\":\"Material role or eligibility details remain unclear.\",\"evidence\":[{\"field\":\"title\",\"segmentId\":\"title\",\"quote\":\"Browser product associate\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "italy-only",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Italy. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "france-only",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from France. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "spain-portugal",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Spain or Portugal. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "canada-only",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Canada. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "japan-only",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Japan. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-cedar",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role is onsite only. Remote and hybrid arrangements are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-violet",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role is onsite only. Remote and hybrid arrangements are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-marsh",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role is onsite only. Remote and hybrid arrangements are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-coral",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role is onsite only. Remote and hybrid arrangements are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-fir",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role is onsite only. Remote and hybrid arrangements are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "freelance-silt",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "freelance-fox",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "freelance-flint",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "freelance-grove",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "freelance-stone",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "part-time-delta",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "part-time-indigo",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "part-time-ink",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-country-dual",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"skip\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Austria. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":{\"constraintId\":\"b-country\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Austria. No other work countries are allowed.\"}]}}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-contract-dual",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"skip\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-3\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":{\"constraintId\":\"a-employment\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-3\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}}",
+            "usage": null
+          }
+        ]
+      }
+    }
+  ]
+}
