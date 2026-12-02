@@ -276,6 +276,10 @@ function testCatalog() {
     'evaluate-cli.ts',
     'evaluate.ts',
     'evaluate-catalog.ts',
+    'evaluation-catalog-contracts.ts',
+    'evaluation-result-contracts.ts',
+    'evaluation-execution.ts',
+    'evaluation-scoring.ts',
   ]) {
     const file = join(checkout, 'apps', 'worker', 'src', 'screening', name);
     if (existsSync(file)) {

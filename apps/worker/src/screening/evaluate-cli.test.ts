@@ -187,6 +187,10 @@ function isolatedSourceTree(folder: string): string {
     'evaluate-cli.ts',
     'evaluate.ts',
     'evaluate-catalog.ts',
+    'evaluation-catalog-contracts.ts',
+    'evaluation-result-contracts.ts',
+    'evaluation-execution.ts',
+    'evaluation-scoring.ts',
   ]) {
     const original = join(checkout, 'apps', 'worker', 'src', 'screening', name);
     if (existsSync(original)) {
