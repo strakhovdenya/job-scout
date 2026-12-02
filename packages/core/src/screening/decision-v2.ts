@@ -12,6 +12,7 @@ import {
   acceptsEligibilityClaim,
   acceptsLanguageClaim,
   hasExactEvidence,
+  repeatsRejectedFact,
 } from './evidence-v2.ts';
 import {
   recognizesScreeningBasis,
@@ -58,7 +59,7 @@ export const modelScreeningResultV2Schema = safeData.pipe(
 function hasVerdictSupport({
   outcome,
   reasons,
-}: ModelScreeningResultV2): boolean {
+}: Pick<ModelScreeningResultV2, 'outcome' | 'reasons'>): boolean {
   return reasons.some(
     ({ kind, directionId }) =>
       kind === reasonKind[outcome] &&
@@ -137,7 +138,6 @@ export function validateScreeningDecisionV2(
   const { primary, additional } = basis.input.profile.directions;
   const active = new Set([...primary, ...additional].map(({ id }) => id));
   if (
-    !hasVerdictSupport(parsed.data) ||
     reasons.some(
       ({ directionId }) => directionId !== null && !active.has(directionId),
     ) ||
@@ -150,16 +150,36 @@ export function validateScreeningDecisionV2(
       problem: { code: 'invalid_evidence_basis', field: 'evidence' },
     };
   }
+  const acceptedLanguages = languages.filter((claim) =>
+    acceptsLanguageClaim(basis, claim),
+  );
+  const acceptedEligibility = eligibility.filter((claim) =>
+    acceptsEligibilityClaim(basis, claim),
+  );
+  const rejectedLanguages = languages.filter(
+    (claim) => !acceptedLanguages.includes(claim),
+  );
+  const rejectedEligibility = eligibility.filter(
+    (claim) => !acceptedEligibility.includes(claim),
+  );
+  const supportedReasons = reasons.filter(
+    (reason) =>
+      !repeatsRejectedFact(reason, rejectedLanguages, rejectedEligibility),
+  );
+  if (!hasVerdictSupport({ outcome, reasons: supportedReasons })) {
+    return {
+      kind: 'unresolved',
+      problem: { code: 'invalid_evidence_basis', field: 'evidence' },
+    };
+  }
   const decision = {
     contractVersion: 2,
     basis: basis.identity,
     outcome,
-    reasons,
+    reasons: supportedReasons,
     technical,
-    languages: languages.filter((claim) => acceptsLanguageClaim(basis, claim)),
-    eligibility: eligibility.filter((claim) =>
-      acceptsEligibilityClaim(basis, claim),
-    ),
+    languages: acceptedLanguages,
+    eligibility: acceptedEligibility,
   };
   const checked = screeningDecisionV2Schema.safeParse(decision);
   if (!checked.success) {
