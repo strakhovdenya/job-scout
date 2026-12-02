@@ -80,6 +80,7 @@ function assertFrozen(value: unknown): void {
 
 it('rejects replaced authoritative facts and incomplete proof bases', () => {
   const observation = sourceObservation();
+  observation.content.title = 'Vacancy';
   const text =
     'Work is permitted only from France. No other work countries are allowed.';
   const full = {

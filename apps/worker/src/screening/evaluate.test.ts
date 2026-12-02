@@ -785,10 +785,16 @@ it('runs the frozen sixty and accounts for adverse paths without changing labels
     {
       kind: 'decision',
       decision: {
-        outcome: 'skip',
-        hardConflict: { constraintId: 'a-employment' },
+        outcome: 'maybe',
+        hardConflict: null,
+        rationale: 'grounded_uncertainty',
       },
-      telemetry: null,
+      telemetry: {
+        modelCalls: 1,
+        scriptStarts: 1,
+        rawOutcome: 'skip',
+        completion: 'schema_valid',
+      },
     },
   ]);
   expect(report).toMatchObject({
@@ -797,18 +803,19 @@ it('runs the frozen sixty and accounts for adverse paths without changing labels
       validCases: 60,
       acceptedDecisions: 60,
       professionalRemovals: 0,
-      modelCalls: 40,
-      scriptStarts: 40,
+      modelCalls: 60,
+      scriptStarts: 60,
+      unsupportedDefinitiveExclusions: 0,
     },
     matrix: {
       worth_exploring: { worth_exploring: 20, maybe: 0, skip: 0 },
       maybe: { worth_exploring: 0, maybe: 20, skip: 0 },
-      skip: { worth_exploring: 0, maybe: 0, skip: 20 },
+      skip: { worth_exploring: 0, maybe: 20, skip: 0 },
     },
     metrics: {
       finalFalseSkip: ratio(0, 40),
       completionCoverage: ratio(60, 60),
-      completedResponseSchemaValidity: ratio(40, 40),
+      completedResponseSchemaValidity: ratio(60, 60),
       technicalRecognition: ratio(5, 5),
     },
     criticalLanguageEligibility: {

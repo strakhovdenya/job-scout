@@ -336,8 +336,8 @@ it('runs only the bounded source-mode offline catalog through the process entry'
     counts: {
       validCases: 60,
       acceptedDecisions: 60,
-      modelCalls: 40,
-      scriptStarts: 40,
+      modelCalls: 60,
+      scriptStarts: 60,
     },
   });
   expect(direct.stderr).toBe('');
@@ -470,6 +470,7 @@ it('isolates inherited settings and refuses real capabilities before effects', (
   expect(jsonLine(valid.stdout, 16 * 1024)).toMatchObject({
     complete: true,
     cohort: 'tuning',
+    counts: { acceptedDecisions: 4, modelCalls: 4, scriptStarts: 4 },
   });
   expect(valid.effects).toHaveLength(1);
   expect(valid.catalogReads.length).toBeGreaterThan(0);

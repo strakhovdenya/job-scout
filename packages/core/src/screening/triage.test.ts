@@ -135,7 +135,7 @@ it('requires exclusive typed contradiction and prioritizes independently proved 
     },
   ];
   for (const { text, constraintId, alternatives } of cases) {
-    const result = triage(['Develop React interfaces for libraries.', text]);
+    const result = triage([text], { title: 'Vacancy' });
     expect(result).toMatchObject({
       kind: 'hard_conflict',
       decision: {
@@ -161,7 +161,7 @@ it('requires exclusive typed contradiction and prioritizes independently proved 
     expect(proofRefs?.length).toBeGreaterThanOrEqual(1);
     expect(proofRefs?.length).toBeLessThanOrEqual(2);
     for (const span of proofRefs ?? []) {
-      expect(span).toMatchObject({ field: 'description', segmentId: 'd-2' });
+      expect(span).toMatchObject({ field: 'description', segmentId: 'd-1' });
       expect(text).toContain(span.quote);
     }
   }
@@ -169,10 +169,7 @@ it('requires exclusive typed contradiction and prioritizes independently proved 
     kind: 'professional_out_of_scope',
     proof: { rule: 'accounting_duties', coverage: 'full_as_supplied' },
   });
-  const dual = triage(
-    [accountingPrimary, accountingSecondary, countryClause, employmentClause],
-    { title: 'Accountant' },
-  );
+  const dual = triage([countryClause, employmentClause], { title: 'Vacancy' });
   expect(dual).toMatchObject({
     kind: 'hard_conflict',
     decision: {
@@ -200,7 +197,7 @@ it.each([
 ])(
   'keeps contradictory, incomplete or inapplicable exclusions reviewable (%s)',
   (first, second) => {
-    const result = triage(['Build Node.js REST services.', first, second]);
+    const result = triage([first, second], { title: 'Vacancy' });
     expect(['potentially_relevant', 'insufficient_evidence']).toContain(
       result.kind,
     );

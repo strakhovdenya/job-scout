@@ -563,25 +563,285 @@
         ]
       }
     },
-    { "caseId": "italy-only", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "france-only", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "spain-portugal", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "canada-only", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "japan-only", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "onsite-cedar", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "onsite-violet", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "onsite-marsh", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "onsite-coral", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "onsite-fir", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "freelance-silt", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "freelance-fox", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "freelance-flint", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "freelance-grove", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "freelance-stone", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "part-time-delta", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "part-time-indigo", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "part-time-ink", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "onsite-country-dual", "script": { "schemaVersion": 1, "steps": [] } },
-    { "caseId": "onsite-contract-dual", "script": { "schemaVersion": 1, "steps": [] } }
+    {
+      "caseId": "italy-only",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Italy. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "france-only",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from France. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "spain-portugal",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Spain or Portugal. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "canada-only",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Canada. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "japan-only",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Japan. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-cedar",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role is onsite only. Remote and hybrid arrangements are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-violet",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role is onsite only. Remote and hybrid arrangements are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-marsh",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role is onsite only. Remote and hybrid arrangements are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-coral",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role is onsite only. Remote and hybrid arrangements are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-fir",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"This role is onsite only. Remote and hybrid arrangements are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "freelance-silt",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "freelance-fox",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "freelance-flint",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "freelance-grove",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "freelance-stone",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "part-time-delta",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "part-time-indigo",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "part-time-ink",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"The only employment arrangement is part-time. Full-time, freelance and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-country-dual",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"skip\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Austria. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":{\"constraintId\":\"b-country\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Austria. No other work countries are allowed.\"}]}}",
+            "usage": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "onsite-contract-dual",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"skip\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-3\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":{\"constraintId\":\"a-employment\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-3\",\"quote\":\"The only employment arrangement is freelance. Full-time, part-time and B2B contracts are unavailable.\"}]}}",
+            "usage": null
+          }
+        ]
+      }
+    }
   ]
 }

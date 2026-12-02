@@ -140,7 +140,14 @@ it('validates grounded outcomes and exact bounded evidence', () => {
     outcome: 'worth_exploring',
     evidenceVerification: 'source_grounded_interpretation',
     rationale: 'supported_direction',
-    reasons: [supportedReason],
+    reasons: [
+      {
+        kind: supportedReason.kind,
+        directionId: supportedReason.directionId,
+        evidence: supportedReason.evidence,
+        summary: expect.stringContaining('frontend'),
+      },
+    ],
     technical: [sqlClaim],
     hardConflict: null,
   });

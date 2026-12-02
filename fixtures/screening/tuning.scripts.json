@@ -45,6 +45,19 @@
         ]
       }
     },
-    { "caseId": "tune-hard-country", "script": { "schemaVersion": 1, "steps": [] } }
+    {
+      "caseId": "tune-hard-country",
+      "script": {
+        "schemaVersion": 1,
+        "steps": [
+          {
+            "kind": "text",
+            "delayMs": 0,
+            "text": "{\"outcome\":\"maybe\",\"reasons\":[{\"kind\":\"constraint\",\"directionId\":null,\"summary\":\"The vacancy states an exclusive restriction. Its application needs review alongside the rest of the posting.\",\"evidence\":[{\"field\":\"description\",\"segmentId\":\"d-2\",\"quote\":\"Work is permitted only from Finland. No other work countries are allowed.\"}]}],\"technical\":[],\"languages\":[],\"eligibility\":[],\"proposedConflict\":null}",
+            "usage": null
+          }
+        ]
+      }
+    }
   ]
 }
