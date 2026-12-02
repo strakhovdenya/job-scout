@@ -23,24 +23,39 @@ type JsonValue =
 interface JsonObject {
   readonly [key: string]: JsonValue;
 }
-export interface ModelVisibleRequestV1 {
-  model: 'jobscout-scripted-v1';
+export interface ModelVisibleRequest<
+  Model extends string,
+  Agent extends string,
+> {
+  model: Model;
   stream: false;
   contents: readonly [{ role: 'user'; parts: readonly [{ text: string }] }];
   config: {
     systemInstruction: string;
     responseMimeType: 'application/json';
     responseSchema: JsonObject;
-    labels: { adk_agent_name: 'vacancy_screener_v1' };
+    labels: { adk_agent_name: Agent };
   };
 }
-export interface AdmissionV1 {
+export type ModelVisibleRequestV1 = ModelVisibleRequest<
+  typeof screeningModel,
+  typeof screeningAgentName
+>;
+
+export interface ScreeningAdmission<
+  Envelope extends ModelVisibleRequest<string, string>,
+  Version extends string,
+> {
   basis: ScreeningBasisIdentityV1;
-  instructionVersion: 'early-m3-screening-v1';
+  instructionVersion: Version;
   requestHash: Sha256;
   requestBytes: SafeInt;
-  envelope: ModelVisibleRequestV1;
+  envelope: Envelope;
 }
+export type AdmissionV1 = ScreeningAdmission<
+  ModelVisibleRequestV1,
+  typeof screeningInstructionVersion
+>;
 
 declare const admittedRequestBrand: unique symbol;
 export type AdmittedScreeningRequestV1 = Readonly<{
@@ -54,75 +69,115 @@ export const screeningInstructionVersion = 'early-m3-screening-v1';
 export const screeningOutputSchema: ReturnType<typeof zodObjectToSchema> =
   structuredClone(zodObjectToSchema(modelScreeningWireShape));
 const schemaObject = z.record(z.string(), z.json());
-const wireSchema = schemaObject.parse(screeningOutputSchema);
-const wireSchemaJson = canonicalIngestionJson(wireSchema);
 const requestLimit = 48 * 1024;
 
-const requestShape = z.strictObject({
-  model: z.literal(screeningModel),
-  stream: z.literal(false),
-  contents: z.tuple([
-    z.strictObject({
-      role: z.literal('user'),
-      parts: z.tuple([z.strictObject({ text: z.string().max(requestLimit) })]),
+export function screeningRequestContract<
+  const Model extends string,
+  const Agent extends string,
+  const Version extends string,
+>(
+  model: Model,
+  agentName: Agent,
+  instructionVersion: Version,
+  instruction: string,
+  outputSchema: ReturnType<typeof zodObjectToSchema>,
+) {
+  const wireSchema = schemaObject.parse(outputSchema);
+  const wireSchemaJson = canonicalIngestionJson(wireSchema);
+  const requestShape = z.strictObject({
+    model: z.literal(model),
+    stream: z.literal(false),
+    contents: z.tuple([
+      z.strictObject({
+        role: z.literal('user'),
+        parts: z.tuple([
+          z.strictObject({ text: z.string().max(requestLimit) }),
+        ]),
+      }),
+    ]),
+    config: z.strictObject({
+      systemInstruction: z.literal(instruction),
+      responseMimeType: z.literal('application/json'),
+      responseSchema: schemaObject.refine(
+        (value) => canonicalIngestionJson(value) === wireSchemaJson,
+      ),
+      labels: z.strictObject({ adk_agent_name: z.literal(agentName) }),
     }),
-  ]),
-  config: z.strictObject({
-    systemInstruction: z.literal(screeningInstruction),
-    responseMimeType: z.literal('application/json'),
-    responseSchema: schemaObject.refine(
-      (value) => canonicalIngestionJson(value) === wireSchemaJson,
-    ),
-    labels: z.strictObject({ adk_agent_name: z.literal(screeningAgentName) }),
-  }),
-});
-export const modelVisibleRequestSchema = z
-  .unknown()
-  .refine((value) => isScreeningData(value, 32, true))
-  .pipe(
-    requestShape.refine((value) => {
-      return Buffer.byteLength(canonicalIngestionJson(value)) <= requestLimit;
-    }),
-  );
+  });
+  const schema = z
+    .unknown()
+    .refine((value) => isScreeningData(value, 32, true))
+    .pipe(
+      requestShape.refine((value) => {
+        return Buffer.byteLength(canonicalIngestionJson(value)) <= requestLimit;
+      }),
+    );
+
+  function admit(
+    basis: ScreeningBasisV1,
+  ): Result<ScreeningAdmission<ModelVisibleRequest<Model, Agent>, Version>> {
+    if (!recognizesScreeningBasis(basis)) {
+      return {
+        kind: 'unresolved',
+        problem: { code: 'binding_mismatch', field: 'request' },
+      };
+    }
+    const envelope: ModelVisibleRequest<Model, Agent> = {
+      model,
+      stream: false,
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: canonicalIngestionJson(basis.input) }],
+        },
+      ],
+      config: {
+        systemInstruction: instruction,
+        responseMimeType: 'application/json',
+        responseSchema: wireSchema,
+        labels: { adk_agent_name: agentName },
+      },
+    };
+    const requestBytes = Buffer.byteLength(canonicalIngestionJson(envelope));
+    if (requestBytes > requestLimit) {
+      return {
+        kind: 'unresolved',
+        problem: { code: 'request_too_large', field: 'request' },
+      };
+    }
+    return {
+      kind: 'ok',
+      value: {
+        basis: basis.identity,
+        instructionVersion,
+        requestHash: hashIngestionJson(envelope),
+        requestBytes,
+        envelope,
+      },
+    };
+  }
+  return { schema, admit };
+}
+
+const v1Contract = screeningRequestContract(
+  screeningModel,
+  screeningAgentName,
+  screeningInstructionVersion,
+  screeningInstruction,
+  screeningOutputSchema,
+);
+export const modelVisibleRequestSchema = v1Contract.schema;
 const admitted = new WeakMap<AdmittedScreeningRequestV1, ScreeningBasisV1>();
 
 export function buildScreeningRequest(
   basis: ScreeningBasisV1,
 ): Result<AdmittedScreeningRequestV1> {
-  if (!recognizesScreeningBasis(basis)) {
-    return {
-      kind: 'unresolved',
-      problem: { code: 'binding_mismatch', field: 'request' },
-    };
-  }
-  const envelope: ModelVisibleRequestV1 = {
-    model: screeningModel,
-    stream: false,
-    contents: [
-      { role: 'user', parts: [{ text: canonicalIngestionJson(basis.input) }] },
-    ],
-    config: {
-      systemInstruction: screeningInstruction,
-      responseMimeType: 'application/json',
-      responseSchema: wireSchema,
-      labels: { adk_agent_name: screeningAgentName },
-    },
-  };
-  const requestBytes = Buffer.byteLength(canonicalIngestionJson(envelope));
-  if (requestBytes > requestLimit) {
-    return {
-      kind: 'unresolved',
-      problem: { code: 'request_too_large', field: 'request' },
-    };
+  const result = v1Contract.admit(basis);
+  if (result.kind !== 'ok') {
+    return result;
   }
   const request = freezeScreeningData({
-    admission: {
-      basis: basis.identity,
-      instructionVersion: screeningInstructionVersion,
-      requestHash: hashIngestionJson(envelope),
-      requestBytes,
-      envelope,
-    },
+    admission: result.value,
   }) as AdmittedScreeningRequestV1;
   admitted.set(request, basis);
   return { kind: 'ok', value: request };
@@ -138,7 +193,8 @@ export function pairedRequest(
 export function capturedRequestHash(
   request: LlmRequest,
   stream: boolean | undefined,
-  expected: AdmissionV1,
+  expected: ScreeningAdmission<ModelVisibleRequest<string, string>, string>,
+  schema: z.ZodType,
 ): string | undefined {
   const requestKeys = new Set([
     'model',
@@ -164,7 +220,7 @@ export function capturedRequestHash(
   ) {
     return undefined;
   }
-  const captured = modelVisibleRequestSchema.safeParse({
+  const captured = schema.safeParse({
     model: request.model,
     stream,
     contents: request.contents,

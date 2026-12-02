@@ -160,7 +160,7 @@ const caseResultSchema = z.discriminatedUnion('kind', [
     telemetry: screeningTelemetrySchema.nullable(),
   }),
 ]);
-const runIdentity = {
+export const runIdentity = {
   profileIdentity: candidateProfileIdentitySchema,
   inputsHash: screeningHash,
   scriptsHash: screeningHash,

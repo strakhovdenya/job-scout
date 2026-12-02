@@ -25,19 +25,20 @@ import {
   validateScreeningDecision,
   type ModelScreeningResultV1,
   type ProblemCode,
+  type Result,
 } from '@job-scout/core';
 import {
   capturedRequestHash,
+  modelVisibleRequestSchema,
   pairedRequest,
-  screeningAgentName,
-  screeningModel,
   screeningOutputSchema,
-  type AdmissionV1,
+  type ModelVisibleRequest,
+  type ScreeningAdmission,
 } from './screening-request.ts';
 import {
   consumeScreeningScript,
   screeningTokenUsageSchema,
-  type ScreeningScriptV1,
+  type ScriptStep,
 } from './scripted-screening-model.ts';
 
 import type {
@@ -70,22 +71,43 @@ export interface ScreeningTelemetry {
   usage: TokenUsage;
   cleanup: 'not_started' | 'closed' | 'failed' | 'timed_out';
 }
-export type ScreeningExecutionV1 =
+export type ScreeningExecution<Decision> =
   | {
       kind: 'accepted';
       requestHash: Sha256;
-      decision: ScreeningDecisionV1;
+      decision: Decision;
       telemetry: ScreeningTelemetry;
     }
   | { kind: 'unresolved'; problem: Problem; telemetry: ScreeningTelemetry };
-export interface ScreeningRunOptions {
-  request: AdmittedScreeningRequestV1;
-  basis: ScreeningBasisV1;
-  model: ScriptedScreeningModelV1;
+export type ScreeningExecutionV1 = ScreeningExecution<ScreeningDecisionV1>;
+
+interface ExecutionBudget {
   signal: AbortSignal;
   now: () => number;
   executionDeadlineMs: number;
   cleanupDeadlineMs: number;
+}
+export interface ScreeningRunOptions extends ExecutionBudget {
+  request: AdmittedScreeningRequestV1;
+  basis: ScreeningBasisV1;
+  model: ScriptedScreeningModelV1;
+}
+
+type Admission = ScreeningAdmission<
+  ModelVisibleRequest<string, string>,
+  string
+>;
+type ModelClaims = Pick<
+  ModelScreeningResultV1,
+  'technical' | 'languages' | 'eligibility'
+>;
+
+interface OfflineContract<Decision> {
+  open: () => Result<{ admission: Admission; steps: readonly ScriptStep[] }>;
+  requestSchema: z.ZodType;
+  outputSchema: typeof screeningOutputSchema;
+  responseSchema: z.ZodType<ModelClaims>;
+  accept: (response: ModelClaims) => Result<Decision>;
 }
 
 const responseLimit = 64 * 1024;
@@ -143,7 +165,7 @@ function diagnostic(code: ProblemCode): Problem {
 }
 
 interface Attempt {
-  result?: ModelScreeningResultV1;
+  result?: ModelClaims;
   problem?: Problem;
   finalSeen: boolean;
 }
@@ -152,6 +174,7 @@ function observeText(
   parts: readonly string[],
   telemetry: ScreeningTelemetry,
   state: Attempt,
+  responseSchema: OfflineContract<unknown>['responseSchema'],
 ): void {
   if (state.finalSeen) {
     state.problem = diagnostic('multiple_final_events');
@@ -196,7 +219,7 @@ function observeText(
       telemetry.rawOutcome = raw.data;
     }
   }
-  const parsed = modelScreeningResultSchema.safeParse(json);
+  const parsed = responseSchema.safeParse(json);
   if (!parsed.success) {
     state.problem = diagnostic('schema_violation');
     return;
@@ -209,20 +232,23 @@ function observeText(
 }
 
 class OfflineModel extends BaseLlm {
-  readonly #admission: AdmissionV1;
-  readonly #script: ScreeningScriptV1;
+  readonly #admission: Admission;
+  readonly #steps: readonly ScriptStep[];
+  readonly #contract: OfflineContract<unknown>;
   readonly #telemetry: ScreeningTelemetry;
   readonly #attempt: Attempt;
 
   constructor(
-    admission: AdmissionV1,
-    script: ScreeningScriptV1,
+    admission: Admission,
+    steps: readonly ScriptStep[],
+    contract: OfflineContract<unknown>,
     telemetry: ScreeningTelemetry,
     attempt: Attempt,
   ) {
-    super({ model: screeningModel });
+    super({ model: admission.envelope.model });
     this.#admission = admission;
-    this.#script = script;
+    this.#steps = steps;
+    this.#contract = contract;
     this.#telemetry = telemetry;
     this.#attempt = attempt;
   }
@@ -236,14 +262,19 @@ class OfflineModel extends BaseLlm {
       return;
     }
     this.#telemetry.modelCalls = 1;
-    const capturedHash = capturedRequestHash(request, stream, this.#admission);
+    const capturedHash = capturedRequestHash(
+      request,
+      stream,
+      this.#admission,
+      this.#contract.requestSchema,
+    );
     if (capturedHash !== this.#admission.requestHash) {
       this.#attempt.problem = diagnostic('request_contract_failure');
       return;
     }
     this.#telemetry.capturedRequestHash = capturedHash;
     this.#telemetry.scriptStarts = 1;
-    for (const step of this.#script.steps) {
+    for (const step of this.#steps) {
       if (step.delayMs > 0) {
         try {
           await wait(step.delayMs, undefined, { signal });
@@ -267,7 +298,12 @@ class OfflineModel extends BaseLlm {
         this.#telemetry.usage = step.usage;
       }
       if (Buffer.byteLength(step.text) > responseLimit) {
-        observeText([step.text], this.#telemetry, this.#attempt);
+        observeText(
+          [step.text],
+          this.#telemetry,
+          this.#attempt,
+          this.#contract.responseSchema,
+        );
         return;
       }
       yield {
@@ -286,8 +322,10 @@ function handleEvent(
   event: Event,
   telemetry: ScreeningTelemetry,
   attempt: Attempt,
+  agentName: string,
+  responseSchema: OfflineContract<unknown>['responseSchema'],
 ): void {
-  if (event.author !== screeningAgentName) {
+  if (event.author !== agentName) {
     return;
   }
   if (
@@ -331,6 +369,7 @@ function handleEvent(
       parts.flatMap(({ text }) => text ?? []),
       telemetry,
       attempt,
+      responseSchema,
     );
   }
 }
@@ -372,24 +411,41 @@ async function cleanupRunner(
   }
 }
 
-export async function runScreening(
+export function runScreening(
   options: ScreeningRunOptions,
 ): Promise<ScreeningExecutionV1> {
+  const { request, basis, model } = options;
+  return runOfflineScreening(options, {
+    open() {
+      if (pairedRequest(request, basis)) {
+        const script = consumeScreeningScript(model);
+        if (script) {
+          return {
+            kind: 'ok',
+            value: { admission: request.admission, steps: script.steps },
+          };
+        }
+      }
+      return { kind: 'unresolved', problem: diagnostic('binding_mismatch') };
+    },
+    requestSchema: modelVisibleRequestSchema,
+    responseSchema: modelScreeningResultSchema,
+    outputSchema: screeningOutputSchema,
+    accept: (response) => validateScreeningDecision(basis, response),
+  });
+}
+
+export async function runOfflineScreening<Decision>(
+  options: ExecutionBudget,
+  contract: OfflineContract<Decision>,
+): Promise<ScreeningExecution<Decision>> {
   const telemetry = initialTelemetry();
-  const fail = (code: ProblemCode): ScreeningExecutionV1 => ({
+  const fail = (code: ProblemCode): ScreeningExecution<Decision> => ({
     kind: 'unresolved',
     problem: diagnostic(code),
     telemetry,
   });
-  const {
-    signal,
-    now,
-    executionDeadlineMs,
-    cleanupDeadlineMs,
-    basis,
-    request,
-    model,
-  } = options;
+  const { signal, now, executionDeadlineMs, cleanupDeadlineMs } = options;
   const cancelled = () => signal.aborted;
   if (cancelled()) {
     return fail('cancelled');
@@ -406,27 +462,26 @@ export async function runScreening(
   if (start >= executionDeadlineMs) {
     return fail('timeout');
   }
-  if (!pairedRequest(request, basis)) {
-    return fail('binding_mismatch');
+  const opened = contract.open();
+  if (opened.kind === 'unresolved') {
+    return { ...opened, telemetry };
   }
-  const script = consumeScreeningScript(model);
-  if (!script) {
-    return fail('binding_mismatch');
-  }
+  const { admission, steps } = opened.value;
+  const agentName = admission.envelope.config.labels.adk_agent_name;
 
   const attempt: Attempt = { finalSeen: false };
   let runner: ScreeningRunner;
   try {
     const agent = new LlmAgent({
-      name: screeningAgentName,
-      model: new OfflineModel(request.admission, script, telemetry, attempt),
-      instruction: request.admission.envelope.config.systemInstruction,
+      name: agentName,
+      model: new OfflineModel(admission, steps, contract, telemetry, attempt),
+      instruction: admission.envelope.config.systemInstruction,
       includeContents: 'none',
-      outputSchema: screeningOutputSchema,
+      outputSchema: contract.outputSchema,
       disallowTransferToParent: true,
       disallowTransferToPeers: true,
     });
-    runner = new ScreeningRunner({ agent, appName: screeningAgentName });
+    runner = new ScreeningRunner({ agent, appName: agentName });
   } catch {
     return fail('runner_initialization_failed');
   }
@@ -453,7 +508,7 @@ export async function runScreening(
     let session;
     try {
       session = await runner.sessionService.createSession({
-        appName: screeningAgentName,
+        appName: agentName,
         userId,
       });
     } catch {
@@ -477,9 +532,7 @@ export async function runScreening(
         userId,
         newMessage: {
           role: 'user',
-          parts: [
-            { text: request.admission.envelope.contents[0].parts[0].text },
-          ],
+          parts: [{ text: admission.envelope.contents[0].parts[0].text }],
         },
         abortSignal: control.signal,
         runConfig,
@@ -488,7 +541,13 @@ export async function runScreening(
         if (executionStopped()) {
           break;
         }
-        handleEvent(event, telemetry, attempt);
+        handleEvent(
+          event,
+          telemetry,
+          attempt,
+          agentName,
+          contract.responseSchema,
+        );
       }
     } catch {
       return attempt.problem?.code ?? 'model_failure';
@@ -523,8 +582,8 @@ export async function runScreening(
   );
   signal.removeEventListener('abort', onAbort);
 
-  if (failure) {
-    return fail(failure);
+  if (failure || !candidate) {
+    return fail(failure ?? 'no_response');
   }
   if (cancelled()) {
     return fail('cancelled');
@@ -535,13 +594,13 @@ export async function runScreening(
   if (telemetry.cleanup === 'timed_out') {
     return fail('runner_cleanup_timeout');
   }
-  const result = validateScreeningDecision(basis, candidate);
+  const result = contract.accept(candidate);
   if (result.kind === 'unresolved') {
     return { ...result, telemetry };
   }
   return {
     kind: 'accepted',
-    requestHash: request.admission.requestHash,
+    requestHash: admission.requestHash,
     decision: result.value,
     telemetry,
   };
