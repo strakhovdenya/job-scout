@@ -1,4 +1,20 @@
 import { z } from 'zod';
+import { instantSchema } from '../ingestion/values.ts';
+import {
+  compareScreeningText,
+  isScreeningData,
+  screeningId,
+} from './candidate-profile.ts';
+import { screeningDecisionSchema, deterministicConflict } from './decision.ts';
+import {
+  distinctEvidenceCount,
+  screeningEvidenceRefSchema,
+  supportsDirection,
+} from './evidence.ts';
+import {
+  recognizesScreeningBasis,
+  type ScreeningTextSegment,
+} from './input.ts';
 
 import type { Instant } from '../ingestion/run-contracts.ts';
 import type { Id, Result } from './candidate-profile.ts';
@@ -35,17 +51,279 @@ export interface ScreeningWorkOrder {
   expired: readonly Id[];
 }
 
-export const screeningTriageSchema = z.custom<TriageV1>(() => false);
-export const screeningWorkItemSchema = z.custom<ScreeningWorkItem>(() => false);
-export const screeningWorkOrderSchema = z.custom<ScreeningWorkOrder>(
-  () => false,
-);
-export function preScreenVacancy(_basis: ScreeningBasisV1): Result<TriageV1> {
-  throw new Error('not_implemented');
+const scopeRules = [
+  'accounting_duties',
+  'driving_duties',
+  'exclusive_outside_direction',
+] as const;
+export const screeningScopeProofSchema = z.strictObject({
+  ruleVersion: z.literal(1),
+  rule: z.enum(scopeRules),
+  coverage: z.literal('full_as_supplied'),
+  reason: z.literal('affirmative_non_target_primary_duties'),
+  duties: z
+    .array(screeningEvidenceRefSchema)
+    .min(2)
+    .max(12)
+    .refine(
+      (duties) =>
+        distinctEvidenceCount(duties) === duties.length &&
+        duties.every(({ field }) => field === 'description'),
+    ),
+});
+export const screeningTriageSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('professional_out_of_scope'),
+    proof: screeningScopeProofSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('hard_conflict'),
+    decision: screeningDecisionSchema.refine(
+      ({ outcome }) => outcome === 'skip',
+    ),
+  }),
+  z.strictObject({
+    kind: z.literal('potentially_relevant'),
+    proof: z.strictObject({
+      directionIds: z.array(screeningId).min(1).max(32),
+      evidence: z.array(screeningEvidenceRefSchema).min(1).max(12),
+    }),
+  }),
+  z.strictObject({ kind: z.literal('insufficient_evidence') }),
+]);
+export const screeningWorkItemSchema = z.strictObject({
+  caseId: screeningId,
+  dueAt: instantSchema,
+  eligibleAt: instantSchema,
+  expiresAt: instantSchema.nullable(),
+  relevance: z.enum(['potentially_relevant', 'insufficient_evidence']),
+});
+export const screeningWorkOrderSchema = z
+  .strictObject({
+    ordered: z.array(screeningId).max(60),
+    notDue: z.array(screeningId).max(60),
+    expired: z.array(screeningId).max(60),
+  })
+  .refine(({ ordered, notDue, expired }) => {
+    const ids = [...ordered, ...notDue, ...expired];
+    return ids.length <= 60 && new Set(ids).size === ids.length;
+  });
+
+type Description = Extract<ScreeningTextSegment, { field: 'description' }>;
+
+function descriptionRefs(
+  segments: readonly Description[],
+  pattern: RegExp,
+): EvidenceRef[] {
+  return segments.flatMap(({ segmentId, text }) => {
+    return Array.from(text.matchAll(pattern), (match): EvidenceRef => {
+      return { field: 'description', segmentId, quote: match[0] };
+    });
+  });
 }
+
+function scopeProof(
+  basis: ScreeningBasisV1,
+  descriptions: readonly Description[],
+): ScopeProof | undefined {
+  if (basis.input.vacancy.coverage !== 'full_as_supplied') {
+    return undefined;
+  }
+  const combined = basis.input.vacancy.segments
+    .map(({ text }) => text)
+    .join('\n');
+  if (
+    /\b(?:alternative(?:ly)?|except|unless|however|may also|not limited|possibly|optionally|software|systems integration|automate|programming|developer|engineer|application|api|digital|java(?:script)?|typescript|react|node\.js|python|etl)\b/iu.test(
+      combined,
+    )
+  ) {
+    return undefined;
+  }
+  const cases: { rule: ScopeProof['rule']; context: RegExp; duties: RegExp }[] =
+    [
+      {
+        rule: 'accounting_duties',
+        context:
+          /\b(?:exclusively an accounting role|sole primary duties|only primary duties)\b/iu,
+        duties:
+          /\b(?:prepar(?:e|ing) statutory accounts|reconcil(?:e|ing) general ledger accounts|prepar(?:e|ing) tax returns|clos(?:e|ing) monthly financial ledgers)\b/giu,
+      },
+      {
+        rule: 'driving_duties',
+        context:
+          /\b(?:exclusively commercial driving|sole primary duties|only primary duties)\b/iu,
+        duties:
+          /\b(?:driv(?:e|ing) a delivery truck|transport(?:ing)? (?:customer )?cargo|load(?:ing)? cargo|deliver(?:ing)? it to customers)\b/giu,
+      },
+      {
+        rule: 'exclusive_outside_direction',
+        context:
+          /\b(?:exclusively hands-on grounds maintenance|only primary duties)\b/iu,
+        duties:
+          /\b(?:plant(?:ing)? trees|prun(?:e|ing) shrubs|water(?:ing)? flower beds|mow(?:ing)? lawns)\b/giu,
+      },
+    ];
+  if (/\b(?:not|never|no longer|example|sample)\b/iu.test(combined)) {
+    return undefined;
+  }
+  for (const { rule, context, duties } of cases) {
+    if (!descriptions.some(({ text }) => context.test(text))) {
+      continue;
+    }
+    const refs = descriptionRefs(descriptions, duties);
+    const distinct = new Map(refs.map((ref) => [ref.quote.toLowerCase(), ref]));
+    if (distinct.size >= 2 && distinct.size <= 12) {
+      return {
+        ruleVersion: 1,
+        rule,
+        coverage: 'full_as_supplied',
+        reason: 'affirmative_non_target_primary_duties',
+        duties: [...distinct.values()],
+      };
+    }
+  }
+  return undefined;
+}
+
+export function preScreenVacancy(basis: ScreeningBasisV1): Result<TriageV1> {
+  if (!recognizesScreeningBasis(basis)) {
+    return {
+      kind: 'unresolved',
+      problem: { code: 'binding_mismatch', field: 'evidence' },
+    };
+  }
+  const hardConflict = deterministicConflict(basis);
+  if (hardConflict) {
+    return {
+      kind: 'ok',
+      value: { kind: 'hard_conflict', decision: hardConflict },
+    };
+  }
+  const { primary, additional } = basis.input.profile.directions;
+  const descriptions = basis.input.vacancy.segments.filter(
+    (segment): segment is Description => segment.field === 'description',
+  );
+  const directions = [...primary, ...additional];
+  const matched = new Set<string>();
+  const evidence: EvidenceRef[] = [];
+  for (const { text, segmentId } of descriptions) {
+    const clauses = text.split(/(?<=[.!?])\s+/u);
+    for (const quote of clauses) {
+      if (Buffer.byteLength(quote) > 256) {
+        continue;
+      }
+      const relevant = directions.filter((direction) =>
+        supportsDirection(quote, direction),
+      );
+      if (relevant.length > 0) {
+        for (const { id } of relevant) {
+          matched.add(id);
+        }
+        if (evidence.length < 12) {
+          evidence.push({ field: 'description', segmentId, quote });
+        }
+      }
+    }
+  }
+  if (evidence.length > 0) {
+    return {
+      kind: 'ok',
+      value: {
+        kind: 'potentially_relevant',
+        proof: {
+          directionIds: [...matched].sort(compareScreeningText),
+          evidence,
+        },
+      },
+    };
+  }
+  const proof = scopeProof(basis, descriptions);
+  if (proof) {
+    return { kind: 'ok', value: { kind: 'professional_out_of_scope', proof } };
+  }
+  return { kind: 'ok', value: { kind: 'insufficient_evidence' } };
+}
+
+function oldestFirst(a: ScreeningWorkItem, b: ScreeningWorkItem): number {
+  return (
+    compareScreeningText(a.eligibleAt, b.eligibleAt) ||
+    compareScreeningText(a.dueAt, b.dueAt) ||
+    compareScreeningText(a.caseId, b.caseId)
+  );
+}
+
 export function orderScreeningWork(
-  _items: readonly ScreeningWorkItem[],
-  _now: Instant,
+  items: readonly ScreeningWorkItem[],
+  now: Instant,
 ): Result<ScreeningWorkOrder> {
-  throw new Error('not_implemented');
+  const parsed = z
+    .unknown()
+    .refine((value) => isScreeningData(value))
+    .pipe(z.array(screeningWorkItemSchema).max(60))
+    .safeParse(items);
+  if (
+    !parsed.success ||
+    !instantSchema.safeParse(now).success ||
+    new Set(parsed.data.map(({ caseId }) => caseId)).size !== parsed.data.length
+  ) {
+    return {
+      kind: 'unresolved',
+      problem: { code: 'invalid_work_order', field: 'evaluation' },
+    };
+  }
+  const expired: string[] = [];
+  const notDue: string[] = [];
+  const due: ScreeningWorkItem[] = [];
+  for (const item of parsed.data) {
+    if (item.expiresAt !== null && item.expiresAt <= now) {
+      expired.push(item.caseId);
+    } else if (item.dueAt > now || item.eligibleAt > now) {
+      notDue.push(item.caseId);
+    } else {
+      due.push(item);
+    }
+  }
+
+  const urgencyBoundary = Date.parse(now) + 86_400_000;
+  const urgency = (item: ScreeningWorkItem): number => {
+    if (item.expiresAt !== null) {
+      const expiration = Date.parse(item.expiresAt);
+      if (expiration <= urgencyBoundary) {
+        return expiration;
+      }
+    }
+    return Number.MAX_SAFE_INTEGER;
+  };
+  const relevantFirst = (
+    a: ScreeningWorkItem,
+    b: ScreeningWorkItem,
+  ): number => {
+    return (
+      Number(b.relevance === 'potentially_relevant') -
+        Number(a.relevance === 'potentially_relevant') ||
+      urgency(a) - urgency(b) ||
+      compareScreeningText(a.eligibleAt, b.eligibleAt) ||
+      compareScreeningText(a.caseId, b.caseId)
+    );
+  };
+  const oldest = due.toSorted(oldestFirst);
+  const preferred = due.toSorted(relevantFirst);
+  const used = new Set<string>();
+  const ordered: string[] = [];
+  for (let index = 0; index < due.length; index += 1) {
+    const sequence = index % 4 === 0 ? oldest : preferred;
+    const next = sequence.find(({ caseId }) => !used.has(caseId));
+    if (next) {
+      used.add(next.caseId);
+      ordered.push(next.caseId);
+    }
+  }
+  return {
+    kind: 'ok',
+    value: {
+      ordered,
+      notDue: notDue.sort(compareScreeningText),
+      expired: expired.sort(compareScreeningText),
+    },
+  };
 }

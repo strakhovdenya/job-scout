@@ -1,5 +1,27 @@
 export * from './config.ts';
 export * from './screening-agent.ts';
-export * from './screening-offline.ts';
-export * from './screening-request.ts';
-export * from './scripted-screening-model.ts';
+export {
+  disableOfflineScreeningSdkLogs,
+  runScreening,
+  screeningExecutionSchema,
+  screeningTelemetrySchema,
+  type ScreeningExecutionV1,
+  type ScreeningRunOptions,
+  type ScreeningTelemetry,
+} from './screening-offline.ts';
+export {
+  buildScreeningRequest,
+  modelVisibleRequestSchema,
+  type AdmissionV1,
+  type AdmittedScreeningRequestV1,
+  type ModelVisibleRequestV1,
+} from './screening-request.ts';
+export {
+  createScriptedScreeningModel,
+  screeningScriptSchema,
+  screeningTokenUsageSchema,
+  type ScriptedScreeningModelV1,
+  type ScreeningScriptV1,
+  type ScriptStep,
+  type TokenUsage,
+} from './scripted-screening-model.ts';

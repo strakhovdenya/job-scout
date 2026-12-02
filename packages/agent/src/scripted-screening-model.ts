@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+  isScreeningData,
+  safeScreeningText,
+  screeningId,
+  screeningInt,
+  screeningText,
+} from '@job-scout/core';
 
 import type { Id, Result, SafeInt, Text } from '@job-scout/core';
 
@@ -19,10 +26,72 @@ export interface ScreeningScriptV1 {
 declare const scriptedModelBrand: unique symbol;
 export type ScriptedScreeningModelV1 = Readonly<{ [scriptedModelBrand]: true }>;
 
-export const screeningScriptSchema = z.custom<ScreeningScriptV1>(() => false);
-export const screeningTokenUsageSchema = z.custom<TokenUsage>(() => false);
+const count = screeningInt.max(1_000_000).nullable();
+export const screeningTokenUsageSchema = z.strictObject({
+  input: count,
+  generation: count,
+  reasoning: count,
+});
+const delayMs = screeningInt.max(2000);
+const scriptShape = z.strictObject({
+  schemaVersion: z.literal(1),
+  steps: z
+    .array(
+      z.discriminatedUnion('kind', [
+        z.strictObject({
+          kind: z.literal('text'),
+          delayMs,
+          text: z
+            .string()
+            .max(65_537)
+            .refine(
+              (text) =>
+                safeScreeningText(text, true) &&
+                Buffer.byteLength(text) <= 65_537,
+            ),
+          usage: screeningTokenUsageSchema.nullable(),
+        }),
+        z.strictObject({ kind: z.literal('refusal'), delayMs }),
+        z.strictObject({
+          kind: z.literal('tool_call'),
+          delayMs,
+          name: screeningId,
+        }),
+        z.strictObject({
+          kind: z.literal('failure'),
+          delayMs,
+          detail: screeningText,
+        }),
+      ]),
+    )
+    .max(2),
+});
+export const screeningScriptSchema = z
+  .unknown()
+  .refine((value) => isScreeningData(value, 16, true))
+  .pipe(scriptShape);
+
+const scripts = new WeakMap<ScriptedScreeningModelV1, ScreeningScriptV1>();
+
 export function createScriptedScreeningModel(
-  _script: unknown,
+  script: unknown,
 ): Result<ScriptedScreeningModelV1> {
-  throw new Error('not_implemented');
+  const parsed = screeningScriptSchema.safeParse(script);
+  if (!parsed.success) {
+    return {
+      kind: 'unresolved',
+      problem: { code: 'invalid_script', field: 'response' },
+    };
+  }
+  const handle = Object.freeze({}) as ScriptedScreeningModelV1;
+  scripts.set(handle, parsed.data);
+  return { kind: 'ok', value: handle };
+}
+
+export function consumeScreeningScript(
+  handle: ScriptedScreeningModelV1,
+): ScreeningScriptV1 | undefined {
+  const script = scripts.get(handle);
+  scripts.delete(handle);
+  return script;
 }

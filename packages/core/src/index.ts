@@ -10,10 +10,102 @@ export * from './ingestion/run-evidence.ts';
 export * from './ingestion/source-settings.ts';
 export * from './runtime-config.ts';
 export * from './screening.ts';
-export * from './screening/candidate-profile.ts';
-export * from './screening/decision.ts';
-export * from './screening/evidence.ts';
-export * from './screening/input.ts';
-export * from './screening/triage.ts';
+export {
+  candidateProfileIdentitySchema,
+  candidateProfileSchema,
+  getCandidateProfileIdentity,
+  isScreeningData,
+  safeScreeningText,
+  screeningHash,
+  screeningId,
+  screeningInt,
+  screeningProblemSchema,
+  screeningText,
+  type Authorization,
+  type CandidateProfileIdentityV1,
+  type CandidateProfileV1,
+  type Country,
+  type Direction,
+  type EmploymentMode,
+  type EvidenceTier,
+  type Experience,
+  type HardConstraint,
+  type Id,
+  type LanguageLevel,
+  type Problem,
+  type ProblemCode,
+  type ProfileLanguage,
+  type Result,
+  type SafeField,
+  type SafeInt,
+  type Seniority,
+  type Sha256,
+  type SoftPreference,
+  type Text,
+  type TransferableSkill,
+  type WorkMode,
+} from './screening/candidate-profile.ts';
+export {
+  screeningDecisionSchema,
+  validateScreeningDecision,
+  type CountryAlternatives,
+  type EmploymentAlternatives,
+  type HardConflictProof,
+  type ScreeningDecisionV1,
+  type WorkAlternatives,
+} from './screening/decision.ts';
+export {
+  modelScreeningResultSchema,
+  modelScreeningWireShape,
+  screeningEligibilityClaimSchema,
+  screeningEvidenceRefSchema,
+  screeningLanguageClaimSchema,
+  screeningRequirementClaimSchema,
+  type EligibilityClaim,
+  type EvidenceRef,
+  type HardConflictClaim,
+  type LanguageClaim,
+  type ModelScreeningResultV1,
+  type Polarity,
+  type ReasonClaim,
+  type Requirement,
+  type RequirementClaim,
+  type RequirementRole,
+} from './screening/evidence.ts';
+export {
+  freezeScreeningData,
+  prepareScreeningBasis,
+  recognizesScreeningBasis,
+  screeningBasisIdentitySchema,
+  screeningInputSchema,
+  screeningVacancyInputSchema,
+  type CompactDirection,
+  type CompactExperience,
+  type CompactProfileV1,
+  type PostingLanguage,
+  type ScreeningBasisIdentityV1,
+  type ScreeningBasisV1,
+  type ScreeningInputV1,
+  type ScreeningTextSegment,
+  type ScreeningVacancyInputV1,
+  type SourceCountry,
+  type SourceFact,
+  type SourceWording,
+  type TimezoneValue,
+  type WorkLocationValue,
+} from './screening/input.ts';
+export {
+  orderScreeningWork,
+  preScreenVacancy,
+  screeningScopeProofSchema,
+  screeningTriageSchema,
+  screeningWorkItemSchema,
+  screeningWorkOrderSchema,
+  type RelevanceProof,
+  type ScopeProof,
+  type ScreeningWorkItem,
+  type ScreeningWorkOrder,
+  type TriageV1,
+} from './screening/triage.ts';
 export * from './synthetic-vacancy.ts';
 export * from './vacancy.ts';
