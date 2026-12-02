@@ -11,3 +11,5 @@ These records describe accepted project choices and explicitly identify future d
 - [ADR-007 — Codex skills and architecture verification](007.md)
 
 The 2026-12-01 Early M3 amendments record approved planned behavior for [local storage and checkpoints](003.md#2026-12-01--early-m3-amendment), [the ADK boundary](004.md#2026-12-01--early-m3-amendment), [free-only inference](005.md#2026-12-01--early-m3-amendment) and [exclusion proof and reuse](006.md#2026-12-01--early-m3-amendment). See the [approved plan](../m3-early-screening-technical-plan.md).
+
+Early M3 revision 5 updates [local continuation](003.md#2026-12-01--early-m3-amendment), [attempt ownership](004.md#2026-12-02--proposed-recovery-amendment), [quota](005.md#2026-12-01--early-m3-amendment) and [model classification](006.md#2026-12-02--proposed-classification-amendment).
