@@ -86,6 +86,27 @@ it('grounds language claims against the actual proposition', () => {
   expect(
     interpret('It is false that German B2 is required.', model).languages,
   ).toEqual([]);
+  const negated = 'German B2 is not required.';
+  const affirmed = model.languages[0];
+  if (!affirmed) {
+    throw new Error('Missing language control');
+  }
+  const incorrect = {
+    ...affirmed,
+    wording: 'required',
+    evidence: [ref(negated)],
+  };
+  expect(
+    interpret(negated, { ...model, languages: [incorrect] }).languages,
+  ).toEqual([]);
+  const negativeClaim = {
+    ...incorrect,
+    wording: 'not required',
+    polarity: 'negated' as const,
+  };
+  expect(
+    interpret(negated, { ...model, languages: [negativeClaim] }).languages,
+  ).toEqual([negativeClaim]);
 });
 
 it('withholds rejected technical qualifications and unavailable timezones', () => {
@@ -125,7 +146,7 @@ it('withholds rejected technical qualifications and unavailable timezones', () =
   ).toEqual([]);
 });
 
-it('retains a supported reason and rejects invented candidate experience', () => {
+it('projects the same grounded reason from equivalent or unsupported prose', () => {
   const duty = 'Develop React components for application forms.';
   const reasons = (summary: string): ModelScreeningResultV1 => ({
     ...wire,
@@ -139,15 +160,25 @@ it('retains a supported reason and rejects invented candidate experience', () =>
       },
     ],
   });
-  expect(
-    interpret(duty, reasons('Matching React component work.')).outcome,
-  ).toBe('worth_exploring');
-  expect(
-    interpret(
-      duty,
-      reasons('The candidate has ten years of commercial React experience.'),
-    ),
-  ).toMatchObject({ outcome: 'maybe', reasons: [] });
+  const accepted = interpret(duty, reasons('Matching React component work.'));
+  expect(accepted).toMatchObject({
+    outcome: 'worth_exploring',
+    reasons: [
+      {
+        kind: 'positive_match',
+        directionId: 'frontend',
+        evidence: [ref(duty)],
+      },
+    ],
+  });
+  expect(accepted.reasons[0]?.summary).toContain('frontend');
+  for (const summary of [
+    'The role involves React component development.',
+    'The candidate has ten years of commercial React experience.',
+  ]) {
+    expect(interpret(duty, reasons(summary)).reasons).toEqual(accepted.reasons);
+    expect(accepted.reasons[0]?.summary).not.toContain(summary);
+  }
 });
 
 it.each(['\u001b', '\u202e', '\ud800'])(

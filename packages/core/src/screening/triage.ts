@@ -8,9 +8,10 @@ import {
 import { screeningDecisionSchema, deterministicConflict } from './decision.ts';
 import {
   containsTerm,
+  directionTerms,
   distinctEvidenceCount,
   screeningEvidenceRefSchema,
-  supportsDirection,
+  supportsDuty,
 } from './evidence.ts';
 import {
   recognizesScreeningBasis,
@@ -194,11 +195,7 @@ function scopeProof(
     return undefined;
   }
   const { primary, additional } = basis.input.profile.directions;
-  const targetTerms = [...primary, ...additional].flatMap((direction) => [
-    ...direction.responsibilities,
-    ...direction.technologyAliases,
-    ...direction.contextTerms,
-  ]);
+  const targetTerms = [...primary, ...additional].flatMap(directionTerms);
   const transferable = basis.input.profile.transferableSkills.map(
     ({ label }) => label,
   );
@@ -245,17 +242,20 @@ export function preScreenVacancy(basis: ScreeningBasisV1): Result<TriageV1> {
   const descriptions = basis.input.vacancy.segments.filter(
     (segment): segment is Description => segment.field === 'description',
   );
-  const directions = [...primary, ...additional];
+  const cues = [...primary, ...additional].map((direction) => ({
+    id: direction.id,
+    terms: directionTerms(direction),
+  }));
   const matched = new Set<string>();
   const evidence: EvidenceRef[] = [];
   for (const { text, segmentId } of descriptions) {
     const clauses = text.split(/(?<=[.!?])\s+/u);
     for (const quote of clauses) {
-      if (Buffer.byteLength(quote) > 256) {
+      if (Buffer.byteLength(quote) > 256 || !supportsDuty(quote)) {
         continue;
       }
-      const relevant = directions.filter((direction) =>
-        supportsDirection(quote, direction),
+      const relevant = cues.filter(({ terms }) =>
+        terms.some((term) => containsTerm(quote, term)),
       );
       if (relevant.length > 0) {
         for (const { id } of relevant) {

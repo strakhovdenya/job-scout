@@ -63,7 +63,13 @@ it('requires a current exclusive restriction and considers conflicting title wor
   expect(triage(rule + '\n\nThat statement does not apply.')).not.toBe(
     'hard_conflict',
   );
+  expect(triage(rule + '\n\nThe preceding paragraph is obsolete.')).toBe(
+    'insufficient_evidence',
+  );
   expect(triage(rule, 'Remote platform specialist')).not.toBe('hard_conflict');
+  expect(triage(rule, 'The listing has been replaced')).toBe(
+    'insufficient_evidence',
+  );
 });
 
 it('requires current primary duties and a complete non-target role', () => {

@@ -25,6 +25,7 @@ import {
   screeningBasisIdentitySchema,
 } from './input.ts';
 
+import type { VacancyObservation } from '../ingestion/observation.ts';
 import type { ScreeningOutcome } from '../screening.ts';
 import type {
   Country,
@@ -187,8 +188,6 @@ function verifiedDecision(
   };
 }
 
-type Alternatives = HardConflictProof['alternatives'];
-
 const workLabels = new Map<string, WorkMode>([
   ['remote', 'remote'],
   ['hybrid', 'hybrid'],
@@ -224,164 +223,175 @@ function closedOptions<T extends string>(
     .sort(compareScreeningText);
 }
 
-function supportsClosedClause(
-  basis: ScreeningBasisV1,
-  clause: string,
-  rule: ScreeningBasisV1['input']['profile']['hardConstraints'][number],
-): Alternatives | undefined {
-  const { facts } = basis.input.vacancy;
-  if (rule.kind === 'eligible_work_country') {
-    const rawLocation = boundObservation(basis)?.content.workLocation;
-    if (
-      rawLocation?.kind === 'countries' &&
-      rawLocation.values.some(
-        (country) => !screeningCountry.safeParse(country).success,
-      )
-    ) {
-      return undefined;
-    }
-    if (
-      !/^Work is (?:permitted|allowed) only from [^.!?]+\. No other work countries are allowed\.$/iu.test(
-        clause,
-      )
-    ) {
-      return undefined;
-    }
-    const countries = explicitWorkCountries(
-      clause.slice(0, clause.indexOf('.') + 1),
-    );
-    if (
-      !countries ||
-      countries.some((country) => !screeningCountry.safeParse(country).success)
-    ) {
-      return undefined;
-    }
-    const source = countries
-      .filter((country): country is string => country !== undefined)
-      .sort(compareScreeningText);
-    const fact = facts.find((fact) => fact.kind === 'work_location');
-    if (
-      fact?.value.kind === 'worldwide' ||
-      fact?.value.kind === 'wording' ||
-      (fact?.value.kind === 'countries' &&
-        fact.value.values.some((country) => !source.includes(country)))
-    ) {
-      return undefined;
-    }
-    return { kind: rule.kind, allowed: rule.countries, source };
-  }
-  if (rule.kind === 'allowed_work_arrangement') {
-    const match =
-      /^This role is ([^.]+) only\. ([^.]+) arrangements are unavailable\.$/iu.exec(
-        clause,
+type SourceRestriction =
+  | Pick<CountryAlternatives, 'kind' | 'source'>
+  | Pick<WorkAlternatives, 'kind' | 'source'>
+  | Pick<EmploymentAlternatives, 'kind' | 'source'>;
+
+function closedRestriction(clause: string): SourceRestriction | undefined {
+  const countryClause =
+    /^Work is (?:permitted|allowed) only from [^.!?]+\. No other work countries are allowed\.$/iu;
+  if (countryClause.test(clause)) {
+    const countries = z
+      .array(screeningCountry)
+      .min(1)
+      .max(64)
+      .safeParse(
+        explicitWorkCountries(clause.slice(0, clause.indexOf('.') + 1)),
       );
-    const source = closedOptions(match, workLabels);
-    if (!source) {
-      return undefined;
-    }
-    const location = facts.find((fact) => fact.kind === 'work_location')?.value;
     if (
-      !source.includes('remote') &&
-      (location?.kind === 'worldwide' || location?.kind === 'wording')
+      countries.success &&
+      new Set(countries.data).size === countries.data.length
     ) {
-      return undefined;
+      return {
+        kind: 'eligible_work_country',
+        source: countries.data.sort(compareScreeningText),
+      };
     }
-    return { kind: rule.kind, allowed: rule.modes, source };
-  }
-  const match =
-    /^The only employment arrangement is ([^.]+)\. ([^.]+) contracts are unavailable\.$/iu.exec(
-      clause,
-    );
-  const source = closedOptions(match, employmentLabels);
-  if (!source) {
     return undefined;
   }
-  const types = facts.find((fact) => fact.kind === 'employment_types')?.value;
-  const sourceSet = new Set(source);
-  const terms = facts.find(
-    (fact) => fact.kind === 'contractual_eligibility',
-  )?.value;
-  if (
-    types?.some((label) => {
+  const work = closedOptions(
+    /^This role is ([^.]+) only\. ([^.]+) arrangements are unavailable\.$/iu.exec(
+      clause,
+    ),
+    workLabels,
+  );
+  if (work) {
+    return { kind: 'allowed_work_arrangement', source: work };
+  }
+  const employment = closedOptions(
+    /^The only employment arrangement is ([^.]+)\. ([^.]+) contracts are unavailable\.$/iu.exec(
+      clause,
+    ),
+    employmentLabels,
+  );
+  if (employment) {
+    return { kind: 'allowed_employment_arrangement', source: employment };
+  }
+  return undefined;
+}
+
+function consistentRestriction(
+  restriction: SourceRestriction,
+  facts: VacancyObservation['content'],
+): boolean {
+  const { workLocation, employmentTypes } = facts;
+  if (restriction.kind === 'eligible_work_country') {
+    return (
+      workLocation.kind !== 'worldwide' &&
+      (workLocation.kind !== 'countries' ||
+        workLocation.values.every((code) => restriction.source.includes(code)))
+    );
+  }
+  if (restriction.kind === 'allowed_work_arrangement') {
+    return (
+      workLocation.kind !== 'worldwide' || restriction.source.includes('remote')
+    );
+  }
+  return (
+    employmentTypes === null ||
+    employmentTypes.every((label) => {
       const mode = employmentLabels.get(label.toLowerCase());
-      return mode === undefined || !sourceSet.has(mode);
-    }) ||
-    terms?.kind === 'stated'
+      return mode !== undefined && restriction.source.includes(mode);
+    })
+  );
+}
+
+function closedContext(basis: ScreeningBasisV1) {
+  const { coverage, segments } = basis.input.vacancy;
+  const facts = boundObservation(basis)?.content;
+  if (coverage !== 'full_as_supplied' || !facts) {
+    return undefined;
+  }
+  const {
+    workLocation,
+    locationText,
+    requiredLanguages,
+    contractualEligibility,
+    employmentTypes,
+  } = facts;
+  if (
+    locationText !== null ||
+    workLocation.kind === 'wording' ||
+    requiredLanguages.kind === 'stated' ||
+    contractualEligibility.kind === 'stated' ||
+    (workLocation.kind === 'countries' &&
+      workLocation.values.some(
+        (code) => !screeningCountry.safeParse(code).success,
+      )) ||
+    employmentTypes?.some((label) => !employmentLabels.has(label.toLowerCase()))
   ) {
     return undefined;
   }
-  return { kind: rule.kind, allowed: rule.modes, source };
-}
 
-const caveat =
-  /\b(?:except(?:ion|ions)?|unless|alternativ(?:e|ely|es)|however|may|might|could|accommodat\w*|can be (?:arranged|discussed|based)|subject to|not limited|possibly|potentially|flexibility|sample|example|is false|does not apply|was withdrawn)\b/iu;
-const closedClauseStart = {
-  eligible_work_country: /^work is/iu,
-  allowed_work_arrangement: /^this role is/iu,
-  allowed_employment_arrangement: /^the only employment arrangement/iu,
-};
-const restrictionContext = {
-  eligible_work_country:
-    /\b(?:work (?:is|from|remotely)|worldwide|work countries|work location|based in|relocation)\b/iu,
-  allowed_work_arrangement:
-    /\b(?:remote(?:ly)?|hybrid|onsite|on-site|office-based)\b/iu,
-  allowed_employment_arrangement:
-    /\b(?:full-time|part-time|freelance|b2b|contract)\b/iu,
-};
+  const assertions = new Map<
+    SourceRestriction['kind'],
+    {
+      restriction: SourceRestriction;
+      ref: EvidenceRef;
+    }
+  >();
+  for (const { field, segmentId, text } of segments) {
+    if (field === 'title') {
+      // Only a generic heading carries no role or eligibility assertion.
+      if (!/^(?:vacancy|job opening|job vacancy)$/iu.test(text.trim())) {
+        return undefined;
+      }
+      continue;
+    }
+    const quote = text.trim();
+    const restriction = closedRestriction(quote);
+    const ref = { field, segmentId, quote };
+    if (
+      !restriction ||
+      !consistentRestriction(restriction, facts) ||
+      !screeningEvidenceRefSchema.safeParse(ref).success
+    ) {
+      return undefined;
+    }
+    const previous = assertions.get(restriction.kind);
+    if (!previous) {
+      assertions.set(restriction.kind, { restriction, ref });
+    } else if (
+      canonicalIngestionJson(previous.restriction.source) !==
+      canonicalIngestionJson(restriction.source)
+    ) {
+      return undefined;
+    }
+  }
+  return assertions;
+}
 
 export function deterministicConflict(
   basis: ScreeningBasisV1,
   proposed?: { constraintId: Id; evidence: readonly EvidenceRef[] },
 ): ScreeningDecisionV1 | undefined {
-  const { segments, coverage } = basis.input.vacancy;
-  if (
-    coverage !== 'full_as_supplied' ||
-    segments.some(({ text }) => caveat.test(text))
-  ) {
+  const rules = basis.input.profile.hardConstraints;
+  if (rules.length === 0) {
     return undefined;
   }
-  for (const rule of basis.input.profile.hardConstraints) {
-    const assertions = segments.filter(({ field, text }) => {
-      return (
-        field === 'description' &&
-        closedClauseStart[rule.kind].test(text.trim())
-      );
+  const context = closedContext(basis);
+  if (!context) {
+    return undefined;
+  }
+  for (const rule of rules) {
+    const assertion = context.get(rule.kind);
+    if (!assertion) {
+      continue;
+    }
+    const { restriction, ref } = assertion;
+    const proof = hardConflictSchema.safeParse({
+      ruleVersion: 1,
+      constraintId: rule.id,
+      exclusive: true,
+      alternatives: {
+        ...restriction,
+        allowed:
+          rule.kind === 'eligible_work_country' ? rule.countries : rule.modes,
+      },
+      evidence: [ref],
     });
-    const proofs = assertions.map(({ segmentId, text }) => ({
-      alternatives: supportsClosedClause(basis, text.trim(), rule),
-      ref: {
-        field: 'description',
-        segmentId,
-        quote: text.trim(),
-      } satisfies EvidenceRef,
-    }));
-    if (
-      segments.some((segment) => {
-        return (
-          !assertions.includes(segment) &&
-          restrictionContext[rule.kind].test(segment.text)
-        );
-      })
-    ) {
-      continue;
-    }
-    const [first, ...others] = proofs;
-    const alternatives = first?.alternatives;
-    if (
-      !first ||
-      !alternatives ||
-      others.some(
-        (other) =>
-          other.alternatives === undefined ||
-          canonicalIngestionJson(other.alternatives.source) !==
-            canonicalIngestionJson(alternatives.source),
-      )
-    ) {
-      continue;
-    }
-    const { ref } = first;
-    const allowed = new Set<string>(alternatives.allowed);
-    if (alternatives.source.some((option) => allowed.has(option))) {
+    if (!proof.success) {
       continue;
     }
     if (
@@ -399,16 +409,7 @@ export function deterministicConflict(
     ) {
       return undefined;
     }
-    const proof: HardConflictProof = {
-      ruleVersion: 1,
-      constraintId: rule.id,
-      exclusive: true,
-      alternatives,
-      evidence: [ref],
-    };
-    if (hardConflictSchema.safeParse(proof).success) {
-      return verifiedDecision(basis, proof);
-    }
+    return verifiedDecision(basis, proof.data);
   }
   return undefined;
 }

@@ -263,18 +263,12 @@ export function supportsDuty(text: string): boolean {
   );
 }
 
-export function supportsDirection(
-  text: string,
-  direction: CompactDirection,
-): boolean {
-  return (
-    supportsDuty(text) &&
-    [
-      ...direction.technologyAliases,
-      ...direction.contextTerms,
-      ...direction.responsibilities,
-    ].some((term) => containsTerm(text, term))
-  );
+export function directionTerms(direction: CompactDirection): readonly string[] {
+  return [
+    ...direction.technologyAliases,
+    ...direction.contextTerms,
+    ...direction.responsibilities,
+  ];
 }
 
 function supportsPositiveReason(
@@ -282,7 +276,11 @@ function supportsPositiveReason(
   quote: string,
   direction: CompactDirection,
 ): boolean {
-  if (supportsDirection(quote, direction)) {
+  const duty = supportsDuty(quote);
+  if (
+    duty &&
+    directionTerms(direction).some((term) => containsTerm(quote, term))
+  ) {
     return true;
   }
   const meaning = requirementIn(quote);
@@ -296,7 +294,7 @@ function supportsPositiveReason(
   }
   const { experience, transferableSkills } = basis.input.profile;
   return (
-    supportsDuty(quote) &&
+    duty &&
     transferableSkills.some((skill) => {
       return (
         containsTerm(quote, skill.label) &&
@@ -410,16 +408,10 @@ function supportsLanguageClaim(
         ref.field === 'description' ||
         (ref.field === 'source_fact' && ref.segmentId === 'required-languages')
       ) ||
-      /\b(?:announcement|posting|job ad)\s+(?:is\s+)?(?:written|published)\b/iu.test(
-        ref.quote,
-      ) ||
-      !containsTerm(ref.quote, claim.language) ||
-      !ref.quote.includes(claim.wording) ||
-      (claim.level !== null && !containsTerm(ref.quote, claim.level))
+      !ref.quote.includes(claim.wording)
     ) {
       return false;
     }
-    const meaning = requirementIn(claim.wording);
     const statement = new RegExp(
       '^' +
         escapeTerm(claim.language) +
@@ -433,6 +425,7 @@ function supportsLanguageClaim(
     ) {
       return false;
     }
+    const meaning = requirementIn(ref.quote);
     if (
       meaning.requirement !== claim.requirement ||
       meaning.polarity !== claim.polarity
@@ -596,23 +589,18 @@ function supportsEligibilityClaim(
     if (claim.kind === 'work_location') {
       if (claim.value.kind === 'countries') {
         const values = explicitWorkCountries(ref.quote);
-        const source = basis.input.vacancy.facts.find(
-          (fact) => fact.kind === 'work_location',
-        );
+        const source = fact?.kind === 'work_location' ? fact.value : undefined;
         return (
           values !== undefined &&
           sameValues(values, claim.value.values) &&
-          (source?.value.kind !== 'countries' ||
-            sameValues(values, source.value.values)) &&
-          source?.value.kind !== 'worldwide'
+          (source?.kind !== 'countries' || sameValues(values, source.values)) &&
+          source?.kind !== 'worldwide'
         );
       }
       if (claim.value.kind === 'worldwide') {
         return (
           worldwide.test(ref.quote) &&
-          basis.input.vacancy.facts.find(
-            (entry) => entry.kind === 'work_location',
-          )?.value.kind !== 'countries'
+          !(fact?.kind === 'work_location' && fact.value.kind === 'countries')
         );
       }
       return (
@@ -621,59 +609,35 @@ function supportsEligibilityClaim(
       );
     }
     if (claim.kind === 'timezone') {
-      const source = basis.input.vacancy.facts.find(
-        (entry) => entry.kind === 'timezone',
-      );
+      const source = fact?.kind === 'timezone' ? fact.value : undefined;
       if (claim.value.kind === 'unrestricted') {
         return (
-          unrestrictedTimezone.test(ref.quote) &&
-          source?.value.kind !== 'offsets'
+          unrestrictedTimezone.test(ref.quote) && source?.kind !== 'offsets'
         );
       }
       const offsets = explicitTimezoneOffsets(ref.quote);
       return (
         offsets !== undefined &&
         sameValues(offsets, claim.value.hours) &&
-        source?.value.kind !== 'unrestricted' &&
-        (source?.value.kind !== 'offsets' ||
-          sameValues(offsets, source.value.hours))
+        source?.kind !== 'unrestricted' &&
+        (source?.kind !== 'offsets' || sameValues(offsets, source.hours))
       );
     }
-    const source = basis.input.vacancy.facts.find(
-      (entry) => entry.kind === 'contractual_eligibility',
-    );
+    const source =
+      fact?.kind === 'contractual_eligibility' ? fact.value : undefined;
     return (
       claim.value.text === ref.quote &&
       offeredContract.test(ref.quote) &&
-      (source?.value.kind !== 'stated' ||
-        !contradictsEligibility(source.value.text, claim))
+      (source?.kind !== 'stated' || !contradictsEligibility(source.text, claim))
     );
   });
 }
 
-function groundedSummary(reason: ReasonClaim): boolean {
-  if (reason.kind !== 'positive_match') {
-    return /^(?:material )?(?:role|eligibility|vacancy|work)(?: (?:or|and) (?:role|eligibility|vacancy|work))? details (?:remain unclear|remain unspecified|are unknown)\.?$/iu.test(
-      reason.summary,
-    );
-  }
-  const phrase =
-    /^(?:the vacancy states )?matching ([\p{L}\p{N} .+#-]+) (?:work|duties|responsibilities|qualifications)\.?$/iu.exec(
-      reason.summary,
-    )?.[1];
-  if (!phrase) {
-    return false;
-  }
-  const words = (text: string) =>
-    text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  const stem = (word: string) => word.replace(/s$/u, '');
-  const described = new Set(
-    reason.evidence.flatMap(({ quote }) => words(quote).map(stem)),
-  );
-  return words(phrase).every(
-    (word) => word === 'development' || described.has(stem(word)),
-  );
-}
+const reviewSummaries = {
+  uncertainty: 'The cited source evidence leaves details for review.',
+  constraint: 'Review the cited source evidence for a possible restriction.',
+  consideration: 'Consider the cited source evidence during review.',
+} satisfies Record<Exclude<ReasonClaim['kind'], 'positive_match'>, string>;
 
 export function groundScreeningClaims(
   basis: ScreeningBasisV1,
@@ -682,25 +646,35 @@ export function groundScreeningClaims(
   const { primary, additional } = basis.input.profile.directions;
   const directions = [...primary, ...additional];
   return {
-    reasons: model.reasons.filter((reason) => {
-      if (!groundedSummary(reason)) {
-        return false;
+    reasons: model.reasons.flatMap((reason) => {
+      const grounded = reason.evidence.every((ref) => {
+        const context = evidenceContext(basis, ref);
+        return context !== undefined && isUnambiguous(context, ref.quote);
+      });
+      if (!grounded) {
+        return [];
+      }
+      if (reason.kind !== 'positive_match') {
+        return [{ ...reason, summary: reviewSummaries[reason.kind] }];
       }
       const direction = directions.find(({ id }) => id === reason.directionId);
-      return reason.evidence.every((ref) => {
-        const context = evidenceContext(basis, ref);
-        if (!context || !isUnambiguous(context, ref.quote)) {
-          return false;
-        }
-        if (reason.kind !== 'positive_match') {
-          return true;
-        }
-        return (
-          direction !== undefined &&
-          ref.field === 'description' &&
-          supportsPositiveReason(basis, ref.quote, direction)
-        );
-      });
+      if (
+        !direction ||
+        !reason.evidence.every(
+          (ref) =>
+            ref.field === 'description' &&
+            supportsPositiveReason(basis, ref.quote, direction),
+        )
+      ) {
+        return [];
+      }
+      return [
+        {
+          ...reason,
+          summary:
+            'Source evidence supports the ' + direction.id + ' direction.',
+        },
+      ];
     }),
     technical: model.technical.filter((claim) =>
       supportsTechnicalClaim(basis, claim),

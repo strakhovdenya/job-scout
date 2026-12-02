@@ -78,3 +78,34 @@ it('holds contact details in substantive vacancy and model-visible profile field
     prepareScreeningBasis(modified, syntheticVacancy('Maintain the queue.')),
   ).toMatchObject({ kind: 'unresolved', problem: { code: 'unsafe_input' } });
 });
+
+it.each(['Phone: 2025550147', 'Tel. +12025550147'])(
+  'treats a labelled compact phone number as contact data (%s)',
+  (contact) => {
+    const duty = 'Maintain Node.js 24 and migrate ten-digit IDs by 2026-12-02.';
+    const profile = fixture('profile');
+    const contactOnly = prepareScreeningBasis(
+      profile,
+      syntheticVacancy(duty + '\n\n' + contact),
+    );
+    expect(contactOnly).toMatchObject({
+      kind: 'ok',
+      value: {
+        input: {
+          vacancy: {
+            segments: [
+              { field: 'title' },
+              { field: 'description', text: duty },
+            ],
+          },
+        },
+      },
+    });
+    expect(
+      prepareScreeningBasis(
+        profile,
+        syntheticVacancy(duty + ' Escalate failures to ' + contact + '.'),
+      ),
+    ).toMatchObject({ kind: 'unresolved', problem: { code: 'unsafe_input' } });
+  },
+);

@@ -69,10 +69,17 @@ it('counts guard-only attempts separately from an executed script without a raw 
       finalizationDeadlineMs: 150_000,
     }),
   );
-  const twoAttempts = run.cases
-    .filter((row) => row.telemetry?.scriptStarts === 1)
-    .slice(0, 2);
-  const [guard, missing] = twoAttempts;
+  const [guard, missing] = run.cases.filter((row) => {
+    return (
+      row.telemetry?.scriptStarts === 1 &&
+      labels.cases.some(
+        (reference) =>
+          reference.caseId === row.caseId &&
+          reference.kind === 'decision' &&
+          reference.outcome !== 'skip',
+      )
+    );
+  });
   if (!guard?.telemetry || !missing?.telemetry) {
     throw new Error('Missing fixture attempts');
   }
