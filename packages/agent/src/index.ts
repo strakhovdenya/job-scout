@@ -25,3 +25,9 @@ export {
   type ScriptStep,
   type TokenUsage,
 } from './scripted-screening-model.ts';
+
+export {
+  buildScreeningRequestV2,
+  runScriptedScreeningV2,
+  type ScreeningScriptV2,
+} from './screening-v2.ts';
