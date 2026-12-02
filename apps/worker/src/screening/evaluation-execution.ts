@@ -8,21 +8,24 @@ import {
   candidateProfileSchema,
   getCandidateProfileIdentity,
   hashIngestionJson,
+  compareScreeningText,
   orderScreeningWork,
   prepareScreeningBasis,
   preScreenVacancy,
   type CandidateProfileV1,
   type Problem,
+  type CandidateProfileIdentityV1,
   type Result,
   type ScreeningBasisV1,
   type ScreeningWorkItem,
+  type Sha256,
 } from '@job-scout/core';
 import {
   catalogProblem,
   evaluationInputsSchema,
   evaluationScriptsSchema,
   indexRows,
-  joinedHeader,
+  type CatalogHeader,
   type EvaluationInputsV1,
   type EvaluationScriptsV1,
 } from './evaluation-catalog-contracts.ts';
@@ -32,10 +35,58 @@ import type {
   EvaluationTime,
 } from './evaluation-result-contracts.ts';
 
+type UnresolvedRow = Extract<
+  EvaluationCaseResult,
+  { kind: 'pending' | 'deferred' | 'failed' | 'refused' }
+>;
+interface DecisionRow<Decision> {
+  caseId: string;
+  kind: 'decision';
+  decision: Decision;
+  telemetry: ScreeningTelemetry | null;
+}
+type ScopeRow = Extract<
+  EvaluationCaseResult,
+  { kind: 'professional_out_of_scope' }
+>;
+type WorkOrder = (
+  work: readonly ScreeningWorkItem[],
+  asOf: string,
+) => Result<readonly string[]>;
+type Attempt<Decision> =
+  | { kind: 'accepted'; decision: Decision; telemetry: ScreeningTelemetry }
+  | { kind: 'unresolved'; problem: Problem; telemetry: ScreeningTelemetry };
+type ReplyCatalog<Version extends 1 | 2, Script> = Omit<
+  CatalogHeader,
+  'schemaVersion'
+> & {
+  schemaVersion: Version;
+  cases: readonly { caseId: string; script: Script }[];
+};
+type OfflineRun<Version extends 1 | 2, Decision, Removal> = Omit<
+  CatalogHeader,
+  'schemaVersion'
+> & {
+  schemaVersion: Version;
+  profileIdentity: CandidateProfileIdentityV1;
+  inputsHash: Sha256;
+  scriptsHash: Sha256;
+  cases: readonly (DecisionRow<Decision> | UnresolvedRow | Removal)[];
+};
+interface DispatchBudget {
+  signal: AbortSignal;
+  now: () => number;
+  executionDeadlineMs: number;
+  cleanupDeadlineMs: number;
+}
+type PreparedAttempt<Decision> = (
+  budget: DispatchBudget,
+) => Promise<Attempt<Decision>>;
+
 function deferredCase(
   caseId: string,
   code: 'case_ineligible' | 'case_not_due' | 'case_expired',
-): EvaluationCaseResult {
+): UnresolvedRow {
   return {
     caseId,
     kind: 'deferred',
@@ -46,7 +97,7 @@ function deferredCase(
 function pendingCase(
   caseId: string,
   telemetry: ScreeningTelemetry | null = null,
-): EvaluationCaseResult {
+): UnresolvedRow {
   return {
     caseId,
     kind: 'pending',
@@ -59,7 +110,7 @@ function unresolvedCase(
   caseId: string,
   problem: Problem,
   telemetry: ScreeningTelemetry | null = null,
-): EvaluationCaseResult {
+): UnresolvedRow {
   if (problem.code === 'refused') {
     return { caseId, kind: 'refused', problem, telemetry };
   }
@@ -90,30 +141,132 @@ export async function executeScreeningEvaluation(
   ) {
     return catalogProblem();
   }
-  const input = checkedInputs.data;
-  const replies = checkedScripts.data;
+  return executeOfflineEvaluation(
+    checkedProfile.data,
+    checkedInputs.data,
+    checkedScripts.data,
+    time,
+    {
+      order(work, asOf) {
+        const order = orderScreeningWork(work, asOf);
+        if (order.kind !== 'ok') {
+          return order;
+        }
+        return { kind: 'ok', value: order.value.ordered };
+      },
+      triage(caseId, basis) {
+        const triage = preScreenVacancy(basis);
+        if (triage.kind !== 'ok') {
+          return unresolvedCase(caseId, triage.problem);
+        }
+        const disposition = triage.value;
+        if (disposition.kind === 'hard_conflict') {
+          return {
+            caseId,
+            kind: 'decision',
+            decision: disposition.decision,
+            telemetry: null,
+          };
+        }
+        if (disposition.kind === 'professional_out_of_scope') {
+          return {
+            caseId,
+            kind: disposition.kind,
+            proof: disposition.proof,
+            telemetry: null,
+          };
+        }
+        return disposition.kind;
+      },
+      prepare(basis, script) {
+        const request = buildScreeningRequest(basis);
+        if (request.kind !== 'ok') {
+          return request;
+        }
+        const model = createScriptedScreeningModel(script);
+        if (model.kind !== 'ok') {
+          return null;
+        }
+        return {
+          kind: 'ok',
+          value: (budget) =>
+            runScreening({
+              ...budget,
+              basis,
+              request: request.value,
+              model: model.value,
+            }),
+        };
+      },
+    },
+  );
+}
+
+function orderEligibleCasesByAge(
+  work: readonly ScreeningWorkItem[],
+): Result<readonly string[]> {
+  return {
+    kind: 'ok',
+    value: work
+      .toSorted(
+        (first, second) =>
+          compareScreeningText(first.eligibleAt, second.eligibleAt) ||
+          compareScreeningText(first.dueAt, second.dueAt) ||
+          compareScreeningText(first.caseId, second.caseId),
+      )
+      .map(({ caseId }) => caseId),
+  };
+}
+
+export async function executeOfflineEvaluation<
+  Version extends 1 | 2,
+  Script,
+  Decision,
+  Removal extends ScopeRow = never,
+>(
+  profile: CandidateProfileV1,
+  input: EvaluationInputsV1,
+  replies: ReplyCatalog<Version, Script>,
+  time: EvaluationTime,
+  policy: {
+    order?: WorkOrder;
+    triage?: (
+      caseId: string,
+      basis: ScreeningBasisV1,
+    ) =>
+      | ScreeningWorkItem['relevance']
+      | DecisionRow<Decision>
+      | UnresolvedRow
+      | Removal;
+    prepare: (
+      basis: ScreeningBasisV1,
+      script: Script,
+    ) => Result<PreparedAttempt<Decision>> | null;
+  },
+): Promise<Result<OfflineRun<Version, Decision, Removal>>> {
   const repliesByCase = indexRows(replies.cases);
   if (
-    !joinedHeader(input, replies) ||
+    input.cohort !== replies.cohort ||
+    input.revision !== replies.revision ||
     input.cases.length !== replies.cases.length ||
     input.cases.some(({ caseId }) => !repliesByCase.has(caseId))
   ) {
     return catalogProblem();
   }
-  const profileIdentity = getCandidateProfileIdentity(checkedProfile.data);
+  const profileIdentity = getCandidateProfileIdentity(profile);
   if (profileIdentity.kind !== 'ok') {
     return catalogProblem();
   }
 
   const run = {
-    schemaVersion: input.schemaVersion,
+    schemaVersion: replies.schemaVersion,
     cohort: input.cohort,
     revision: input.revision,
     profileIdentity: profileIdentity.value,
     inputsHash: hashIngestionJson(input),
     scriptsHash: hashIngestionJson(replies),
   };
-  const results: EvaluationCaseResult[] = [];
+  const results: (DecisionRow<Decision> | UnresolvedRow | Removal)[] = [];
   const prepared = new Map<string, ScreeningBasisV1>();
   const work: ScreeningWorkItem[] = [];
   const operationalDeadline = Math.min(
@@ -141,31 +294,15 @@ export async function executeScreeningEvaluation(
       results.push(deferredCase(caseId, 'case_not_due'));
       continue;
     }
-    const basis = prepareScreeningBasis(checkedProfile.data, vacancy);
+    const basis = prepareScreeningBasis(profile, vacancy);
     if (basis.kind !== 'ok') {
       results.push(unresolvedCase(caseId, basis.problem));
       continue;
     }
-    const triage = preScreenVacancy(basis.value);
-    if (triage.kind !== 'ok') {
-      results.push(unresolvedCase(caseId, triage.problem));
-      continue;
-    }
-    const disposition = triage.value;
-    if (disposition.kind === 'hard_conflict') {
-      results.push({
-        caseId,
-        kind: 'decision',
-        decision: disposition.decision,
-        telemetry: null,
-      });
-    } else if (disposition.kind === 'professional_out_of_scope') {
-      results.push({
-        caseId,
-        kind: disposition.kind,
-        proof: disposition.proof,
-        telemetry: null,
-      });
+    const disposition =
+      policy.triage?.(caseId, basis.value) ?? 'insufficient_evidence';
+    if (typeof disposition !== 'string') {
+      results.push(disposition);
     } else {
       prepared.set(caseId, basis.value);
       work.push({
@@ -173,16 +310,16 @@ export async function executeScreeningEvaluation(
         dueAt,
         eligibleAt,
         expiresAt,
-        relevance: disposition.kind,
+        relevance: disposition,
       });
     }
   }
-  const order = orderScreeningWork(work, input.asOf);
+  const order = (policy.order ?? orderEligibleCasesByAge)(work, input.asOf);
   if (order.kind !== 'ok') {
     return catalogProblem();
   }
   let cleanupUncertain = false;
-  for (const caseId of order.value.ordered) {
+  for (const caseId of order.value) {
     if (cleanupUncertain || cutoff()) {
       results.push(pendingCase(caseId));
       continue;
@@ -192,14 +329,13 @@ export async function executeScreeningEvaluation(
     if (!basis || !script) {
       return catalogProblem();
     }
-    const request = buildScreeningRequest(basis);
-    if (request.kind !== 'ok') {
-      results.push(unresolvedCase(caseId, request.problem));
-      continue;
-    }
-    const model = createScriptedScreeningModel(script);
-    if (model.kind !== 'ok') {
+    const attempt = policy.prepare(basis, script);
+    if (!attempt) {
       return catalogProblem();
+    }
+    if (attempt.kind !== 'ok') {
+      results.push(unresolvedCase(caseId, attempt.problem));
+      continue;
     }
     if (cutoff()) {
       results.push(pendingCase(caseId));
@@ -209,10 +345,7 @@ export async function executeScreeningEvaluation(
       operationalDeadline,
       time.monotonicNow() + 2_000,
     );
-    const execution = await runScreening({
-      basis,
-      request: request.value,
-      model: model.value,
+    const execution = await attempt.value({
       signal: time.signal,
       now: time.monotonicNow,
       executionDeadlineMs,

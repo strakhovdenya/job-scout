@@ -4,6 +4,7 @@ import {
   type EligibilityClaim,
   type LanguageClaim,
   type Result,
+  type ScreeningDecisionV2,
 } from '@job-scout/core';
 import {
   catalogProblem,
@@ -25,6 +26,20 @@ import {
   type OutcomeColumn,
   type Ratio,
 } from './evaluation-result-contracts.ts';
+
+type ScoreCase =
+  | EvaluationCaseResult
+  | (Omit<Extract<EvaluationCaseResult, { kind: 'decision' }>, 'decision'> & {
+      decision: ScreeningDecisionV2;
+    });
+type ScoreTrace = Omit<EvaluationRunV1, 'schemaVersion' | 'cases'> & {
+  schemaVersion: 1 | 2;
+  cases: readonly ScoreCase[];
+};
+type CommonReport = Omit<
+  OfflineEvaluationReportV1,
+  'schemaVersion' | 'instructionVersion' | 'screeningContractVersion' | 'model'
+>;
 
 function ratio(numerator: number, denominator: number): Ratio {
   return {
@@ -138,7 +153,7 @@ function scoreSemanticStage(
 function scoreTechnical(
   counts: OfflineEvaluationReportV1['counts'],
   oracle: Opinions,
-  observed: EvaluationCaseResult | undefined,
+  observed: ScoreCase | undefined,
 ): number {
   const byClaim = new Map(
     oracle.claims.map((opinion) => [
@@ -185,18 +200,42 @@ export function scoreScreeningEvaluation(
   adjudication: EvaluationAdjudicationV1,
 ): Result<OfflineEvaluationReportV1> {
   const trace = evaluationRunSchema.safeParse(run);
+  if (!trace.success) {
+    return catalogProblem();
+  }
+  const scored = scoreEvaluationTrace(trace.data, labels, adjudication);
+  if (scored.kind !== 'ok') {
+    return scored;
+  }
+  return {
+    kind: 'ok',
+    value: {
+      ...scored.value,
+      schemaVersion: 1,
+      instructionVersion: 'early-m3-screening-v1',
+      screeningContractVersion: 1,
+      model: 'jobscout-scripted-v1',
+    },
+  };
+}
+
+export function scoreEvaluationTrace(
+  trace: ScoreTrace,
+  labels: EvaluationLabelsV1,
+  adjudication: EvaluationAdjudicationV1,
+): Result<CommonReport> {
   const references = evaluationLabelsSchema.safeParse(labels);
   const oracleDocument = evaluationAdjudicationSchema.safeParse(adjudication);
   if (
-    !trace.success ||
     !references.success ||
     !oracleDocument.success ||
-    !joinedHeader(trace.data, references.data) ||
-    !joinedHeader(trace.data, oracleDocument.data)
+    trace.cohort !== references.data.cohort ||
+    trace.revision !== references.data.revision ||
+    !joinedHeader(references.data, oracleDocument.data)
   ) {
     return catalogProblem();
   }
-  const observed = indexRows(trace.data.cases);
+  const observed = indexRows(trace.cases);
   const oracle = indexRows(oracleDocument.data.cases);
   const referenceRows = indexRows(references.data.cases);
   if (
@@ -290,14 +329,19 @@ export function scoreScreeningEvaluation(
     ) {
       counts.unsupportedDefinitiveExclusions += 1;
     }
-    if (
-      row?.kind === 'decision' &&
-      outcome === 'skip' &&
-      (reference.kind !== 'decision' ||
-        row.decision.hardConflict?.constraintId !==
-          reference.expectedHardRuleId)
-    ) {
-      counts.unsupportedDefinitiveExclusions += 1;
+    if (row?.kind === 'decision' && outcome === 'skip') {
+      if (row.decision.contractVersion === 1) {
+        counts.unsupportedDefinitiveExclusions += Number(
+          reference.kind !== 'decision' ||
+            row.decision.hardConflict?.constraintId !==
+              reference.expectedHardRuleId,
+        );
+      } else {
+        const supportedByReference =
+          reference.kind === 'reference_out_of_scope' ||
+          (reference.kind === 'decision' && reference.outcome === 'skip');
+        counts.unsupportedDefinitiveExclusions += Number(!supportedByReference);
+      }
     }
 
     if (telemetry) {
@@ -372,7 +416,9 @@ export function scoreScreeningEvaluation(
       }
     } else {
       counts.scopeReferenceCases += 1;
-      if (reference.kind === 'reference_reviewable') {
+      if (trace.schemaVersion === 2) {
+        complete = complete && row?.kind === 'decision';
+      } else if (reference.kind === 'reference_reviewable') {
         scopeReviewable += 1;
         falseScopeCompanion += Number(isFalseScope);
         complete = complete && row?.kind === 'decision';
@@ -386,18 +432,10 @@ export function scoreScreeningEvaluation(
   }
 
   counts.reviewableAfterScope = counts.validCases - counts.professionalRemovals;
-  const {
-    schemaVersion,
-    cohort,
-    revision,
-    profileIdentity,
-    inputsHash,
-    scriptsHash,
-  } = trace.data;
+  const { cohort, revision, profileIdentity, inputsHash, scriptsHash } = trace;
   return {
     kind: 'ok',
     value: {
-      schemaVersion,
       mode: 'offline_scripted',
       cohort,
       revision,
@@ -406,9 +444,6 @@ export function scoreScreeningEvaluation(
       scriptsHash,
       labelsHash: hashIngestionJson(references.data),
       adjudicationHash: hashIngestionJson(oracleDocument.data),
-      instructionVersion: 'early-m3-screening-v1',
-      screeningContractVersion: 1,
-      model: 'jobscout-scripted-v1',
       matrix,
       counts,
       usage,

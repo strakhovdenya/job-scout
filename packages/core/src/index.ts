@@ -112,8 +112,10 @@ export * from './vacancy.ts';
 
 export {
   modelScreeningResultV2Schema,
+  modelScreeningWireShapeV2,
   screeningDecisionV2Schema,
   validateScreeningDecisionV2,
   type ModelScreeningResultV2,
   type ScreeningDecisionV2,
 } from './screening/decision-v2.ts';
+export { compareScreeningText } from './screening/candidate-profile.ts';

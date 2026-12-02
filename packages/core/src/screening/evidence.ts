@@ -90,8 +90,10 @@ export const screeningEvidenceRefSchema = z.strictObject({
   segmentId: screeningId,
   quote: quoteSchema,
 });
-const claimEvidence = z.array(screeningEvidenceRefSchema).min(1).max(2);
-const claimText = screeningText.refine((value) => !rawMarkup.test(value));
+export const claimEvidence = z.array(screeningEvidenceRefSchema).min(1).max(2);
+export const claimText = screeningText.refine(
+  (value) => !rawMarkup.test(value),
+);
 const requirementSchema = z.enum(['required', 'preferred', 'unspecified']);
 const polaritySchema = z.enum(['affirmed', 'negated']);
 
@@ -165,10 +167,12 @@ export function distinctEvidenceCount(
 }
 
 export function withinClaimLimits(
-  value: Pick<
-    ModelScreeningResultV1,
-    'reasons' | 'technical' | 'languages' | 'eligibility'
-  >,
+  value: {
+    reasons: readonly { evidence: readonly EvidenceRef[] }[];
+    technical: readonly RequirementClaim[];
+    languages: readonly LanguageClaim[];
+    eligibility: readonly EligibilityClaim[];
+  },
   conflict: HardConflictClaim | null,
 ): boolean {
   const claims: { evidence: readonly EvidenceRef[] }[] = [
@@ -311,7 +315,7 @@ function supportsPositiveReason(
   );
 }
 
-function isUnambiguous(context: string, quote: string): boolean {
+export function isUnambiguous(context: string, quote: string): boolean {
   const start = context.indexOf(quote);
   return (
     start !== -1 &&
@@ -326,7 +330,7 @@ function isUnambiguous(context: string, quote: string): boolean {
   );
 }
 
-function requirementIn(text: string): {
+export function requirementIn(text: string): {
   requirement: Requirement;
   polarity: Polarity;
 } {
@@ -474,7 +478,10 @@ function countryCodeForName(name: string): string | undefined {
   return regionCodes.get(cleaned.toLowerCase());
 }
 
-function sameValues<T>(first: readonly T[], second: readonly T[]): boolean {
+export function sameValues<T>(
+  first: readonly T[],
+  second: readonly T[],
+): boolean {
   return (
     first.length === second.length &&
     new Set(first).size === first.length &&
@@ -493,14 +500,14 @@ export function explicitWorkCountries(
   return match?.[1]?.split(/,\s*|\s+(?:and|or)\s+/iu).map(countryCodeForName);
 }
 
-const worldwide =
+export const worldwide =
   /^(?:remote )?work is (?:allowed|permitted|available) worldwide[.!?]?$/iu;
-const unrestrictedTimezone =
+export const unrestrictedTimezone =
   /^(?:there is no time.?zone restriction|all time.?zones are accepted)[.!?]?$/iu;
-const offeredContract =
+export const offeredContract =
   /^(?:this (?:position|role) offers an? [\w -]+ contract|(?:the|an?) [\w -]+ contract is (?:offered|available))[.!?]?$/iu;
 
-function explicitTimezoneOffsets(text: string): number[] | undefined {
+export function explicitTimezoneOffsets(text: string): number[] | undefined {
   if (
     !/^(?:(?:the|our) )?(?:collaboration (?:window|hours)|time zone) (?:overlaps?|is|use) UTC[+-]\d{1,2}(?::[0-5]\d)?(?: (?:and|or) UTC[+-]\d{1,2}(?::[0-5]\d)?)*[.!?]?$/iu.test(
       text,
