@@ -165,7 +165,10 @@ function modelText(limit: number) {
 function containsPrivateText(text: string): boolean {
   return (
     /(?:\b(?:https?|ftp):\/\/|\bwww\.|<\/?[a-z][^>]*>)/iu.test(text) ||
-    /@[\w.-]+\.[a-z]{2,}/iu.test(text)
+    /@[\w.-]+\.[a-z]{2,}/iu.test(text) ||
+    /(?:\+[1-9]\d{0,2}[ .-]+|\b(?:call|phone|tel(?:ephone)?|mobile|contact|whatsapp)\s*[:.]?\s*)\(?\d{2,4}\)?[ .-]+\d{2,4}[ .-]+\d{3,5}\b/iu.test(
+      text,
+    )
   );
 }
 
@@ -498,8 +501,13 @@ function projectedWording(
 }
 
 function contactOnly(text: string): boolean {
-  return /^(?:contact|e-?mail)\s*:\s*[\w.+-]+@[\w.-]+\.[a-z]{2,}\s*$/iu.test(
-    text.trim(),
+  return (
+    /^(?:contact|e-?mail)\s*:\s*[\w.+-]+@[\w.-]+\.[a-z]{2,}\s*$/iu.test(
+      text.trim(),
+    ) ||
+    /^(?:contact|phone|tel(?:ephone)?|mobile|whatsapp)\s*:\s*(?:\+[1-9]\d{0,2}[ .-]+)?\(?\d{2,4}\)?[ .-]+\d{2,4}[ .-]+\d{3,5}$/iu.test(
+      text.trim(),
+    )
   );
 }
 

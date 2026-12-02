@@ -7,6 +7,7 @@ import {
 } from './candidate-profile.ts';
 import { screeningDecisionSchema, deterministicConflict } from './decision.ts';
 import {
+  containsTerm,
   distinctEvidenceCount,
   screeningEvidenceRefSchema,
   supportsDirection,
@@ -111,15 +112,70 @@ export const screeningWorkOrderSchema = z
 
 type Description = Extract<ScreeningTextSegment, { field: 'description' }>;
 
-function descriptionRefs(
-  segments: readonly Description[],
-  pattern: RegExp,
-): EvidenceRef[] {
-  return segments.flatMap(({ segmentId, text }) => {
-    return Array.from(text.matchAll(pattern), (match): EvidenceRef => {
-      return { field: 'description', segmentId, quote: match[0] };
-    });
-  });
+const currentPrimaryDuties = /^Your (?:sole|only) primary duties are (.+)$/iu;
+const additionalDuties = /^You (?:spend your working hours )?(.+)$/iu;
+
+const scopeCases: readonly {
+  rule: ScopeProof['rule'];
+  role: RegExp;
+  duty: RegExp;
+}[] = [
+  {
+    rule: 'accounting_duties',
+    role: /^This is exclusively an accounting role$/iu,
+    duty: /^(?:prepar(?:e|ing) statutory accounts|reconcil(?:e|ing) general ledger accounts|prepar(?:e|ing) tax returns|clos(?:e|ing) monthly financial ledgers)$/iu,
+  },
+  {
+    rule: 'driving_duties',
+    role: /^This is exclusively commercial driving$/iu,
+    duty: /^(?:driv(?:e|ing) a delivery truck|transport(?:ing)? (?:customer )?cargo|load(?:ing)? cargo|deliver(?:ing)? it to customers(?: on assigned routes)?)$/iu,
+  },
+  {
+    rule: 'exclusive_outside_direction',
+    role: /^This is exclusively hands-on grounds maintenance$/iu,
+    duty: /^(?:plant(?:ing)? trees|prun(?:e|ing) shrubs(?: on the grounds)?|water(?:ing)? flower beds|mow(?:ing)? lawns)$/iu,
+  },
+];
+
+function scopeDuties(
+  descriptions: readonly Description[],
+  role: RegExp,
+  duty: RegExp,
+): EvidenceRef[] | undefined {
+  const duties = new Map<string, EvidenceRef>();
+  let exclusive = false;
+  for (const { segmentId, text } of descriptions) {
+    for (const sentence of text.trim().split(/(?<=\.)\s+/u)) {
+      if (!sentence.endsWith('.')) {
+        return undefined;
+      }
+      const statement = sentence.slice(0, -1);
+      const primary = currentPrimaryDuties.exec(statement);
+      if (role.test(statement)) {
+        exclusive = true;
+        continue;
+      }
+      const list = primary?.[1] ?? additionalDuties.exec(statement)?.[1];
+      if (!list) {
+        return undefined;
+      }
+      exclusive ||= primary !== null;
+      for (const quote of list.split(/,\s*|\s+and\s+/iu)) {
+        if (!duty.test(quote)) {
+          return undefined;
+        }
+        duties.set(quote.toLowerCase(), {
+          field: 'description',
+          segmentId,
+          quote,
+        });
+      }
+    }
+  }
+  if (!exclusive || duties.size < 2 || duties.size > 12) {
+    return undefined;
+  }
+  return [...duties.values()];
 }
 
 function scopeProof(
@@ -129,56 +185,42 @@ function scopeProof(
   if (basis.input.vacancy.coverage !== 'full_as_supplied') {
     return undefined;
   }
-  const combined = basis.input.vacancy.segments
-    .map(({ text }) => text)
-    .join('\n');
+  const title = basis.input.vacancy.segments[0]?.text ?? '';
   if (
-    /\b(?:alternative(?:ly)?|except|unless|however|may also|not limited|possibly|optionally|software|systems integration|automate|programming|developer|engineer|application|api|digital|java(?:script)?|typescript|react|node\.js|python|etl)\b/iu.test(
-      combined,
+    /\b(?:software|engineer|developer|programmer|frontend|backend|platform|automation)\b/iu.test(
+      title,
     )
   ) {
     return undefined;
   }
-  const cases: { rule: ScopeProof['rule']; context: RegExp; duties: RegExp }[] =
-    [
-      {
-        rule: 'accounting_duties',
-        context:
-          /\b(?:exclusively an accounting role|sole primary duties|only primary duties)\b/iu,
-        duties:
-          /\b(?:prepar(?:e|ing) statutory accounts|reconcil(?:e|ing) general ledger accounts|prepar(?:e|ing) tax returns|clos(?:e|ing) monthly financial ledgers)\b/giu,
-      },
-      {
-        rule: 'driving_duties',
-        context:
-          /\b(?:exclusively commercial driving|sole primary duties|only primary duties)\b/iu,
-        duties:
-          /\b(?:driv(?:e|ing) a delivery truck|transport(?:ing)? (?:customer )?cargo|load(?:ing)? cargo|deliver(?:ing)? it to customers)\b/giu,
-      },
-      {
-        rule: 'exclusive_outside_direction',
-        context:
-          /\b(?:exclusively hands-on grounds maintenance|only primary duties)\b/iu,
-        duties:
-          /\b(?:plant(?:ing)? trees|prun(?:e|ing) shrubs|water(?:ing)? flower beds|mow(?:ing)? lawns)\b/giu,
-      },
-    ];
-  if (/\b(?:not|never|no longer|example|sample)\b/iu.test(combined)) {
+  const { primary, additional } = basis.input.profile.directions;
+  const targetTerms = [...primary, ...additional].flatMap((direction) => [
+    ...direction.responsibilities,
+    ...direction.technologyAliases,
+    ...direction.contextTerms,
+  ]);
+  const transferable = basis.input.profile.transferableSkills.map(
+    ({ label }) => label,
+  );
+  if (
+    [...targetTerms, ...transferable].some((term) => {
+      return (
+        containsTerm(title, term) ||
+        descriptions.some(({ text }) => containsTerm(text, term))
+      );
+    })
+  ) {
     return undefined;
   }
-  for (const { rule, context, duties } of cases) {
-    if (!descriptions.some(({ text }) => context.test(text))) {
-      continue;
-    }
-    const refs = descriptionRefs(descriptions, duties);
-    const distinct = new Map(refs.map((ref) => [ref.quote.toLowerCase(), ref]));
-    if (distinct.size >= 2 && distinct.size <= 12) {
+  for (const { rule, role, duty } of scopeCases) {
+    const duties = scopeDuties(descriptions, role, duty);
+    if (duties) {
       return {
         ruleVersion: 1,
         rule,
         coverage: 'full_as_supplied',
         reason: 'affirmative_non_target_primary_duties',
-        duties: [...distinct.values()],
+        duties,
       };
     }
   }

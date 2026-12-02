@@ -12,7 +12,6 @@ import {
   type LlmResponse,
 } from '@google/adk';
 import {
-  isScreeningData,
   modelScreeningResultSchema,
   safeScreeningText,
   screeningDecisionSchema,
@@ -184,12 +183,15 @@ function observeText(
     state.problem = diagnostic('invalid_json');
     return;
   }
-  if (!isScreeningData(json, 16, true)) {
-    state.problem = diagnostic('schema_violation');
-    return;
-  }
-  if (json && typeof json === 'object' && 'outcome' in json) {
-    const raw = screeningOutcomeSchema.safeParse(json.outcome);
+  if (
+    json &&
+    typeof json === 'object' &&
+    !Array.isArray(json) &&
+    'outcome' in json
+  ) {
+    const raw = screeningOutcomeSchema.safeParse(
+      Object.getOwnPropertyDescriptor(json, 'outcome')?.value,
+    );
     if (raw.success) {
       telemetry.rawOutcome = raw.data;
     }

@@ -247,7 +247,9 @@ function supportsClosedClause(
     ) {
       return undefined;
     }
-    const countries = explicitWorkCountries(clause);
+    const countries = explicitWorkCountries(
+      clause.slice(0, clause.indexOf('.') + 1),
+    );
     if (
       !countries ||
       countries.some((country) => !screeningCountry.safeParse(country).success)
@@ -277,6 +279,13 @@ function supportsClosedClause(
     if (!source) {
       return undefined;
     }
+    const location = facts.find((fact) => fact.kind === 'work_location')?.value;
+    if (
+      !source.includes('remote') &&
+      (location?.kind === 'worldwide' || location?.kind === 'wording')
+    ) {
+      return undefined;
+    }
     return { kind: rule.kind, allowed: rule.modes, source };
   }
   const match =
@@ -304,21 +313,20 @@ function supportsClosedClause(
   return { kind: rule.kind, allowed: rule.modes, source };
 }
 
-function closedClauses(text: string): string[] {
-  return Array.from(
-    text.matchAll(
-      /(?:Work is (?:permitted|allowed) only from [^.!?]+\. No other work countries are allowed\.|This role is [^.!?]+ only\. [^.!?]+ arrangements are unavailable\.|The only employment arrangement is [^.!?]+\. [^.!?]+ contracts are unavailable\.)/giu,
-    ),
-    (match) => match[0],
-  );
-}
-
 const caveat =
-  /\b(?:except(?:ion|ions)?|unless|alternativ(?:e|ely|es)|however|may|might|could|accommodat\w*|can be (?:arranged|discussed|based)|subject to|not limited|possibly|potentially|flexibility|sample|example)\b/iu;
+  /\b(?:except(?:ion|ions)?|unless|alternativ(?:e|ely|es)|however|may|might|could|accommodat\w*|can be (?:arranged|discussed|based)|subject to|not limited|possibly|potentially|flexibility|sample|example|is false|does not apply|was withdrawn)\b/iu;
 const closedClauseStart = {
   eligible_work_country: /^work is/iu,
   allowed_work_arrangement: /^this role is/iu,
   allowed_employment_arrangement: /^the only employment arrangement/iu,
+};
+const restrictionContext = {
+  eligible_work_country:
+    /\b(?:work (?:is|from|remotely)|worldwide|work countries|work location|based in|relocation)\b/iu,
+  allowed_work_arrangement:
+    /\b(?:remote(?:ly)?|hybrid|onsite|on-site|office-based)\b/iu,
+  allowed_employment_arrangement:
+    /\b(?:full-time|part-time|freelance|b2b|contract)\b/iu,
 };
 
 export function deterministicConflict(
@@ -332,41 +340,31 @@ export function deterministicConflict(
   ) {
     return undefined;
   }
-  const descriptions = segments.filter(({ field }) => field === 'description');
-  const clauses = descriptions.flatMap(({ segmentId, text }) => {
-    return closedClauses(text).map((quote): EvidenceRef => ({
-      field: 'description',
-      segmentId,
-      quote,
-    }));
-  });
-  const remaining = descriptions
-    .map(({ text }) => {
-      return closedClauses(text).reduce(
-        (rest, clause) => rest.replace(clause, ''),
-        text,
-      );
-    })
-    .join('\n');
   for (const rule of basis.input.profile.hardConstraints) {
+    const assertions = segments.filter(({ field, text }) => {
+      return (
+        field === 'description' &&
+        closedClauseStart[rule.kind].test(text.trim())
+      );
+    });
+    const proofs = assertions.map(({ segmentId, text }) => ({
+      alternatives: supportsClosedClause(basis, text.trim(), rule),
+      ref: {
+        field: 'description',
+        segmentId,
+        quote: text.trim(),
+      } satisfies EvidenceRef,
+    }));
     if (
-      (rule.kind === 'eligible_work_country' &&
-        /\b(?:work (?:is|from|remotely)|worldwide|work countries|work location|based in|relocation)\b/iu.test(
-          remaining,
-        )) ||
-      (rule.kind === 'allowed_work_arrangement' &&
-        /\b(?:remote(?:ly)?|hybrid|onsite|on-site)\b/iu.test(remaining)) ||
-      (rule.kind === 'allowed_employment_arrangement' &&
-        /\b(?:full-time|part-time|freelance|b2b|contract)\b/iu.test(remaining))
+      segments.some((segment) => {
+        return (
+          !assertions.includes(segment) &&
+          restrictionContext[rule.kind].test(segment.text)
+        );
+      })
     ) {
       continue;
     }
-    const proofs = clauses
-      .filter(({ quote }) => closedClauseStart[rule.kind].test(quote))
-      .map((ref) => ({
-        alternatives: supportsClosedClause(basis, ref.quote, rule),
-        ref,
-      }));
     const [first, ...others] = proofs;
     const alternatives = first?.alternatives;
     if (

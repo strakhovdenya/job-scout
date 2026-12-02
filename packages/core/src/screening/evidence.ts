@@ -238,15 +238,18 @@ export function evidenceContext(
 }
 
 export function containsTerm(text: string, value: string): boolean {
-  const literal = value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   return new RegExp(
-    '(?<![\\p{L}\\p{N}])' + literal + '(?![\\p{L}\\p{N}])',
+    '(?<![\\p{L}\\p{N}])' + escapeTerm(value) + '(?![\\p{L}\\p{N}])',
     'iu',
   ).test(text);
 }
 
+function escapeTerm(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
 const affirmativeDuty =
-  /\b(?:build|develop|write|design|implement|maintain|create|integrate|automate|transform|deliver|configure|test|operate)\b/iu;
+  /^(?:You (?:will )?)?(?:build|develop|write|design|implement|maintain|create|integrate|automate|transform|deliver|configure|test|operate)\b/iu;
 const contextOnly =
   /\b(?:documentation|mentioned|sample|example|is written in|appears in)\b/iu;
 const negativeDuty =
@@ -315,7 +318,13 @@ function isUnambiguous(context: string, quote: string): boolean {
   return (
     start !== -1 &&
     !context.includes(quote, start + quote.length) &&
-    !/\b(?:sample|example|hypothetical|contradicts)\b/iu.test(context)
+    !/\b(?:sample|example|hypothetical|contradicts|no longer|is false|was withdrawn)\b/iu.test(
+      context,
+    ) &&
+    (context === quote ||
+      context.split(/(?<=[.!?])\s+/u).some((sentence) => {
+        return sentence === quote || sentence.replace(/[.!?]$/u, '') === quote;
+      }))
   );
 }
 
@@ -361,8 +370,21 @@ function supportsTechnicalClaim(
       return false;
     }
     if (claim.role === 'qualification') {
+      const technology = escapeTerm(claim.technology);
+      const qualification = new RegExp(
+        '^(?:(?:' +
+          technology +
+          '(?: (?:experience|certification|proficiency))?|Experience with ' +
+          technology +
+          ') is (?:required|preferred|mandatory|desirable|not required)(?: and is not required)?|This role does not require ' +
+          technology +
+          ')[.!?]?$',
+        'iu',
+      );
       return (
-        meaning.requirement !== 'unspecified' && !contextOnly.test(ref.quote)
+        meaning.requirement !== 'unspecified' &&
+        qualification.test(ref.quote) &&
+        !contextOnly.test(ref.quote)
       );
     }
     if (claim.role === 'responsibility') {
@@ -398,6 +420,19 @@ function supportsLanguageClaim(
       return false;
     }
     const meaning = requirementIn(claim.wording);
+    const statement = new RegExp(
+      '^' +
+        escapeTerm(claim.language) +
+        '(?: (A1|A2|B1|B2|C1|C2))? is (?:not required|required|preferred|mandatory|desirable)[.!?]?$',
+      'iu',
+    ).exec(ref.quote);
+    if (
+      !statement ||
+      (claim.level !== null &&
+        claim.level.toUpperCase() !== statement[1]?.toUpperCase())
+    ) {
+      return false;
+    }
     if (
       meaning.requirement !== claim.requirement ||
       meaning.polarity !== claim.polarity
@@ -459,24 +494,92 @@ export function explicitWorkCountries(
   text: string,
 ): readonly (string | undefined)[] | undefined {
   const match =
-    /\bwork is (?:allowed|permitted) (?:only )?from ([^.!?]+)[.!?]/iu.exec(
+    /^work is (?:allowed|permitted) (?:only )?from ([^.!?]+)[.!?]?$/iu.exec(
       text,
     );
   return match?.[1]?.split(/,\s*|\s+(?:and|or)\s+/iu).map(countryCodeForName);
+}
+
+const worldwide =
+  /^(?:remote )?work is (?:allowed|permitted|available) worldwide[.!?]?$/iu;
+const unrestrictedTimezone =
+  /^(?:there is no time.?zone restriction|all time.?zones are accepted)[.!?]?$/iu;
+const offeredContract =
+  /^(?:this (?:position|role) offers an? [\w -]+ contract|(?:the|an?) [\w -]+ contract is (?:offered|available))[.!?]?$/iu;
+
+function explicitTimezoneOffsets(text: string): number[] | undefined {
+  if (
+    !/^(?:(?:the|our) )?(?:collaboration (?:window|hours)|time zone) (?:overlaps?|is|use) UTC[+-]\d{1,2}(?::[0-5]\d)?(?: (?:and|or) UTC[+-]\d{1,2}(?::[0-5]\d)?)*[.!?]?$/iu.test(
+      text,
+    )
+  ) {
+    return undefined;
+  }
+  return Array.from(
+    text.matchAll(/\bUTC([+-])([0-9]{1,2})(?::([0-9]{2}))?/giu),
+    (item) => {
+      const value = Number(item[2]) + Number(item[3] ?? 0) / 60;
+      return item[1] === '-' ? -value : value;
+    },
+  );
+}
+
+function contradictsEligibility(
+  sentence: string,
+  claim: EligibilityClaim,
+): boolean {
+  if (claim.kind === 'work_location') {
+    const values = explicitWorkCountries(sentence);
+    if (claim.value.kind === 'countries') {
+      return (
+        worldwide.test(sentence) ||
+        (values !== undefined && !sameValues(values, claim.value.values))
+      );
+    }
+    return claim.value.kind === 'worldwide' && values !== undefined;
+  }
+  if (claim.kind === 'timezone') {
+    const offsets = explicitTimezoneOffsets(sentence);
+    if (claim.value.kind === 'offsets') {
+      return (
+        unrestrictedTimezone.test(sentence) ||
+        (offsets !== undefined && !sameValues(offsets, claim.value.hours))
+      );
+    }
+    return claim.value.kind === 'unrestricted' && offsets !== undefined;
+  }
+  return (
+    claim.value.kind === 'stated' &&
+    offeredContract.test(sentence) &&
+    sentence.replace(/[.!?]$/u, '').toLowerCase() !==
+      claim.value.text.replace(/[.!?]$/u, '').toLowerCase()
+  );
 }
 
 function supportsEligibilityClaim(
   basis: ScreeningBasisV1,
   claim: EligibilityClaim,
 ): boolean {
+  if (
+    basis.input.vacancy.segments.some((segment) => {
+      return (
+        segment.field === 'description' &&
+        segment.text
+          .split(/(?<=[.!?])\s+/u)
+          .some((sentence) => contradictsEligibility(sentence, claim))
+      );
+    })
+  ) {
+    return false;
+  }
+  const fact = basis.input.vacancy.facts.find(
+    ({ kind }) => kind === claim.kind,
+  );
   return claim.evidence.every((ref) => {
     const context = evidenceContext(basis, ref);
     if (!context || !isUnambiguous(context, ref.quote)) {
       return false;
     }
-    const fact = basis.input.vacancy.facts.find(
-      ({ kind }) => kind === claim.kind,
-    );
     if (ref.field === 'source_fact') {
       return (
         fact?.segmentId === ref.segmentId &&
@@ -500,45 +603,76 @@ function supportsEligibilityClaim(
           values !== undefined &&
           sameValues(values, claim.value.values) &&
           (source?.value.kind !== 'countries' ||
-            sameValues(values, source.value.values))
+            sameValues(values, source.value.values)) &&
+          source?.value.kind !== 'worldwide'
         );
       }
       if (claim.value.kind === 'worldwide') {
         return (
-          /\b(?:work|remote)\b[^.!?]*\bworldwide\b/iu.test(ref.quote) &&
-          !/\b(?:not|except|unless|may)\b/iu.test(ref.quote)
+          worldwide.test(ref.quote) &&
+          basis.input.vacancy.facts.find(
+            (entry) => entry.kind === 'work_location',
+          )?.value.kind !== 'countries'
         );
       }
       return (
         claim.value.text === ref.quote &&
-        /\b(?:work|workers|working)\b/iu.test(ref.quote)
+        /^work is (?:allowed|permitted) from /iu.test(ref.quote)
       );
     }
     if (claim.kind === 'timezone') {
+      const source = basis.input.vacancy.facts.find(
+        (entry) => entry.kind === 'timezone',
+      );
       if (claim.value.kind === 'unrestricted') {
-        return /\b(?:no time.?zone restriction|all time.?zones)\b/iu.test(
-          ref.quote,
+        return (
+          unrestrictedTimezone.test(ref.quote) &&
+          source?.value.kind !== 'offsets'
         );
       }
-      const offsets = Array.from(
-        ref.quote.matchAll(/\bUTC([+-][0-9]{1,2})(?::([0-9]{2}))?/giu),
-        (item) => {
-          const hour = Number(item[1]);
-          const fraction = Number(item[2] ?? 0) / 60;
-          return hour < 0 ? hour - fraction : hour + fraction;
-        },
-      );
+      const offsets = explicitTimezoneOffsets(ref.quote);
       return (
-        /\b(?:collaboration|time.?zone|hours|overlap)\b/iu.test(ref.quote) &&
-        sameValues(offsets, claim.value.hours)
+        offsets !== undefined &&
+        sameValues(offsets, claim.value.hours) &&
+        source?.value.kind !== 'unrestricted' &&
+        (source?.value.kind !== 'offsets' ||
+          sameValues(offsets, source.value.hours))
       );
     }
+    const source = basis.input.vacancy.facts.find(
+      (entry) => entry.kind === 'contractual_eligibility',
+    );
     return (
       claim.value.text === ref.quote &&
-      /\b(?:contract|employment arrangement)\b/iu.test(ref.quote) &&
-      /\b(?:offered|offers|available|requires|required)\b/iu.test(ref.quote)
+      offeredContract.test(ref.quote) &&
+      (source?.value.kind !== 'stated' ||
+        !contradictsEligibility(source.value.text, claim))
     );
   });
+}
+
+function groundedSummary(reason: ReasonClaim): boolean {
+  if (reason.kind !== 'positive_match') {
+    return /^(?:material )?(?:role|eligibility|vacancy|work)(?: (?:or|and) (?:role|eligibility|vacancy|work))? details (?:remain unclear|remain unspecified|are unknown)\.?$/iu.test(
+      reason.summary,
+    );
+  }
+  const phrase =
+    /^(?:the vacancy states )?matching ([\p{L}\p{N} .+#-]+) (?:work|duties|responsibilities|qualifications)\.?$/iu.exec(
+      reason.summary,
+    )?.[1];
+  if (!phrase) {
+    return false;
+  }
+  const words = (text: string) =>
+    text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const stem = (word: string) => word.replace(/s$/u, '');
+  const described = new Set(
+    reason.evidence.flatMap(({ quote }) => words(quote).map(stem)),
+  );
+  return words(phrase).every(
+    (word) => word === 'development' || described.has(stem(word)),
+  );
 }
 
 export function groundScreeningClaims(
@@ -549,6 +683,9 @@ export function groundScreeningClaims(
   const directions = [...primary, ...additional];
   return {
     reasons: model.reasons.filter((reason) => {
+      if (!groundedSummary(reason)) {
+        return false;
+      }
       const direction = directions.find(({ id }) => id === reason.directionId);
       return reason.evidence.every((ref) => {
         const context = evidenceContext(basis, ref);
