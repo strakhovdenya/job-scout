@@ -145,12 +145,12 @@ it('validates grounded outcomes and exact bounded evidence', () => {
         kind: supportedReason.kind,
         directionId: supportedReason.directionId,
         evidence: supportedReason.evidence,
-        summary: expect.stringContaining('frontend'),
       },
     ],
     technical: [sqlClaim],
     hardConflict: null,
   });
+  expect(decision.reasons[0]?.summary).toContain('frontend');
   const falsePositive = { ...supportedReason, directionId: 'unconfigured' };
   const unsupportedSkip = reply({
     outcome: 'skip',
