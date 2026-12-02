@@ -267,7 +267,8 @@ function synthetic({ observation }: ScreeningVacancyInputV1): boolean {
     applicationEmail === null &&
     generalContactEmail === null &&
     [origin.listingUrl, origin.attributionUrl, destination?.url].every(
-      (link) => !link || new URL(link).hostname.endsWith('.example'),
+      (link) =>
+        !link || URL.parse(link)?.hostname.endsWith('.example') === true,
     )
   );
 }

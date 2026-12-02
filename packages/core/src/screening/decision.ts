@@ -189,6 +189,41 @@ function verifiedDecision(
 
 type Alternatives = HardConflictProof['alternatives'];
 
+const workLabels = new Map<string, WorkMode>([
+  ['remote', 'remote'],
+  ['hybrid', 'hybrid'],
+  ['onsite', 'onsite'],
+]);
+const employmentLabels = new Map<string, EmploymentMode>([
+  ['full-time', 'full_time'],
+  ['part-time', 'part_time'],
+  ['freelance', 'freelance'],
+  ['b2b', 'contract_b2b'],
+]);
+
+function closedOptions<T extends string>(
+  match: RegExpExecArray | null,
+  labels: ReadonlyMap<string, T>,
+): readonly T[] | undefined {
+  const [included, excluded] = [match?.[1], match?.[2]].map((list) => {
+    return list?.toLowerCase().split(/,\s*|\s+(?:and|or)\s+/u) ?? [];
+  });
+  if (!included?.length || !excluded?.length) {
+    return undefined;
+  }
+  const mentioned = [...included, ...excluded];
+  if (
+    new Set(mentioned).size !== labels.size ||
+    mentioned.length !== labels.size ||
+    mentioned.some((label) => !labels.has(label))
+  ) {
+    return undefined;
+  }
+  return included
+    .flatMap((label) => labels.get(label) ?? [])
+    .sort(compareScreeningText);
+}
+
 function supportsClosedClause(
   basis: ScreeningBasisV1,
   clause: string,
@@ -234,63 +269,57 @@ function supportsClosedClause(
     return { kind: rule.kind, allowed: rule.countries, source };
   }
   if (rule.kind === 'allowed_work_arrangement') {
-    const inclusive =
-      /^This role is (remote|hybrid|onsite) only\. ([^.]+) arrangements are unavailable\.$/iu.exec(
+    const match =
+      /^This role is ([^.]+) only\. ([^.]+) arrangements are unavailable\.$/iu.exec(
         clause,
       );
-    const parsed = workModeSchema.safeParse(inclusive?.[1]?.toLowerCase());
-    const excluded =
-      inclusive?.[2]?.toLowerCase().split(/,\s*|\s+and\s+/u) ?? [];
-    if (
-      !parsed.success ||
-      !workModeSchema.options.every(
-        (mode) => mode === parsed.data || excluded.includes(mode),
-      )
-    ) {
+    const source = closedOptions(match, workLabels);
+    if (!source) {
       return undefined;
     }
-    return { kind: rule.kind, allowed: rule.modes, source: [parsed.data] };
+    return { kind: rule.kind, allowed: rule.modes, source };
   }
-  const employmentLabels = new Map<string, EmploymentMode>([
-    ['full-time', 'full_time'],
-    ['part-time', 'part_time'],
-    ['freelance', 'freelance'],
-    ['b2b', 'contract_b2b'],
-  ]);
-  const inclusive =
+  const match =
     /^The only employment arrangement is ([^.]+)\. ([^.]+) contracts are unavailable\.$/iu.exec(
       clause,
     );
-  const source = employmentLabels.get(inclusive?.[1]?.toLowerCase() ?? '');
-  const excluded = inclusive?.[2]?.toLowerCase().split(/,\s*|\s+and\s+/u) ?? [];
-  if (
-    !source ||
-    !Array.from(employmentLabels).every(
-      ([label, mode]) => mode === source || excluded.includes(label),
-    )
-  ) {
+  const source = closedOptions(match, employmentLabels);
+  if (!source) {
     return undefined;
   }
   const types = facts.find((fact) => fact.kind === 'employment_types')?.value;
+  const sourceSet = new Set(source);
+  const terms = facts.find(
+    (fact) => fact.kind === 'contractual_eligibility',
+  )?.value;
   if (
-    types?.some((label) => employmentLabels.get(label.toLowerCase()) !== source)
+    types?.some((label) => {
+      const mode = employmentLabels.get(label.toLowerCase());
+      return mode === undefined || !sourceSet.has(mode);
+    }) ||
+    terms?.kind === 'stated'
   ) {
     return undefined;
   }
-  return { kind: rule.kind, allowed: rule.modes, source: [source] };
+  return { kind: rule.kind, allowed: rule.modes, source };
 }
 
 function closedClauses(text: string): string[] {
   return Array.from(
     text.matchAll(
-      /(?:Work is (?:permitted|allowed) only from [^.!?]+\. No other work countries are allowed\.|This role is (?:remote|hybrid|onsite) only\. [^.!?]+ arrangements are unavailable\.|The only employment arrangement is [^.!?]+\. [^.!?]+ contracts are unavailable\.)/giu,
+      /(?:Work is (?:permitted|allowed) only from [^.!?]+\. No other work countries are allowed\.|This role is [^.!?]+ only\. [^.!?]+ arrangements are unavailable\.|The only employment arrangement is [^.!?]+\. [^.!?]+ contracts are unavailable\.)/giu,
     ),
     (match) => match[0],
   );
 }
 
 const caveat =
-  /\b(?:except(?:ion)?|unless|alternativ(?:e|ely)|however|may|accommodat\w*|can be arranged|can be discussed|subject to|not limited|possibly|potentially|sample|example)\b/iu;
+  /\b(?:except(?:ion|ions)?|unless|alternativ(?:e|ely|es)|however|may|might|could|accommodat\w*|can be (?:arranged|discussed|based)|subject to|not limited|possibly|potentially|flexibility|sample|example)\b/iu;
+const closedClauseStart = {
+  eligible_work_country: /^work is/iu,
+  allowed_work_arrangement: /^this role is/iu,
+  allowed_employment_arrangement: /^the only employment arrangement/iu,
+};
 
 export function deterministicConflict(
   basis: ScreeningBasisV1,
@@ -322,7 +351,7 @@ export function deterministicConflict(
   for (const rule of basis.input.profile.hardConstraints) {
     if (
       (rule.kind === 'eligible_work_country' &&
-        /\b(?:work (?:is|from)|worldwide|work countries)\b/iu.test(
+        /\b(?:work (?:is|from|remotely)|worldwide|work countries|work location|based in|relocation)\b/iu.test(
           remaining,
         )) ||
       (rule.kind === 'allowed_work_arrangement' &&
@@ -332,22 +361,27 @@ export function deterministicConflict(
     ) {
       continue;
     }
-    const proofs = clauses.flatMap((ref) => {
-      const alternatives = supportsClosedClause(basis, ref.quote, rule);
-      return alternatives ? [{ alternatives, ref }] : [];
-    });
+    const proofs = clauses
+      .filter(({ quote }) => closedClauseStart[rule.kind].test(quote))
+      .map((ref) => ({
+        alternatives: supportsClosedClause(basis, ref.quote, rule),
+        ref,
+      }));
     const [first, ...others] = proofs;
+    const alternatives = first?.alternatives;
     if (
       !first ||
+      !alternatives ||
       others.some(
-        ({ alternatives }) =>
-          canonicalIngestionJson(alternatives.source) !==
-          canonicalIngestionJson(first.alternatives.source),
+        (other) =>
+          other.alternatives === undefined ||
+          canonicalIngestionJson(other.alternatives.source) !==
+            canonicalIngestionJson(alternatives.source),
       )
     ) {
       continue;
     }
-    const { alternatives, ref } = first;
+    const { ref } = first;
     const allowed = new Set<string>(alternatives.allowed);
     if (alternatives.source.some((option) => allowed.has(option))) {
       continue;

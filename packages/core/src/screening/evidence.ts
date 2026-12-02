@@ -398,10 +398,32 @@ function supportsLanguageClaim(
       return false;
     }
     const meaning = requirementIn(claim.wording);
-    return (
-      meaning.requirement === claim.requirement &&
-      meaning.polarity === claim.polarity
-    );
+    if (
+      meaning.requirement !== claim.requirement ||
+      meaning.polarity !== claim.polarity
+    ) {
+      return false;
+    }
+    return !basis.input.vacancy.segments.some((segment) => {
+      if (segment.field !== 'description') {
+        return false;
+      }
+      return segment.text.split(/(?<=[.!?])\s+/u).some((sentence) => {
+        if (
+          sentence.includes(ref.quote) ||
+          !containsTerm(sentence, claim.language) ||
+          contextOnly.test(sentence)
+        ) {
+          return false;
+        }
+        const other = requirementIn(sentence);
+        return (
+          other.requirement !== 'unspecified' &&
+          (other.requirement !== meaning.requirement ||
+            other.polarity !== meaning.polarity)
+        );
+      });
+    });
   });
 }
 
@@ -471,7 +493,15 @@ function supportsEligibilityClaim(
     if (claim.kind === 'work_location') {
       if (claim.value.kind === 'countries') {
         const values = explicitWorkCountries(ref.quote);
-        return values !== undefined && sameValues(values, claim.value.values);
+        const source = basis.input.vacancy.facts.find(
+          (fact) => fact.kind === 'work_location',
+        );
+        return (
+          values !== undefined &&
+          sameValues(values, claim.value.values) &&
+          (source?.value.kind !== 'countries' ||
+            sameValues(values, source.value.values))
+        );
       }
       if (claim.value.kind === 'worldwide') {
         return (
