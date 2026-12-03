@@ -334,7 +334,6 @@ function executeOpportunity(
             return;
           }
           if (
-            !(await recheck(executionDeadlineMs)) ||
             !(await repository.confirmDispatch({
               lease,
               identity,
@@ -342,7 +341,8 @@ function executeOpportunity(
               scopeId: capability.scopeId,
               ledgerGeneration: capability.ledgerGeneration,
               deadlineMs: executionDeadlineMs,
-            }))
+            })) ||
+            !(await recheck(executionDeadlineMs))
           ) {
             return;
           }

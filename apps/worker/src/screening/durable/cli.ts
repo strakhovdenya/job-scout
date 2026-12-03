@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import {
+  canonicalIngestionJson,
   loadRuntimeConfig,
   screeningRequestDigestSchema,
 } from '@job-scout/core';
@@ -25,7 +26,6 @@ import {
   offlineCapabilitySchema,
 } from './admission.ts';
 import { executeDurableScreening } from './execute.ts';
-import { verifiesEvaluationPermit } from './permit.ts';
 import type { DurableScreeningRun } from './contracts.ts';
 
 const firestoreHost = '127.0.0.1:8082';
@@ -50,11 +50,11 @@ const offlineManifest = commonManifest.extend({
     ca: z.string().max(16 * 1024),
   }),
 });
-const liveManifest = commonManifest.extend({
+const approvalSchema = commonManifest.extend({
+  command: commandSchema.omit({ logicalCommandId: true }),
   capability: liveCapabilitySchema,
-  signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
 });
-const manifestSchema = z.union([offlineManifest, liveManifest]);
+const manifestSchema = z.union([offlineManifest, commonManifest]);
 const binding = z.object({
   HostIp: z.literal('127.0.0.1'),
   HostPort: z.string(),
@@ -86,7 +86,7 @@ async function localDocument(file: string, limit: number) {
     expected.size > limit ||
     resolve(await realpath(file)) !== resolve(file)
   ) {
-    throw new Error('Invalid evaluation manifest');
+    throw new Error('Invalid evaluation file');
   }
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
@@ -96,17 +96,20 @@ async function localDocument(file: string, limit: number) {
       expected.dev !== observed.dev ||
       expected.size !== observed.size
     ) {
-      throw new Error('Invalid evaluation manifest');
+      throw new Error('Invalid evaluation file');
     }
     const buffer = Buffer.alloc(Number(observed.size) + 1);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    const final = await handle.stat({ bigint: true });
+    const final = await lstat(file, { bigint: true });
     if (
       bytesRead !== Number(observed.size) ||
+      !final.isFile() ||
+      final.ino !== observed.ino ||
+      final.dev !== observed.dev ||
       final.mtimeNs !== observed.mtimeNs ||
       final.ctimeNs !== observed.ctimeNs
     ) {
-      throw new Error('Invalid evaluation manifest');
+      throw new Error('Invalid evaluation file');
     }
     return new TextDecoder('utf-8', { fatal: true }).decode(
       buffer.subarray(0, bytesRead),
@@ -118,6 +121,36 @@ async function localDocument(file: string, limit: number) {
 
 async function privateManifest(file: string) {
   return manifestSchema.parse(JSON.parse(await localDocument(file, 32_768)));
+}
+
+export function createLocalApprovalVerifier(
+  manifest: z.output<typeof commonManifest>,
+  file: string,
+) {
+  const { logicalCommandId: _, ...command } = manifest.command;
+  const execution = canonicalIngestionJson({ ...manifest, command });
+  let approved:
+    | { contents: string; capability: z.output<typeof liveCapabilitySchema> }
+    | undefined;
+
+  return async () => {
+    try {
+      const contents = await localDocument(file, 32_768);
+      if (approved) {
+        return contents === approved.contents ? approved.capability : null;
+      }
+      const { capability, ...scope } = approvalSchema.parse(
+        JSON.parse(contents),
+      );
+      if (canonicalIngestionJson(scope) !== execution) {
+        return null;
+      }
+      approved = { contents, capability };
+      return capability;
+    } catch {
+      return null;
+    }
+  };
 }
 
 function isEvaluationEnvironment(env: NodeJS.ProcessEnv) {
@@ -240,32 +273,20 @@ export async function runEvaluationCli(
     return { kind: 'refused', reason: 'invalid_manifest' };
   }
   const live = env.JOBSCOUT_PROVIDER_MODE === 'live_integration';
-  if (live !== 'signature' in manifest) {
+  if (live === 'capability' in manifest) {
     return { kind: 'refused', reason: 'invalid_manifest' };
   }
-  async function currentCapability() {
-    if (!('signature' in manifest)) {
-      return manifest.capability;
-    }
-    try {
-      const current = await privateManifest(path);
-      if (
-        !('signature' in current) ||
-        current.signature !== manifest.signature
-      ) {
-        return null;
-      }
-      const authority = await localDocument(
-        join(userInfo().homedir, '.jobscout', 'groq-evaluation-authority.pem'),
-        4_096,
-      );
-      return verifiesEvaluationPermit(current, authority)
-        ? current.capability
-        : null;
-    } catch {
-      return null;
-    }
-  }
+  const verifyCapability =
+    'capability' in manifest
+      ? () => Promise.resolve(manifest.capability)
+      : createLocalApprovalVerifier(
+          manifest,
+          join(
+            userInfo().homedir,
+            '.jobscout',
+            'groq-evaluation-approval.json',
+          ),
+        );
   let transport;
   if ('transport' in manifest) {
     const ca = new X509Certificate(manifest.transport.ca);
@@ -287,7 +308,7 @@ export async function runEvaluationCli(
     utcNow: () => Date.now(),
     signal,
     verifyTarget: () => verifyStore(manifest, env, signal),
-    verifyCapability: currentCapability,
+    verifyCapability,
     readInputs: (deadlineMs) =>
       loadHeldOutScreeningInputs(
         {
@@ -299,9 +320,7 @@ export async function runEvaluationCli(
       ),
     loadCredential: () =>
       Promise.resolve(
-        'signature' in manifest
-          ? (env[manifest.capability.credentialRef] ?? '')
-          : 'synthetic-controlled-credential',
+        live ? (env.GROQ_API_KEY ?? '') : 'synthetic-controlled-credential',
       ),
     wait: (delayMs, abort) => wait(delayMs, undefined, { signal: abort }),
     ...(transport ? { offlineTransport: transport } : {}),

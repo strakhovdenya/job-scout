@@ -1,10 +1,15 @@
 import { createHash } from 'node:crypto';
+import { mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import * as agent from '@job-scout/agent';
 import { hashIngestionJson, loadRuntimeConfig } from '@job-scout/core';
 import { createScreeningRepository } from '@job-scout/firestore';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { runDurableScreeningEvaluation } from '../../durable-evaluation.ts';
 import { loadHeldOutScreeningInputs } from '../../evaluate-catalog.ts';
+import { commandSchema } from '../../durable/admission.ts';
+import { createLocalApprovalVerifier } from '../../durable/cli.ts';
 import type { DurableScreeningCapability } from '../../durable/contracts.ts';
 import { evaluationEmulator } from './evaluation-emulator.ts';
 
@@ -44,7 +49,7 @@ it('uses the durable authorization path for verified live composition without co
     model: 'openai/gpt-oss-20b',
     maxInputTokens: 7_000,
     maxCompletionTokens: 192,
-  };
+  } as const;
   const manifest = {
     datasetId: target.datasetId,
     campaignId: 'live-branch-offline-proof',
@@ -110,11 +115,23 @@ it('uses the durable authorization path for verified live composition without co
     expect(controls.offlineTransport).toBeUndefined();
     expect(controls.credential).toBe(credential);
     expect(prepared.request.bodyBytes).toBeGreaterThan(profile.maxInputTokens);
+    const dispatch = { started: false };
     await controls.authorizeAndStart((permit) => {
       expect(permit.isCurrent()).toBe(true);
+      dispatch.started = true;
       simulatedStart();
       return true;
     });
+    if (!dispatch.started) {
+      return {
+        kind: 'unresolved',
+        reason: 'cancelled',
+        delivery: 'unsent',
+        usage: null,
+        rawOutcome: null,
+        cleanup: 'closed',
+      };
+    }
     const observed = await db
       .collection('screeningAttempts')
       .where('entry.state', '==', 'authorized')
@@ -131,7 +148,7 @@ it('uses the durable authorization path for verified live composition without co
     };
   });
   const command = {
-    target: 'evaluation',
+    target: 'evaluation' as const,
     manifest,
     logicalCommandId: 'first-command',
     commandLimit: {
@@ -141,20 +158,68 @@ it('uses the durable authorization path for verified live composition without co
       combinedTokens: 7_192,
     },
   };
+  const approvalStore = {
+    processId: target.store.processId,
+    volumeId: target.store.volumeId,
+    hubPort: Number(new URL(target.store.hubUrl).port),
+    continuity: target.store.continuity,
+  };
+  const directory = await mkdtemp(join(tmpdir(), 'jobscout-live-approval-'));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const approvalFile = join(directory, 'approval.json');
+  const { logicalCommandId: _, ...approvedCommand } = command;
+  const approval = JSON.stringify({
+    command: approvedCommand,
+    store: approvalStore,
+    capability,
+  });
+  const verifyCapability = createLocalApprovalVerifier(
+    { command: commandSchema.parse(command), store: approvalStore },
+    approvalFile,
+  );
   const effects = {
     ...clock,
     verifyTarget: () => Promise.resolve(target),
-    verifyCapability: () => Promise.resolve(capability),
+    verifyCapability,
     readInputs: () => Promise.resolve(catalog),
     loadCredential: vi.fn(() => Promise.resolve(credential)),
     wait: () => Promise.resolve(),
   };
+  expect(await runDurableScreeningEvaluation(command, effects)).toEqual({
+    kind: 'refused',
+    reason: 'capability_refused',
+  });
+  expect(effects.loadCredential).not.toHaveBeenCalled();
+  await writeFile(approvalFile, approval, 'utf8');
   const before = await runDurableScreeningEvaluation(command, {
     ...effects,
     loadCredential: () => Promise.resolve('different-synthetic-key'),
   });
   expect(before).toEqual({ kind: 'refused', reason: 'credential_refused' });
   expect(adapter).not.toHaveBeenCalled();
+  const withoutApproval = await runDurableScreeningEvaluation(
+    { ...command, logicalCommandId: 'revoked-command' },
+    {
+      ...effects,
+      async verifyCapability() {
+        const authorized = await db
+          .collection('screeningAttempts')
+          .where('entry.state', '==', 'authorized')
+          .get();
+        if (!authorized.empty) {
+          await unlink(approvalFile);
+        }
+        return verifyCapability();
+      },
+    },
+  );
+  expect(withoutApproval).toMatchObject({
+    kind: 'completed',
+    trace: { metrics: { observedStarts: 0, possibleStarts: 0 } },
+  });
+  expect(simulatedStart).not.toHaveBeenCalled();
+  await writeFile(approvalFile, approval, 'utf8');
+  utc += 1_100;
   const result = await runDurableScreeningEvaluation(
     { ...command, logicalCommandId: 'verified-command' },
     effects,
@@ -190,5 +255,5 @@ it('uses the durable authorization path for verified live composition without co
     .get();
   expect(deferredRows.size).toBe(1);
   expect(deferredRows.docs[0]?.get('attempts')).toEqual([]);
-  expect(adapter).toHaveBeenCalledOnce();
+  expect(adapter).toHaveBeenCalledTimes(2);
 }, 90_000);

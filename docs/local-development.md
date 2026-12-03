@@ -180,29 +180,34 @@ and conservative charges. Exit `0` means all cases have accepted decisions,
 
 The separately authorized B2 run can use the same command with
 `JOBSCOUT_ENV=local`, `JOBSCOUT_PROVIDER_MODE=live_integration`, positive
-runtime AI budgets and an independently signed synthetic permit. The operator
-provisions the owner's Ed25519 public key as
-`~/.jobscout/groq-evaluation-authority.pem` outside the manifest. The live
-manifest uses `signature` in place of `transport`. The unpadded base64url
-signature covers the canonical UTF-8 JSON tuple
-`["jobscout-groq-synthetic-permit-v1", payload]`, where `payload` is the
-validated manifest excluding `signature`. Include `store.continuity` in the
-signed payload.
+runtime AI budgets and the owner's separate local approval. The live execution
+manifest contains `command`, `store` and optional `catalogRoot`. The CLI
+reads the approval from `~/.jobscout/groq-evaluation-approval.json` in the
+operating-system account's home directory. Keep this file and its directory
+under the owner's control and outside Git. The CLI rereads the file before
+credential access and dispatch. A change detected at revalidation blocks
+further dispatch by that run.
 
-The signed capability binds the command limits and frozen campaign to the
-Groq route and model, approved credential fingerprint, independently verified
-free-only and dedicated scope evidence, meter IDs, windows and safety margins,
-ledger generation, metering policy, approval and validity. Meter balances
-require explicit enrollment using the verified headroom. Both the permit and
-the ledger must cover requests and the full token bound through combined or
-split meters. Include every additional verified account and model meter.
-The real credential is
-read after reservation and checked against the signed fingerprint. The
-physical byte ceiling and the independently established input and completion
-token ceilings are separate. B2 supplies current evidence that the token bounds
-cover the full input, schema and provider framing, including counted reasoning
-in the completion bound. The offline fixture profiles establish controlled
-accounting only.
+The approval contains `command` with the exact `target`, `manifest` and
+`commandLimit` from the execution manifest, the same `store` and optional
+`catalogRoot`, and the separately established `capability`. It applies to
+successive logical command IDs within that exact scope and validity period.
+The capability records `role` (`evaluation`), `mode` (`live_integration`),
+the dataset, campaign, model profile, exact Groq origin and path, owner approval
+reference, issuance and validity dates in UTC milliseconds, and the independent
+free-only, exclusive scope and metering evidence references. It also identifies
+the quota scope, ledger generation, clock and token policy, meter IDs, units,
+windows and safety margins, and the `GROQ_API_KEY` reference and approved
+credential fingerprint. Use independently verified values for all of these
+fields. Enroll the ledger separately with verified headroom and the same
+account and model meters. Cover requests and the full token bound through
+combined or split meters.
+
+The CLI reads the credential after reservation and checks it against the
+approved fingerprint. The physical byte ceiling and the independently
+established input and completion token ceilings are separate. B2 supplies
+current evidence that the token bounds cover the full input, schema and
+provider framing, including counted reasoning in the completion bound.
 
 ## Verification and troubleshooting
 
