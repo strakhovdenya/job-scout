@@ -40,4 +40,6 @@ export {
   type GroqOfflineTransport,
   type GroqPhysicalStart,
   type GroqScreeningProfile,
+  type GroqScreeningResult,
+  type PreparedGroqScreeningAttempt,
 } from './groq-model.ts';

@@ -5,6 +5,7 @@ import {
   type LanguageClaim,
   type Result,
   type ScreeningDecisionV2,
+  type ScreeningOutcome,
 } from '@job-scout/core';
 import {
   catalogProblem,
@@ -192,6 +193,116 @@ function scoreTechnical(
     }
   }
   return recognized.size;
+}
+
+interface DurableScoreRow {
+  caseId: EvaluationLabelsV1['cases'][number]['caseId'];
+  outcome: ScreeningOutcome | 'pending' | 'deferred' | 'failed' | 'refused';
+  decision: ScreeningDecisionV2 | null;
+  first?: { outcome: ScreeningOutcome | null };
+}
+
+export function scoreDurableProjection(
+  rows: readonly DurableScoreRow[],
+  labels: EvaluationLabelsV1,
+  adjudication: EvaluationAdjudicationV1,
+) {
+  if (!joinedHeader(labels, adjudication)) {
+    return null;
+  }
+  const observed = indexRows(rows);
+  const opinions = indexRows(adjudication.cases);
+  const matrix = {
+    worth_exploring: zeroColumns(),
+    maybe: zeroColumns(),
+    skip: zeroColumns(),
+  };
+  const semantics = zeroSemanticCounts();
+  let reviewable = 0;
+  let firstReviewable = 0;
+  let rawSkips = 0;
+  let rawUnknown = 0;
+  let criticalFalseSkips = 0;
+  let finalWorthExploring = 0;
+  let referenceWorthExploring = 0;
+  let technicalRequired = 0;
+  let technicalRecognized = 0;
+  if (observed.size !== rows.length || opinions.size !== labels.cases.length) {
+    return null;
+  }
+  for (const reference of labels.cases) {
+    const row = observed.get(reference.caseId);
+    const opinion = opinions.get(reference.caseId);
+    if (!opinion || reference.kind !== 'decision') {
+      return null;
+    }
+    const annotations = new Set(reference.technical.map(({ id }) => id));
+    if (
+      opinion.claims.some(
+        ({ annotationId }) =>
+          annotationId !== null && !annotations.has(annotationId),
+      )
+    ) {
+      return null;
+    }
+    const outcome = row?.outcome ?? 'missing';
+    matrix[reference.outcome][outcome] += 1;
+    finalWorthExploring += Number(outcome === 'worth_exploring');
+    referenceWorthExploring += Number(reference.outcome === 'worth_exploring');
+    if (reference.outcome !== 'skip') {
+      reviewable += 1;
+      criticalFalseSkips += Number(reference.critical && outcome === 'skip');
+      if (row?.first) {
+        firstReviewable += 1;
+        rawSkips += Number(row.first.outcome === 'skip');
+        rawUnknown += Number(row.first.outcome === null);
+      }
+    }
+    if (reference.critical && row?.decision) {
+      scoreSemanticStage(
+        semantics,
+        row.decision.languages,
+        row.decision.eligibility,
+        opinion,
+      );
+    }
+    if (reference.measureTechnical) {
+      technicalRequired += annotations.size;
+      const observedClaims = new Set(
+        row?.decision?.technical.map(canonicalIngestionJson),
+      );
+      const recognized = new Set(
+        opinion.claims
+          .filter(
+            ({ actual, verdict }) =>
+              verdict === 'correct' &&
+              observedClaims.has(canonicalIngestionJson(actual)),
+          )
+          .map(({ annotationId }) => annotationId),
+      );
+      technicalRecognized += recognized.size;
+    }
+  }
+  return {
+    matrix,
+    criticalFalseSkips,
+    criticalLanguageEligibility: semantics,
+    finalFalseSkip: ratio(
+      matrix.worth_exploring.skip + matrix.maybe.skip,
+      reviewable,
+    ),
+    rawFalseSkip: ratio(rawSkips, firstReviewable),
+    rawFalseSkipUpperBound: ratio(rawSkips + rawUnknown, firstReviewable),
+    worthExploringPrecision: ratio(
+      matrix.worth_exploring.worth_exploring,
+      finalWorthExploring,
+    ),
+    worthExploringRecall: ratio(
+      matrix.worth_exploring.worth_exploring,
+      referenceWorthExploring,
+    ),
+    technicalRecognition: ratio(technicalRecognized, technicalRequired),
+  };
 }
 
 export function scoreScreeningEvaluation(

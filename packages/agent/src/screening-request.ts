@@ -113,9 +113,11 @@ export function screeningRequestContract<
       }),
     );
 
-  function admit(
-    basis: ScreeningBasisV1,
-  ): Result<ScreeningAdmission<ModelVisibleRequest<Model, Agent>, Version>> {
+  function prepare(basis: ScreeningBasisV1): Result<{
+    envelope: ModelVisibleRequest<Model, Agent>;
+    canonical: string;
+    requestBytes: number;
+  }> {
     if (!recognizesScreeningBasis(basis)) {
       return {
         kind: 'unresolved',
@@ -138,13 +140,25 @@ export function screeningRequestContract<
         labels: { adk_agent_name: agentName },
       },
     };
-    const requestBytes = Buffer.byteLength(canonicalIngestionJson(envelope));
+    const canonical = canonicalIngestionJson(envelope);
+    const requestBytes = Buffer.byteLength(canonical);
     if (requestBytes > requestLimit) {
       return {
         kind: 'unresolved',
         problem: { code: 'request_too_large', field: 'request' },
       };
     }
+    return { kind: 'ok', value: { envelope, canonical, requestBytes } };
+  }
+
+  function admit(
+    basis: ScreeningBasisV1,
+  ): Result<ScreeningAdmission<ModelVisibleRequest<Model, Agent>, Version>> {
+    const prepared = prepare(basis);
+    if (prepared.kind !== 'ok') {
+      return prepared;
+    }
+    const { envelope, requestBytes } = prepared.value;
     return {
       kind: 'ok',
       value: {
@@ -156,7 +170,7 @@ export function screeningRequestContract<
       },
     };
   }
-  return { schema, admit };
+  return { schema, admit, prepare };
 }
 
 const v1Contract = screeningRequestContract(
@@ -190,12 +204,17 @@ export function pairedRequest(
   return admitted.get(request) === basis && recognizesScreeningBasis(basis);
 }
 
-export function capturedRequestHash(
+interface CapturedModelRequest {
+  model: LlmRequest['model'];
+  stream: boolean | undefined;
+  contents: LlmRequest['contents'];
+  config: LlmRequest['config'];
+}
+
+export function capturedRequest(
   request: LlmRequest,
   stream: boolean | undefined,
-  expected: ScreeningAdmission<ModelVisibleRequest<string, string>, string>,
-  schema: z.ZodType,
-): string | undefined {
+): CapturedModelRequest | undefined {
   const requestKeys = new Set([
     'model',
     'contents',
@@ -220,12 +239,21 @@ export function capturedRequestHash(
   ) {
     return undefined;
   }
-  const captured = schema.safeParse({
+  return {
     model: request.model,
     stream,
     contents: request.contents,
     config: request.config,
-  });
+  };
+}
+
+export function capturedRequestHash(
+  request: LlmRequest,
+  stream: boolean | undefined,
+  expected: ScreeningAdmission<ModelVisibleRequest<string, string>, string>,
+  schema: z.ZodType,
+): string | undefined {
+  const captured = schema.safeParse(capturedRequest(request, stream));
   if (!captured.success) {
     return undefined;
   }

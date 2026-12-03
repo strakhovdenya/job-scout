@@ -1,100 +1,166 @@
-import type { LlmRequest } from '@google/adk';
-import type {
-  ModelScreeningResultV2,
-  Result,
-  ScreeningBasisV1,
-  ScreeningCharge,
-  ScreeningDecisionV2,
+import { createHash } from 'node:crypto';
+import {
+  freezeScreeningData,
+  hashIngestionJson,
+  modelScreeningWireShapeV2,
+  type Result,
+  type ScreeningBasisV1,
 } from '@job-scout/core';
+import { z } from 'zod';
+import { runGroqAdk } from './screening-transport/groq-adk.ts';
+import {
+  groqAuthority,
+  groqHeaders,
+  groqModel,
+  groqPath,
+} from './screening-transport/groq-https.ts';
+import {
+  screeningBindingV2,
+  screeningInstructionVersionV2,
+} from './screening-v2.ts';
 
-export interface GroqScreeningProfile {
-  readonly model: string;
-  readonly maxCompletionTokens: number;
-  readonly maxInputTokens: number;
-}
+import type {
+  GroqCapture,
+  GroqScreeningControls,
+  GroqScreeningProfile,
+  GroqScreeningResult,
+  PreparedGroqScreeningAttempt,
+} from './screening-transport/groq-contracts.ts';
+export type {
+  GroqCapture,
+  GroqOfflineTransport,
+  GroqPhysicalStart,
+  GroqRequestDescriptor,
+  GroqScreeningControls,
+  GroqScreeningProfile,
+  GroqScreeningResult,
+  GroqStartPermit,
+  PreparedGroqScreeningAttempt,
+} from './screening-transport/groq-contracts.ts';
 
-export interface GroqCapture {
-  readonly model: string;
-  readonly stream: false;
-  readonly contents: LlmRequest['contents'];
-  readonly config: LlmRequest['config'];
-}
+const profileSchema = z.strictObject({
+  model: z.literal(groqModel),
+  maxInputTokens: z.int().positive(),
+  maxCompletionTokens: z.int().positive(),
+});
+const binding = screeningBindingV2(groqModel);
+const { $schema: _schemaDialect, ...wireSchema } = z.toJSONSchema(
+  modelScreeningWireShapeV2,
+  { target: 'draft-7' },
+);
 
-export interface GroqRequestDescriptor {
-  readonly method: 'POST';
-  readonly origin: string;
-  readonly path: string;
-  readonly model: string;
-  readonly bodySha256: string;
-  readonly bodyBytes: number;
-}
-
-declare const preparedGroqBrand: unique symbol;
-
-export interface PreparedGroqScreeningAttempt {
-  readonly [preparedGroqBrand]: true;
-  readonly request: GroqRequestDescriptor;
-  readonly expectedCapture: GroqCapture;
-  readonly captureSha256: string;
-  readonly instructionVersion: string;
-  readonly charge: ScreeningCharge;
-}
-
-export interface GroqPhysicalStart extends GroqRequestDescriptor {
-  readonly address: string;
-}
-
-export interface GroqOfflineTransport {
-  readonly port: number;
-  readonly ca: string;
-  readonly resolve: (hostname: string, signal: AbortSignal) => Promise<string>;
-  readonly observeStart: (request: GroqPhysicalStart) => void;
-}
-
-export interface GroqStartPermit {
-  readonly signal: AbortSignal;
-  readonly expiresAtMs: number;
-  readonly isCurrent: () => boolean;
-}
-
-export interface GroqScreeningControls {
+interface GroqBinding {
   readonly basis: ScreeningBasisV1;
-  readonly signal: AbortSignal;
-  readonly now: () => number;
-  readonly executionDeadlineMs: number;
-  readonly cleanupDeadlineMs: number;
-  readonly credential: string;
-  readonly offlineTransport?: GroqOfflineTransport;
-  readonly authorizeAndStart: (
-    start: (permit: GroqStartPermit) => boolean,
-  ) => Promise<void>;
+  readonly body: Buffer;
+  readonly canonicalCapture: string;
 }
 
-interface GroqDeliveryEvidence {
-  readonly delivery: 'unsent' | 'possible' | 'responded';
-  readonly usage: ScreeningCharge | null;
-  readonly rawOutcome: ModelScreeningResultV2['outcome'] | null;
-  readonly cleanup: 'not_started' | 'closed' | 'uncertain';
-  readonly retryAfterMs?: number;
-}
-
-export type GroqScreeningResult = GroqDeliveryEvidence &
-  (
-    | { readonly kind: 'accepted'; readonly decision: ScreeningDecisionV2 }
-    | { readonly kind: 'refused' }
-    | { readonly kind: 'unresolved'; readonly reason: string }
-  );
+const preparedBindings = new WeakMap<
+  PreparedGroqScreeningAttempt,
+  GroqBinding
+>();
 
 export function prepareGroqScreeningAttempt(
-  _basis: ScreeningBasisV1,
-  _profile: GroqScreeningProfile,
+  basis: ScreeningBasisV1,
+  profile: GroqScreeningProfile,
 ): Result<PreparedGroqScreeningAttempt> {
-  throw new Error('B1 Session 1 scaffold: prepareGroqScreeningAttempt');
+  const parsed = profileSchema.safeParse(profile);
+  if (!parsed.success) {
+    return {
+      kind: 'unresolved',
+      problem: { code: 'binding_mismatch', field: 'request' },
+    };
+  }
+  const capture = binding.prepare(basis);
+  if (capture.kind !== 'ok') {
+    return capture;
+  }
+  const { envelope, canonical } = capture.value;
+  const { maxCompletionTokens, maxInputTokens } = parsed.data;
+  const body = Buffer.from(
+    JSON.stringify({
+      model: groqModel,
+      stream: false,
+      n: 1,
+      temperature: 0.6,
+      top_p: 1,
+      reasoning_effort: 'low',
+      include_reasoning: false,
+      max_completion_tokens: maxCompletionTokens,
+      messages: [
+        { role: 'system', content: binding.instruction },
+        { role: 'user', content: envelope.contents[0].parts[0].text },
+      ],
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'screening_v2', strict: true, schema: wireSchema },
+      },
+    }),
+  );
+  const combinedTokens = maxInputTokens + maxCompletionTokens;
+  if (
+    body.length > 64 * 1024 ||
+    body.length > maxInputTokens ||
+    !Number.isSafeInteger(combinedTokens)
+  ) {
+    return {
+      kind: 'unresolved',
+      problem: { code: 'request_too_large', field: 'request' },
+    };
+  }
+  const bodySha256 = createHash('sha256').update(body).digest('hex');
+  const captureSha256 = createHash('sha256').update(canonical).digest('hex');
+  const origin = 'https://' + groqAuthority;
+  const identitySha256 = hashIngestionJson([
+    'groq-screening-wire-v1',
+    screeningInstructionVersionV2,
+    'POST',
+    origin,
+    groqPath,
+    groqModel,
+    groqHeaders(body.length),
+    bodySha256,
+    captureSha256,
+  ]);
+  const prepared = freezeScreeningData({
+    request: {
+      method: 'POST',
+      origin,
+      path: groqPath,
+      model: groqModel,
+      bodySha256,
+      bodyBytes: body.length,
+      identitySha256,
+    },
+    expectedCapture: JSON.parse(canonical) as GroqCapture,
+    captureSha256,
+    instructionVersion: screeningInstructionVersionV2,
+    charge: {
+      requests: 1,
+      inputTokens: maxInputTokens,
+      completionTokens: maxCompletionTokens,
+      combinedTokens,
+    },
+  }) as PreparedGroqScreeningAttempt;
+  preparedBindings.set(prepared, { basis, body, canonicalCapture: canonical });
+  return { kind: 'ok', value: prepared };
 }
 
-export function runGroqScreeningAttempt(
-  _prepared: PreparedGroqScreeningAttempt,
-  _controls: GroqScreeningControls,
+export async function runGroqScreeningAttempt(
+  prepared: PreparedGroqScreeningAttempt,
+  controls: GroqScreeningControls,
 ): Promise<GroqScreeningResult> {
-  throw new Error('B1 Session 1 scaffold: runGroqScreeningAttempt');
+  const state = preparedBindings.get(prepared);
+  if (state?.basis !== controls.basis) {
+    return {
+      kind: 'unresolved',
+      reason: 'binding_mismatch',
+      delivery: 'unsent',
+      usage: null,
+      rawOutcome: null,
+      cleanup: 'not_started',
+    };
+  }
+  preparedBindings.delete(prepared);
+  return runGroqAdk(prepared, state, binding, { ...controls });
 }
