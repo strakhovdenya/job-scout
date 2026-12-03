@@ -13,6 +13,7 @@
     "dev": "node --conditions=@job-scout/source --env-file=../../config/local.env --env-file-if-exists=../../.env --import ../../scripts/require-local.ts --watch src/main.ts",
     "ingest": "node --conditions=@job-scout/source --env-file=../../config/local.env --env-file-if-exists=../../.env --import ../../scripts/require-local.ts src/ingestion/fixture-cli.ts",
     "eval:screening": "node --conditions=@job-scout/source src/screening/evaluate-cli.ts",
+    "screening:evaluate": "node --conditions=@job-scout/source src/screening/durable-evaluation-cli.ts",
     "start:local": "node --conditions=@job-scout/source --env-file=../../config/local.env --env-file-if-exists=../../.env --import ../../scripts/require-local.ts src/main.ts",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json",

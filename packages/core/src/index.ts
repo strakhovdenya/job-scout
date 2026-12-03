@@ -119,3 +119,9 @@ export {
   type ScreeningDecisionV2,
 } from './screening/decision-v2.ts';
 export { compareScreeningText } from './screening/candidate-profile.ts';
+export type {
+  ScreeningAllowance,
+  ScreeningCharge,
+  ScreeningMeterUnit,
+  ScreeningMeterWindow,
+} from './screening/quota.ts';
