@@ -193,7 +193,10 @@ The signed capability binds the command limits and frozen campaign to the
 Groq route and model, approved credential fingerprint, independently verified
 free-only and dedicated scope evidence, meter IDs, windows and safety margins,
 ledger generation, metering policy, approval and validity. Meter balances
-require explicit enrollment using the verified headroom. The real credential is
+require explicit enrollment using the verified headroom. Both the permit and
+the ledger must cover requests and the full token bound through combined or
+split meters. Include every additional verified account and model meter.
+The real credential is
 read after reservation and checked against the signed fingerprint. The
 physical byte ceiling and the independently established input and completion
 token ceilings are separate. B2 supplies current evidence that the token bounds

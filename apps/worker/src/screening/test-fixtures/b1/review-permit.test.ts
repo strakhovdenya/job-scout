@@ -153,6 +153,26 @@ it('requires local live admission and an exact meter policy before credentials c
       meters: allowance.meters.slice(1),
     }),
   ).toBe(false);
+  const splitMeters = capability.meters.filter(
+    ({ unit }) => unit !== 'combinedTokens',
+  );
+  expect(
+    await getAdmission(command, {
+      ...effects,
+      verifyCapability: () =>
+        Promise.resolve({ ...capability, meters: splitMeters }),
+    }),
+  ).toMatchObject({ capability: { mode: 'live_integration' } });
+  expect(
+    await getAdmission(command, {
+      ...effects,
+      verifyCapability: () =>
+        Promise.resolve({
+          ...capability,
+          meters: splitMeters.filter(({ unit }) => unit !== 'completionTokens'),
+        }),
+    }),
+  ).toBeNull();
   expect(
     await getAdmission(command, {
       ...effects,

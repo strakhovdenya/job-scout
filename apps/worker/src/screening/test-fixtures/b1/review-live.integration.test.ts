@@ -1,10 +1,6 @@
 import { createHash } from 'node:crypto';
 import * as agent from '@job-scout/agent';
-import {
-  hashIngestionJson,
-  loadRuntimeConfig,
-  screeningMeterUnits,
-} from '@job-scout/core';
+import { hashIngestionJson, loadRuntimeConfig } from '@job-scout/core';
 import { createScreeningRepository } from '@job-scout/firestore';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { runDurableScreeningEvaluation } from '../../durable-evaluation.ts';
@@ -59,7 +55,8 @@ it('uses the durable authorization path for verified live composition without co
   };
   const store = createScreeningRepository(target, clock);
   onTestFinished(() => store.dispose());
-  const meters = screeningMeterUnits.map((unit) => ({
+  const units = ['requests', 'combinedTokens'] as const;
+  const meters = units.map((unit) => ({
     id: 'verified-' + unit,
     unit,
     startsAtMs: utc,

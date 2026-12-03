@@ -80,6 +80,19 @@ const meterSchema = z
     remaining: quantity,
   })
   .refine(({ startsAtMs, endsAtMs }) => startsAtMs < endsAtMs);
+
+export function hasScreeningMeterCoverage(
+  meters: readonly Pick<ScreeningMeterWindow, 'id' | 'unit'>[],
+): boolean {
+  const units = new Set(meters.map(({ unit }) => unit));
+  return (
+    new Set(meters.map(({ id }) => id)).size === meters.length &&
+    units.has('requests') &&
+    (units.has('combinedTokens') ||
+      (units.has('inputTokens') && units.has('completionTokens')))
+  );
+}
+
 export const screeningAllowanceSchema = z
   .strictObject({
     scopeId: screeningQuotaIdSchema,
@@ -87,13 +100,7 @@ export const screeningAllowanceSchema = z
     nextEligibleAtMs: screeningQuotaTimeSchema,
     meters: z.array(meterSchema).min(1).max(32),
   })
-  .refine(
-    ({ meters }) =>
-      new Set(meters.map(({ id }) => id)).size === meters.length &&
-      screeningMeterUnits.every((unit) =>
-        meters.some((meter) => meter.unit === unit),
-      ),
-  );
+  .refine(({ meters }) => hasScreeningMeterCoverage(meters));
 
 export const emptyScreeningCharge: ScreeningCharge = Object.freeze({
   requests: 0,

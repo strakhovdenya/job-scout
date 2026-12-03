@@ -124,6 +124,7 @@ export {
   completeScreeningCharge,
   emptyScreeningCharge,
   fitsScreeningCharge,
+  hasScreeningMeterCoverage,
   retainedScreeningCharge,
   screeningAllowanceSchema,
   screeningAttemptReceiptSchema,

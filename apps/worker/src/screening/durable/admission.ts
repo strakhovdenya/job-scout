@@ -1,4 +1,5 @@
 import {
+  hasScreeningMeterCoverage,
   candidateProfileSchema,
   hashIngestionJson,
   screeningBoundSchema,
@@ -84,10 +85,7 @@ export const liveCapabilitySchema = offlineCapabilitySchema
     ({ issuedAtMs, validFromMs, expiresAtMs, meters }) =>
       issuedAtMs <= validFromMs &&
       validFromMs < expiresAtMs &&
-      new Set(meters.map(({ id }) => id)).size === meters.length &&
-      screeningMeterUnits.every((unit) =>
-        meters.some((meter) => meter.unit === unit),
-      ),
+      hasScreeningMeterCoverage(meters),
   );
 
 export const capabilitySchema = z.discriminatedUnion('mode', [
