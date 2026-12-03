@@ -58,6 +58,33 @@ const contract = screeningRequestContract(
   outputSchema,
 );
 
+interface ProviderScreeningBindingV2 {
+  agentName: typeof agentName;
+  instruction: string;
+  outputSchema: ReturnType<typeof zodObjectToSchema>;
+  prepare(basis: ScreeningBasisV1): Result<{
+    envelope: ModelVisibleRequest<string, typeof agentName>;
+    canonical: string;
+    requestBytes: number;
+  }>;
+}
+
+export function screeningBindingV2(model: string): ProviderScreeningBindingV2 {
+  const { prepare } = screeningRequestContract(
+    model,
+    agentName,
+    screeningInstructionVersionV2,
+    instruction,
+    outputSchema,
+  );
+  return {
+    agentName,
+    instruction,
+    outputSchema,
+    prepare,
+  };
+}
+
 declare const v2RequestBrand: unique symbol;
 type AdmittedScreeningRequestV2 = Readonly<{
   [v2RequestBrand]: true;

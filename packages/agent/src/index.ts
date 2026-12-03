@@ -34,3 +34,12 @@ export {
   screeningScriptV2Schema,
   type ScreeningScriptV2,
 } from './screening-v2.ts';
+export {
+  prepareGroqScreeningAttempt,
+  runGroqScreeningAttempt,
+  type GroqOfflineTransport,
+  type GroqPhysicalStart,
+  type GroqScreeningProfile,
+  type GroqScreeningResult,
+  type PreparedGroqScreeningAttempt,
+} from './groq-model.ts';

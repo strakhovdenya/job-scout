@@ -141,6 +141,22 @@ function openCatalog(root: string, time: CatalogWindow) {
   };
 }
 
+export async function loadHeldOutScreeningInputs(
+  time: CatalogWindow,
+  root = fixedCheckout,
+) {
+  const { evaluationInputsSchema } =
+    await import('./evaluation-catalog-contracts.ts');
+  const read = openCatalog(root, time);
+  const profile = await read('profile.json', 64 * KiB, candidateProfileSchema);
+  const inputs = await read(
+    'held-out.inputs.json',
+    4 * MiB,
+    evaluationInputsSchema,
+  );
+  return { profile, inputs };
+}
+
 export async function loadScreeningCatalog(
   cohort: unknown,
   time: CatalogWindow,

@@ -120,6 +120,95 @@ qualification require separate evaluation. The Worker container smoke test
 exercises the existing compiled `dist/main.js` entry. Use the source-mode
 command above to exercise the evaluator.
 
+### Durable synthetic evaluation
+
+The durable evaluator uses the held-out synthetic catalog and an isolated Firestore
+Emulator with project `demo-job-scout-eval` and host `127.0.0.1:8082`. Set
+`JOBSCOUT_ENV=test`, `JOBSCOUT_PROVIDER_MODE=offline`,
+`GOOGLE_CLOUD_PROJECT=demo-job-scout-eval`, and
+`FIRESTORE_EMULATOR_HOST=127.0.0.1:8082`. Set `METADATA_SERVER_DETECTION=none` for
+the SDK. Start the local Emulator image with a disposable writable layer, a
+loopback-only Firestore port, and a separately published loopback Hub port.
+The evaluator uses Docker's default local context to verify the container image, process ID, container ID, project,
+port bindings, Hub inventory, and Emulator response before opening Firestore.
+
+```sh
+pnpm screening:evaluate --target evaluation --manifest /private/evaluation.json
+node apps/worker/dist/screening/durable-evaluation-cli.js --target evaluation --manifest /private/evaluation.json
+```
+
+The private JSON file contains these fields.
+
+| Field         | Contents                                                                                                                                                                                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command`     | `target` set to `evaluation`, a `logicalCommandId`, a `commandLimit` containing request, input, completion, and combined token limits, and a `manifest` containing the dataset UUID, campaign ID, input digest, label-manifest digest, and exact Groq model profile. |
+| `capability`  | A dated `controlled_offline` evaluation permit for the same dataset, campaign, and profile, with `freeOnly`, scope ID, ledger generation, and UTC millisecond validity bounds.                                                                                       |
+| `store`       | The verified Docker PID as a string, the full container ID as `volumeId`, the published `hubPort`, and optionally `continuity` set to `current`, `reset`, or `restored`. Declare known storage loss with the corresponding value.                                    |
+| `transport`   | The controlled loopback HTTPS listener's port and its synthetic CA certificate.                                                                                                                                                                                      |
+| `catalogRoot` | Optional checkout directory for the fixed `fixtures/screening` catalog.                                                                                                                                                                                              |
+
+Use the trusted synthetic harness to enroll the exact scope with
+`createScreeningRepository(...).recoverAllowance(...)` and separately verified
+remaining meter balances, active windows, generation, and cooldown. Keep the
+manifest outside Git and supply the matching fixed fixture digests. Offline
+execution uses the configured loopback HTTPS listener and an empty provider and
+cloud credential environment. Execution reads the fixed inputs and synthetic
+profile. Separate scoring consumes the durable trace, frozen labels, and
+adjudication.
+
+An ordinary Worker restart against the intact registered Emulator reuses the
+same accepted results, allowance, and logical command deadline. The fixed fence
+lasts 480 seconds and the command lasts up to 420 seconds, including finalization.
+An acquisition holds the remaining storage allowance for its fence. A confirmed
+close returns the unused portion after reserving the cost of acquisition and
+close. Commands created before durable storage accounting need a fresh logical
+command ID because their unused storage credits cannot be established.
+Each case can use up to two authorized starts in a logical command and four
+across the same case identity. Retry pacing and cooldown persist across runs.
+After a started opportunity closes, a later command waits at least 60 seconds
+and respects any longer cooldown or window deferral.
+
+Keep the registered Emulator running for ordinary continuation. A known reset,
+import, replacement, or invalid ledger closes dispatch. Establish independently
+verified remaining allowance with a new ledger generation before resuming.
+An affected campaign reports any missing results as incomplete. The evaluation
+CLI accepts only the evaluation target and refuses reset arguments.
+
+The command emits aggregate outcomes, observed and possible starts, and known
+and conservative charges. Exit `0` means all cases have accepted decisions,
+`2` means the campaign is incomplete, and `1` means the command was refused.
+
+The separately authorized B2 run can use the same command with
+`JOBSCOUT_ENV=local`, `JOBSCOUT_PROVIDER_MODE=live_integration`, positive
+runtime AI budgets and the owner's separate local approval. The live execution
+manifest contains `command`, `store` and optional `catalogRoot`. The CLI
+reads the approval from `~/.jobscout/groq-evaluation-approval.json` in the
+operating-system account's home directory. Keep this file and its directory
+under the owner's control and outside Git. The CLI rereads the file before
+credential access and dispatch. A change detected at revalidation blocks
+further dispatch by that run.
+
+The approval contains `command` with the exact `target`, `manifest` and
+`commandLimit` from the execution manifest, the same `store` and optional
+`catalogRoot`, and the separately established `capability`. It applies to
+successive logical command IDs within that exact scope and validity period.
+The capability records `role` (`evaluation`), `mode` (`live_integration`),
+the dataset, campaign, model profile, exact Groq origin and path, owner approval
+reference, issuance and validity dates in UTC milliseconds, and the independent
+free-only, exclusive scope and metering evidence references. It also identifies
+the quota scope, ledger generation, clock and token policy, meter IDs, units,
+windows and safety margins, and the `GROQ_API_KEY` reference and approved
+credential fingerprint. Use independently verified values for all of these
+fields. Enroll the ledger separately with verified headroom and the same
+account and model meters. Cover requests and the full token bound through
+combined or split meters.
+
+The CLI reads the credential after reservation and checks it against the
+approved fingerprint. The physical byte ceiling and the independently
+established input and completion token ceilings are separate. B2 supplies
+current evidence that the token bounds cover the full input, schema and
+provider framing, including counted reasoning in the completion bound.
+
 ## Verification and troubleshooting
 
 ```sh
