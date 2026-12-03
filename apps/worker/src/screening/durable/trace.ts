@@ -1,8 +1,10 @@
 import { screeningInstructionVersionV2 } from '@job-scout/agent';
 import {
   addScreeningCharge,
+  completeScreeningCharge,
   emptyScreeningCharge,
   hashIngestionJson,
+  retainedScreeningCharge,
   screeningAttemptSchema,
   screeningChargeSchema,
   screeningDecisionV2Schema,
@@ -38,6 +40,7 @@ const rowSchema = z.strictObject({
   attempts: screeningAttemptSchema.array().max(4),
   accepted: screeningDecisionV2Schema.nullable(),
   nextEligibleAtMs: screeningQuotaTimeSchema.nullable(),
+  quotaDeferred: z.literal(true).optional(),
 });
 const count = z.int().nonnegative().max(240);
 const rawSchema = z.strictObject({
@@ -90,7 +93,11 @@ function outcome(row: ScreeningWorkRow): Exclude<DurableOutcome, 'missing'> {
   if (last === 'refused') {
     return 'refused';
   }
-  if (row.nextEligibleAtMs !== null || last === 'rate_limited') {
+  if (
+    row.quotaDeferred ||
+    row.nextEligibleAtMs !== null ||
+    last === 'rate_limited'
+  ) {
     return 'deferred';
   }
   return row.attempts.length > 0 ? 'unresolved' : 'pending';
@@ -123,11 +130,21 @@ function aggregate(
     for (const attempt of sent) {
       possibleStarts += 1;
       observedStarts += Number(attempt.settlement?.observedStart === true);
-      if (attempt.settlement?.usage) {
-        known = addScreeningCharge(known, attempt.settlement.usage);
+      const evidence =
+        attempt.settlement?.usage ?? attempt.settlement?.partialUsage;
+      if (evidence) {
+        const verified = completeScreeningCharge(
+          evidence,
+          emptyScreeningCharge,
+        );
+        known = addScreeningCharge(known, verified);
         conservative = addScreeningCharge(
           conservative,
-          attempt.settlement.conservativeCharge ?? emptyScreeningCharge,
+          attempt.settlement?.conservativeCharge ??
+            retainedScreeningCharge(
+              completeScreeningCharge(evidence, attempt.charge),
+              verified,
+            ),
         );
       } else {
         conservative = addScreeningCharge(conservative, attempt.charge);
@@ -232,14 +249,27 @@ export function scoreDurableTrace(
         (acceptedReceipt?.kind !== 'accepted' ||
           hashIngestionJson(acceptedReceipt.decision) !==
             hashIngestionJson(decision))) ||
-      row.attempts.some((attempt, index) => attempt.ordinal !== index + 1) ||
+      row.attempts.some(
+        (attempt, index) =>
+          attempt.ordinal !== index + 1 ||
+          (attempt.state === 'settled') !==
+            (attempt.settlement !== undefined) ||
+          (attempt.state !== 'settled' && index !== row.attempts.length - 1) ||
+          (attempt.settlement?.delivery === 'unsent' &&
+            (attempt.settlement.observedStart === true ||
+              attempt.settlement.usage !== null ||
+              attempt.settlement.partialUsage !== undefined)),
+      ) ||
       (decision &&
         hashIngestionJson(decision.basis) !==
           hashIngestionJson(row.identity.basis))
     ) {
       return rejected;
     }
-    validatedResponses += accepted.length;
+    validatedResponses += row.attempts.filter(
+      ({ settlement }) =>
+        settlement?.validatedResponse ?? settlement?.kind === 'accepted',
+    ).length;
     const initial = row.attempts.find(possible);
     const state = outcome(row);
     const column =

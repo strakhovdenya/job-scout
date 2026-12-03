@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   prepareGroqScreeningAttempt,
   runGroqScreeningAttempt,
-  type GroqOfflineTransport,
+  screeningInstructionVersionV2,
   type GroqScreeningResult,
   type PreparedGroqScreeningAttempt,
 } from '@job-scout/agent';
@@ -25,6 +25,7 @@ import {
   capabilitySchema,
   durableCampaignDigest,
   getAdmission,
+  matchesAllowance,
 } from './admission.ts';
 import { buildDurableTrace } from './trace.ts';
 import type {
@@ -34,6 +35,8 @@ import type {
 } from './contracts.ts';
 
 type Admission = NonNullable<Awaited<ReturnType<typeof getAdmission>>>;
+const workCutoff = (lease: ScreeningLease) =>
+  Math.min(lease.expiresAtMs, lease.commandDeadlineMs - 5_000);
 interface Work {
   basis: ScreeningBasisV1;
   prepared: PreparedGroqScreeningAttempt;
@@ -45,6 +48,8 @@ function settlementOf(result: GroqScreeningResult): ScreeningSettlement {
   const {
     delivery,
     usage,
+    partialUsage,
+    validatedResponse,
     rawOutcome,
     retryAfterMs,
     observedStart,
@@ -53,6 +58,8 @@ function settlementOf(result: GroqScreeningResult): ScreeningSettlement {
   const evidence = {
     delivery,
     usage,
+    ...(partialUsage ? { partialUsage } : {}),
+    ...(validatedResponse === undefined ? {} : { validatedResponse }),
     rawOutcome,
     ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
     ...(observedStart === undefined ? {} : { observedStart }),
@@ -85,13 +92,24 @@ async function registerCampaign(
   effects: DurableScreeningEffects,
   lease: ScreeningLease,
 ) {
-  const catalog = await admittedInputs(effects);
+  const cutoff = workCutoff(lease);
+  const catalog = await admittedInputs(
+    effects,
+    Math.min(cutoff, effects.now() + 5_000),
+  );
   if (!catalog) {
     return null;
   }
   const { manifest } = admission.command;
+  const campaignDigest = durableCampaignDigest(
+    manifest,
+    screeningInstructionVersionV2,
+  );
   const cases: Work[] = [];
   for (const { caseId, vacancy } of catalog.inputs.cases) {
+    if (effects.now() >= cutoff || effects.signal.aborted) {
+      return null;
+    }
     const basis = prepareScreeningBasis(catalog.profile, vacancy);
     if (basis.kind !== 'ok') {
       return null;
@@ -103,10 +121,7 @@ async function registerCampaign(
     const identity = {
       caseId,
       campaignId: manifest.campaignId,
-      campaignDigest: durableCampaignDigest(
-        manifest,
-        prepared.value.instructionVersion,
-      ),
+      campaignDigest,
       caseDigest: hashIngestionJson([
         'b1-screening-case-v1',
         basis.value.input,
@@ -159,38 +174,40 @@ function executeOpportunity(
   repository: ScreeningRepository,
   admission: Admission,
   effects: DurableScreeningEffects,
-  offlineTransport: GroqOfflineTransport,
   lease: ScreeningLease,
 ) {
   const { capability } = admission;
   const capabilityDigest = hashIngestionJson(capability);
   const { signal, now, utcNow } = effects;
-  const commandCutoff = Math.min(
-    lease.expiresAtMs,
-    lease.commandDeadlineMs - 5_000,
-  );
+  const commandCutoff = workCutoff(lease);
+  const { offlineTransport } = effects;
   let credential: string | undefined;
 
   function isCurrent() {
     return admission.isCurrent() && now() < commandCutoff;
   }
 
-  async function recheck() {
+  async function recheck(deadline = commandCutoff) {
     if (!isCurrent()) {
       return false;
     }
-    const current = capabilitySchema.safeParse(
-      await boundedEffect(
-        effects.verifyCapability,
-        signal,
-        Math.min(5_000, commandCutoff - now()),
-      ),
-    );
-    return (
-      current.success &&
-      hashIngestionJson(current.data) === capabilityDigest &&
-      isCurrent()
-    );
+    try {
+      const current = capabilitySchema.safeParse(
+        await boundedEffect(
+          effects.verifyCapability,
+          signal,
+          Math.min(5_000, deadline - now()),
+        ),
+      );
+      return (
+        current.success &&
+        hashIngestionJson(current.data) === capabilityDigest &&
+        now() < deadline &&
+        isCurrent()
+      );
+    } catch {
+      return false;
+    }
   }
 
   async function pace(delay: number) {
@@ -212,7 +229,15 @@ function executeOpportunity(
     return isCurrent();
   }
 
-  return async function process(work: Work): Promise<'continue' | 'stop'> {
+  return async function process(
+    work: Work,
+  ): Promise<
+    | 'continue'
+    | 'stop'
+    | 'credential_refused'
+    | 'dispatch_uncertain'
+    | 'settlement_unconfirmed'
+  > {
     const { basis, identity } = work;
     let prepared = work.prepared;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -220,7 +245,7 @@ function executeOpportunity(
         return 'stop';
       }
       const balance = await repository.readAllowance(capability.scopeId);
-      if (balance?.generation !== capability.ledgerGeneration) {
+      if (!balance || !matchesAllowance(capability, balance)) {
         return 'stop';
       }
       if (!(await pace(Math.max(0, balance.nextEligibleAtMs - utcNow())))) {
@@ -246,8 +271,15 @@ function executeOpportunity(
         scopeId: capability.scopeId,
         ledgerGeneration: capability.ledgerGeneration,
         charge: prepared.charge,
+        ...(capability.mode === 'live_integration'
+          ? { meterPolicy: capability.meters }
+          : {}),
       });
       if (claim.kind !== 'confirmed') {
+        if (claim.kind === 'refused' && claim.reason === 'quota_exhausted') {
+          work.row = { ...work.row, quotaDeferred: true };
+          return 'stop';
+        }
         if (
           claim.kind === 'refused' &&
           ['work_unavailable', 'work_terminal', 'retry_deferred'].includes(
@@ -258,15 +290,26 @@ function executeOpportunity(
         }
         return 'stop';
       }
-      if (!(await recheck())) {
+      if (!(await recheck(executionDeadlineMs))) {
         return 'stop';
       }
-      credential ??= await boundedEffect(
-        effects.loadCredential,
-        signal,
-        Math.min(5_000, executionDeadlineMs - now()),
-      );
-      const attemptState = { authorized: false };
+      if (credential === undefined) {
+        credential = await boundedEffect(
+          effects.loadCredential,
+          signal,
+          Math.min(5_000, executionDeadlineMs - now()),
+        );
+        if (
+          capability.mode === 'live_integration' &&
+          createHash('sha256').update(credential, 'utf8').digest('hex') !==
+            capability.credentialSha256
+        ) {
+          return 'credential_refused';
+        }
+      }
+      const attemptState: {
+        permission?: 'confirmed' | 'refused' | 'uncertain';
+      } = {};
       const result = await runGroqScreeningAttempt(prepared, {
         basis,
         signal,
@@ -274,9 +317,9 @@ function executeOpportunity(
         executionDeadlineMs,
         cleanupDeadlineMs: Math.min(commandCutoff, executionDeadlineMs + 500),
         credential,
-        offlineTransport,
+        ...(offlineTransport ? { offlineTransport } : {}),
         async authorizeAndStart(start) {
-          if (now() >= executionDeadlineMs || !(await recheck())) {
+          if (!(await recheck(executionDeadlineMs))) {
             return;
           }
           const permission = await repository.markDispatchAuthorized({
@@ -284,19 +327,21 @@ function executeOpportunity(
             lease,
             identity,
             attemptId: claim.value.id,
+            deadlineMs: executionDeadlineMs,
           });
+          attemptState.permission = permission.kind;
           if (permission.kind !== 'confirmed') {
             return;
           }
-          attemptState.authorized = true;
           if (
-            !(await recheck()) ||
+            !(await recheck(executionDeadlineMs)) ||
             !(await repository.confirmDispatch({
               lease,
               identity,
               attemptId: claim.value.id,
               scopeId: capability.scopeId,
               ledgerGeneration: capability.ledgerGeneration,
+              deadlineMs: executionDeadlineMs,
             }))
           ) {
             return;
@@ -307,11 +352,24 @@ function executeOpportunity(
               executionDeadlineMs,
               permission.value.authorizationUntilMs ?? 0,
             ),
-            isCurrent,
+            isCurrent: () => {
+              const utc = utcNow();
+              return (
+                isCurrent() &&
+                utc >= balance.nextEligibleAtMs &&
+                balance.meters.every(
+                  ({ startsAtMs, endsAtMs }) =>
+                    startsAtMs <= utc && utc < endsAtMs,
+                )
+              );
+            },
           });
         },
       });
-      if (!attemptState.authorized) {
+      if (attemptState.permission === 'uncertain') {
+        return 'dispatch_uncertain';
+      }
+      if (attemptState.permission !== 'confirmed') {
         return 'stop';
       }
       let settlement = settlementOf(result);
@@ -325,9 +383,10 @@ function executeOpportunity(
         identity,
         attemptId: claim.value.id,
         settlement,
+        publicationAllowed: isCurrent,
       });
       if (recorded.kind !== 'confirmed') {
-        return 'stop';
+        return 'settlement_unconfirmed';
       }
       work.row = recorded.value;
       if (
@@ -368,14 +427,14 @@ export async function executeDurableScreening(
   let outcome: DurableScreeningRun;
   try {
     const admission = await getAdmission(command, effects);
-    if (!admission || !effects.offlineTransport) {
+    if (!admission) {
       return { kind: 'refused', reason: 'capability_refused' };
     }
     repository = createScreeningRepository(admission.target, effects);
     const allowance = await repository.readAllowance(
       admission.capability.scopeId,
     );
-    if (allowance?.generation !== admission.capability.ledgerGeneration) {
+    if (!allowance || !matchesAllowance(admission.capability, allowance)) {
       return { kind: 'refused', reason: 'quota_unavailable' };
     }
     const acquired = await repository.acquire({
@@ -398,17 +457,21 @@ export async function executeDurableScreening(
       return { kind: 'refused', reason: 'campaign_refused' };
     }
     const { cases, revision } = registered;
-    const process = executeOpportunity(
-      repository,
-      admission,
-      effects,
-      effects.offlineTransport,
-      lease,
-    );
+    const process = executeOpportunity(repository, admission, effects, lease);
     for (const work of cases) {
-      if (!work.row.accepted && (await process(work)) === 'stop') {
+      if (work.row.accepted) {
+        continue;
+      }
+      const step = await process(work);
+      if (step === 'stop') {
         break;
       }
+      if (step !== 'continue') {
+        return { kind: 'refused', reason: step };
+      }
+    }
+    if (effects.now() >= Math.min(lease.expiresAtMs, lease.commandDeadlineMs)) {
+      return { kind: 'refused', reason: 'time_limit' };
     }
     outcome = {
       kind: 'completed',
@@ -434,15 +497,19 @@ export async function executeDurableScreening(
           }
         }
         const remaining = lease
-          ? lease.commandDeadlineMs - effects.now()
+          ? Math.min(lease.commandDeadlineMs, lease.expiresAtMs) - effects.now()
           : 1_000;
         const disposing = store.dispose();
         // The disposed repository remains closed if the SDK takes longer to terminate.
-        await boundedEffect(
-          () => disposing,
-          new AbortController().signal,
-          Math.min(1_000, Math.max(1, remaining)),
-        );
+        if (remaining > 0) {
+          await boundedEffect(
+            () => disposing,
+            new AbortController().signal,
+            Math.min(1_000, remaining),
+          );
+        } else {
+          void disposing.catch(() => undefined);
+        }
       } catch {
         outcome = { kind: 'refused', reason: 'finalization_unconfirmed' };
       }

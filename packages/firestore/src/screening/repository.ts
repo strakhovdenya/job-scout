@@ -4,7 +4,6 @@ import {
   fitsScreeningCharge,
   hashIngestionJson,
   ingestionUuidSchema,
-  retainedScreeningCharge,
   screeningAllowanceSchema,
   screeningAttemptSchema as attemptSchema,
   screeningBoundSchema,
@@ -13,10 +12,10 @@ import {
   screeningSettlementSchema as settlementSchema,
   screeningWorkIdentitySchema as identitySchema,
 } from '@job-scout/core';
+import { parseStored } from '../ingestion/documents.ts';
 import { createFirestore } from '../client.ts';
 import { assertLocalEmulatorTarget } from '../emulator.ts';
 import {
-  chargedUnits,
   commandChargeAfter,
   meterFingerprint,
   reconcileQuota,
@@ -25,11 +24,12 @@ import {
   windowCutoff,
 } from './allowance.ts';
 import {
+  acquisitionSchema,
   attemptDocumentSchema,
   campaignSchema,
   commandSchema,
+  decoder,
   emptySchema,
-  leaseSchema,
   ownerSchema,
   quotaSchema,
   workSchema,
@@ -44,6 +44,8 @@ import {
   screeningTransactions,
   type ScreeningTransaction,
 } from './transactions.ts';
+import { holdStorage, initialStorageBudget } from './storage-budget.ts';
+import { reconcileScreeningSettlement } from './settlement.ts';
 import type { DocumentSnapshot } from '@google-cloud/firestore';
 import type {
   ScreeningAttempt,
@@ -67,6 +69,9 @@ const workDeadline = (lease: ScreeningLease) =>
   Math.min(lease.expiresAtMs, lease.commandDeadlineMs - finalizationMs);
 const finalDeadline = (lease: ScreeningLease) =>
   Math.min(lease.expiresAtMs, lease.commandDeadlineMs);
+const reservationSchema = decoder((value) =>
+  value === null ? null : parseStored(attemptSchema, value),
+);
 
 function same(left: unknown, right: unknown) {
   return hashIngestionJson(left) === hashIngestionJson(right);
@@ -138,9 +143,15 @@ export function createScreeningRepository(
         baseUrl.origin === 'http://127.0.0.1:8080';
   const { processId, volumeId, hubUrl, continuity } = target.store;
   const hub = new URL(hubUrl);
+  const validMode =
+    config.providerMode === 'offline' ||
+    (role === 'evaluation' &&
+      config.environment === 'local' &&
+      config.providerMode === 'live_integration' &&
+      config.aiBudget !== null);
   if (
     !validTarget ||
-    config.providerMode !== 'offline' ||
+    !validMode ||
     !ingestionUuidSchema.safeParse(datasetId).success ||
     !screeningQuotaIdSchema.safeParse(processId).success ||
     !screeningQuotaIdSchema.safeParse(volumeId).success ||
@@ -167,6 +178,7 @@ export function createScreeningRepository(
   ]);
   const db = createFirestore(config);
   const operations = screeningTransactions(db, namespace, controls);
+  const allocation = randomUUID();
   const ownerRef = db.collection('screeningOwners').doc(namespace);
   const commandRef = (id: string) =>
     db.collection('screeningCommands').doc(hashIngestionJson([namespace, id]));
@@ -197,6 +209,9 @@ export function createScreeningRepository(
     lease: ScreeningLease,
     utc: number,
   ) {
+    if (!operations.hasLease(lease)) {
+      refuse('stale_ownership');
+    }
     return currentOwner(await readOwner(tx), lease, utc);
   }
 
@@ -211,6 +226,8 @@ export function createScreeningRepository(
       !active ||
       utc < owner.lastUtc ||
       utc >= active.utcExpiry ||
+      active.commandUtcDeadline === null ||
+      utc >= active.commandUtcDeadline ||
       !same(activeLease(active), lease) ||
       controls.now() >= finalDeadline(lease)
     ) {
@@ -220,7 +237,11 @@ export function createScreeningRepository(
   }
 
   function activeLease(active: NonNullable<Owner['active']>) {
-    const { utcExpiry: _storedCutoff, ...lease } = active;
+    const {
+      utcExpiry: _storedCutoff,
+      commandUtcDeadline: _commandCutoff,
+      ...lease
+    } = active;
     return lease;
   }
 
@@ -373,11 +394,11 @@ export function createScreeningRepository(
       return { kind: 'refused', reason: 'invalid_command' } as const;
     }
     const at = controls.now();
-    return operations.mutate(
+    const result = await operations.mutate(
       'acquire',
       operationId,
-      input,
-      leaseSchema,
+      { ...input, allocation },
+      acquisitionSchema,
       async (tx) => {
         const utc = utcNow();
         const owner = await readOwner(tx);
@@ -395,9 +416,17 @@ export function createScreeningRepository(
           lastClosedAt: null,
           limit: commandLimit,
           debit: emptyScreeningCharge,
+          storage: initialStorageBudget,
         };
         if (!same(command.limit, commandLimit) || command.deadline <= utc) {
           refuse('command_unavailable');
+        }
+        // The entire grant is held by this fence. Reacquisition can reuse only
+        // the unused balance returned by a confirmed close.
+        const storage =
+          command.storage && holdStorage(command.storage, 20, 16, false);
+        if (!storage) {
+          refuse('storage_limit');
         }
         let replaced;
         if (owner?.active) {
@@ -417,25 +446,44 @@ export function createScreeningRepository(
           expiresAtMs: at + ownershipMs,
           commandDeadlineMs: at + command.deadline - utc,
         };
-        tx.put(ref, { ...command, lastClosedAt: null });
+        tx.put(ref, { ...command, storage: null, lastClosedAt: null });
         tx.put(ownerRef, {
           generation,
           lastUtc: utc,
-          active: { ...lease, utcExpiry: utc + ownershipMs },
+          active: {
+            ...lease,
+            utcExpiry: utc + ownershipMs,
+            commandUtcDeadline: command.deadline,
+          },
           claimed: null,
         });
-        return lease;
+        return { lease, storage };
       },
       {
-        replay: async (tx, lease) => {
-          await own(tx, lease, utcNow());
+        replay: async (tx, { lease }) => {
+          currentOwner(await readOwner(tx), lease, utcNow());
         },
       },
     );
+    if (result.kind !== 'confirmed') {
+      return result;
+    }
+    const { lease, storage } = result.value;
+    operations.activate(
+      lease,
+      storage,
+      workDeadline(lease),
+      finalDeadline(lease),
+    );
+    return { kind: 'confirmed', value: lease } as const;
   }
 
   async function close(input: Parameters<ScreeningRepository['close']>[0]) {
     const { lease } = input;
+    const closing = operations.closeBudget(lease);
+    if (!closing) {
+      return { kind: 'refused', reason: 'storage_or_time_limit' } as const;
+    }
     const result = await operations.mutate(
       'close',
       input.operationId,
@@ -447,7 +495,10 @@ export function createScreeningRepository(
         await getCommand(tx, lease.logicalCommandId);
         await abandon(tx, owner, utc);
         // Abandonment can change the debit, so the closure is a merge.
-        tx.merge(commandRef(lease.logicalCommandId), { lastClosedAt: utc });
+        tx.merge(commandRef(lease.logicalCommandId), {
+          lastClosedAt: utc,
+          storage: closing.unused,
+        });
         tx.put(ownerRef, {
           ...owner,
           lastUtc: utc,
@@ -456,8 +507,11 @@ export function createScreeningRepository(
         });
         return null;
       },
-      { deadline: finalDeadline(lease), finalization: true },
+      { deadline: finalDeadline(lease), finalization: closing.finalization },
     );
+    if (result.kind === 'confirmed') {
+      operations.finishClose();
+    }
     return confirmedVoid(result);
   }
 
@@ -568,11 +622,11 @@ export function createScreeningRepository(
     ) {
       return { kind: 'refused', reason: 'invalid_charge' } as const;
     }
-    return operations.mutate(
+    const result = await operations.mutate(
       'claim',
       input.operationId,
       input,
-      attemptSchema,
+      reservationSchema,
       async (tx) => {
         const utc = utcNow();
         const owner = await own(tx, lease, utc);
@@ -617,7 +671,16 @@ export function createScreeningRepository(
         if (balance.allowance.generation !== ledgerGeneration) {
           refuse('quota_unavailable');
         }
-        const reserved = reserveQuota(balance, charge, utc);
+        if (config.providerMode === 'live_integration' && !input.meterPolicy) {
+          refuse('quota_unavailable');
+        }
+        const reserved = reserveQuota(balance, charge, utc, input.meterPolicy);
+        if (!reserved) {
+          if (!row.quotaDeferred) {
+            saveWork(tx, { ...row, quotaDeferred: true });
+          }
+          return null;
+        }
         const key = workKey(identity);
         const attempt: StoredAttempt = {
           id: hashIngestionJson([key, lease.generation, input.operationId]),
@@ -639,11 +702,18 @@ export function createScreeningRepository(
           claimed: { workKey: key, scopeId, attemptId: attempt.id },
         });
         tx.put(attemptRef(attempt.id), attemptDocument(row, attempt));
-        saveWork(tx, { ...row, attempts: [...row.attempts, attempt] });
+        const { quotaDeferred: _, ...available } = row;
+        saveWork(tx, { ...available, attempts: [...row.attempts, attempt] });
         return publicAttempt(attempt);
       },
       { deadline: workDeadline(lease) },
     );
+    if (result.kind === 'confirmed') {
+      return result.value
+        ? ({ kind: 'confirmed', value: result.value } as const)
+        : ({ kind: 'refused', reason: 'quota_exhausted' } as const);
+    }
+    return result;
   }
 
   async function markDispatchAuthorized(
@@ -698,7 +768,7 @@ export function createScreeningRepository(
         return publicAttempt(authorized);
       },
       {
-        deadline: workDeadline(lease),
+        deadline: Math.min(workDeadline(lease), input.deadlineMs ?? Infinity),
         replay: async (tx) => {
           const utc = utcNow();
           const owner = await own(tx, lease, utc);
@@ -722,18 +792,19 @@ export function createScreeningRepository(
     input: Parameters<ScreeningRepository['confirmDispatch']>[0],
   ) {
     const { lease, attemptId, identity, scopeId, ledgerGeneration } = input;
-    const deadline = workDeadline(lease);
+    const deadline = Math.min(
+      workDeadline(lease),
+      input.deadlineMs ?? Infinity,
+    );
     try {
-      if (controls.signal.aborted) {
+      if (controls.signal.aborted || !operations.hasLease(lease)) {
         return false;
       }
-      const [ownerRead, attemptRead, meterRead, commandRead] =
-        await Promise.all([
-          operations.read(ownerRef, deadline),
-          operations.read(attemptRef(attemptId), deadline),
-          operations.read(quotaRef(scopeId), deadline),
-          operations.read(commandRef(lease.logicalCommandId), deadline),
-        ]);
+      const [ownerRead, attemptRead, meterRead] = await Promise.all([
+        operations.read(ownerRef, deadline),
+        operations.read(attemptRef(attemptId), deadline),
+        operations.read(quotaRef(scopeId), deadline),
+      ]);
       const utc = utcNow();
       const owner = currentOwner(
         documentValue(ownerRead, ownerSchema),
@@ -742,7 +813,6 @@ export function createScreeningRepository(
       );
       const journal = documentValue(attemptRead, attemptDocumentSchema);
       const balance = readQuota(meterRead, scopeId);
-      const command = documentValue(commandRead, commandSchema);
       const attempt = journal?.entry;
       windowCutoff(balance, utc);
       return (
@@ -756,8 +826,9 @@ export function createScreeningRepository(
         attempt.ledgerGeneration === ledgerGeneration &&
         balance.allowance.generation === ledgerGeneration &&
         meterFingerprint(balance) === attempt.meterFingerprint &&
-        command !== null &&
-        utc < command.deadline - finalizationMs &&
+        owner.active !== null &&
+        owner.active.commandUtcDeadline !== null &&
+        utc < owner.active.commandUtcDeadline - finalizationMs &&
         controls.now() < (attempt.authorizationUntilMs ?? 0) &&
         !controls.signal.aborted
       );
@@ -769,7 +840,8 @@ export function createScreeningRepository(
   async function settleAttempt(
     input: Parameters<ScreeningRepository['settleAttempt']>[0],
   ) {
-    const { lease, identity, attemptId } = input;
+    const { lease, identity, attemptId, publicationAllowed, ...witnessInput } =
+      input;
     const checked = settlementSchema.safeParse(input.settlement);
     if (!checked.success) {
       return { kind: 'refused', reason: 'invalid_settlement' } as const;
@@ -778,11 +850,10 @@ export function createScreeningRepository(
     const result = await operations.mutate(
       'settle',
       input.operationId,
-      input,
+      { lease, identity, attemptId, ...witnessInput },
       workSchema,
       async (tx) => {
-        const utc = utcNow();
-        const owner = await own(tx, lease, utc);
+        const owner = await own(tx, lease, utcNow());
         const row = await exactWork(tx, identity);
         const attempt = await currentAttempt(tx, owner, row, attemptId);
         if (row.accepted || attempt.state !== 'authorized') {
@@ -790,81 +861,45 @@ export function createScreeningRepository(
         }
         if (
           (settlement.delivery === 'unsent' &&
-            (settlement.usage || settlement.observedStart)) ||
+            (settlement.usage ||
+              settlement.partialUsage ||
+              settlement.observedStart)) ||
           (settlement.kind === 'accepted' &&
             (settlement.delivery !== 'responded' ||
-              controls.signal.aborted ||
-              controls.now() >= (attempt.authorizationUntilMs ?? 0) ||
               !same(settlement.decision.basis, row.identity.basis)))
         ) {
           refuse('invalid_settlement');
         }
         const command = await getCommand(tx, lease.logicalCommandId);
         const balance = await quota(tx, attempt.scopeId);
-        const rawCharge = chargedUnits(
-          settlement.delivery,
-          settlement.usage,
-          attempt.charge,
-        );
-        const canCredit = trustworthyCredit(
+        const utc = utcNow();
+        currentOwner(owner, lease, utc);
+        const mayPublish =
+          !controls.signal.aborted &&
+          controls.now() < (attempt.authorizationUntilMs ?? 0) &&
+          (publicationAllowed?.() ?? true);
+        const {
+          quota: adjusted,
+          completed,
+          updated,
+          actualCharge,
+          mayCredit,
+        } = reconcileScreeningSettlement(
+          row,
+          attempt,
+          settlement,
           balance,
-          attempt.meterFingerprint,
           utc,
+          mayPublish,
         );
-        if (settlement.kind === 'accepted' && (balance.closed || !canCredit)) {
-          refuse('quota_unavailable');
-        }
-        const cooldown =
-          settlement.kind === 'rate_limited' &&
-          settlement.retryAfterMs !== undefined
-            ? utc + settlement.retryAfterMs
-            : undefined;
-        const adjusted = reconcileQuota(
-          balance,
-          attempt.charge,
-          rawCharge,
-          canCredit,
-          utc,
-          cooldown,
-        );
-        if (settlement.kind === 'rate_limited' && cooldown === undefined) {
-          adjusted.closed = true;
-        }
-        const { decision, ...compact } =
-          settlement.kind === 'accepted'
-            ? settlement
-            : { ...settlement, decision: null };
-        const completed: StoredAttempt = {
-          ...attempt,
-          state: 'settled',
-          updatedAt: utc,
-          settlement: {
-            ...compact,
-            conservativeCharge: canCredit
-              ? emptyScreeningCharge
-              : retainedScreeningCharge(attempt.charge, rawCharge),
-          },
-        };
-        const retryable =
-          settlement.kind === 'retryable' ||
-          (settlement.kind === 'rate_limited' && cooldown !== undefined);
-        const updated: Work = {
-          ...row,
-          attempts: [...row.attempts.slice(0, -1), completed],
-          accepted: decision,
-          nextEligibleAtMs:
-            retryable && row.attempts.length < 4
-              ? Math.max(utc + retryMs, cooldown ?? 0)
-              : null,
-        };
         tx.put(quotaRef(attempt.scopeId), adjusted);
         tx.put(commandRef(lease.logicalCommandId), {
           ...command,
           debit: commandChargeAfter(
             command.debit,
             attempt.charge,
-            rawCharge,
-            canCredit,
+            actualCharge,
+            mayCredit,
           ),
         });
         tx.put(attemptRef(attemptId), attemptDocument(row, completed));
@@ -955,3 +990,4 @@ function publicAttempt({
     ...(authorizationUntilMs === undefined ? {} : { authorizationUntilMs }),
   };
 }
+import { randomUUID } from 'node:crypto';

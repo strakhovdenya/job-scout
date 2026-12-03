@@ -208,6 +208,9 @@ export async function runGroqAdk(
     delivery: state.delivery,
     cleanup,
     usage: state.response?.usage ?? null,
+    ...(state.response?.partialUsage
+      ? { partialUsage: state.response.partialUsage }
+      : {}),
     rawOutcome,
     observedStart: state.observedStart,
     ...(state.response?.digest ? { receiptDigest: state.response.digest } : {}),
@@ -379,7 +382,14 @@ export async function runGroqAdk(
   const reply = state.response;
   const candidate =
     reply?.kind === 'text' ? readGroqCandidate(reply.text) : null;
-  const receipt = evidence(cleanup, candidate?.outcome ?? null);
+  const parsed =
+    iteration.valid && iteration.candidate !== undefined && candidate
+      ? validateScreeningDecisionV2(controls.basis, candidate.value)
+      : null;
+  const receipt = {
+    ...evidence(cleanup, candidate?.outcome ?? null),
+    validatedResponse: parsed?.kind === 'ok',
+  };
   if (cleanup === 'uncertain' || stopped || cancelled()) {
     let reason = 'attempt_timeout';
     if (cancelled()) {
@@ -392,11 +402,8 @@ export async function runGroqAdk(
   if (iteration.valid && reply?.kind === 'refused') {
     return { ...receipt, kind: 'refused' };
   }
-  if (iteration.valid && iteration.candidate !== undefined && candidate) {
-    const parsed = validateScreeningDecisionV2(controls.basis, candidate.value);
-    if (parsed.kind === 'ok') {
-      return { ...receipt, kind: 'accepted', decision: parsed.value };
-    }
+  if (parsed?.kind === 'ok') {
+    return { ...receipt, kind: 'accepted', decision: parsed.value };
   }
   let reason = state.reason;
   if (reply?.kind === 'unresolved') {

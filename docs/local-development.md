@@ -150,15 +150,19 @@ The private JSON file contains these fields.
 Use the trusted synthetic harness to enroll the exact scope with
 `createScreeningRepository(...).recoverAllowance(...)` and separately verified
 remaining meter balances, active windows, generation, and cooldown. Keep the
-manifest outside Git and supply the matching fixed fixture digests. The CLI
-accepts only the offline evaluation role and the configured loopback HTTPS
-listener. Keep provider and cloud credential variables out of the command
-environment. Execution reads the fixed inputs and synthetic profile. Separate
-scoring consumes the durable trace, frozen labels, and adjudication.
+manifest outside Git and supply the matching fixed fixture digests. Offline
+execution uses the configured loopback HTTPS listener and an empty provider and
+cloud credential environment. Execution reads the fixed inputs and synthetic
+profile. Separate scoring consumes the durable trace, frozen labels, and
+adjudication.
 
 An ordinary Worker restart against the intact registered Emulator reuses the
 same accepted results, allowance, and logical command deadline. The fixed fence
 lasts 480 seconds and the command lasts up to 420 seconds, including finalization.
+An acquisition holds the remaining storage allowance for its fence. A confirmed
+close returns the unused portion after reserving the cost of acquisition and
+close. Commands created before durable storage accounting need a fresh logical
+command ID because their unused storage credits cannot be established.
 Each case can use up to two authorized starts in a logical command and four
 across the same case identity. Retry pacing and cooldown persist across runs.
 After a started opportunity closes, a later command waits at least 60 seconds
@@ -173,6 +177,29 @@ CLI accepts only the evaluation target and refuses reset arguments.
 The command emits aggregate outcomes, observed and possible starts, and known
 and conservative charges. Exit `0` means all cases have accepted decisions,
 `2` means the campaign is incomplete, and `1` means the command was refused.
+
+The separately authorized B2 run can use the same command with
+`JOBSCOUT_ENV=local`, `JOBSCOUT_PROVIDER_MODE=live_integration`, positive
+runtime AI budgets and an independently signed synthetic permit. The operator
+provisions the owner's Ed25519 public key as
+`~/.jobscout/groq-evaluation-authority.pem` outside the manifest. The live
+manifest uses `signature` in place of `transport`. The unpadded base64url
+signature covers the canonical UTF-8 JSON tuple
+`["jobscout-groq-synthetic-permit-v1", payload]`, where `payload` is the
+validated manifest excluding `signature`. Include `store.continuity` in the
+signed payload.
+
+The signed capability binds the command limits and frozen campaign to the
+Groq route and model, approved credential fingerprint, independently verified
+free-only and dedicated scope evidence, meter IDs, windows and safety margins,
+ledger generation, metering policy, approval and validity. Meter balances
+require explicit enrollment using the verified headroom. The real credential is
+read after reservation and checked against the signed fingerprint. The
+physical byte ceiling and the independently established input and completion
+token ceilings are separate. B2 supplies current evidence that the token bounds
+cover the full input, schema and provider framing, including counted reasoning
+in the completion bound. The offline fixture profiles establish controlled
+accounting only.
 
 ## Verification and troubleshooting
 

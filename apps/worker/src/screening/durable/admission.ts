@@ -2,9 +2,11 @@ import {
   candidateProfileSchema,
   hashIngestionJson,
   screeningBoundSchema,
+  screeningMeterUnits,
   screeningQuotaIdSchema,
   screeningQuotaTimeSchema,
   screeningRequestDigestSchema,
+  type ScreeningAllowance,
 } from '@job-scout/core';
 import { z } from 'zod';
 import { evaluationInputsSchema } from '../evaluation-catalog-contracts.ts';
@@ -39,7 +41,7 @@ export const commandSchema = z.strictObject({
   logicalCommandId: screeningQuotaIdSchema,
   commandLimit: screeningBoundSchema,
 });
-export const capabilitySchema = z.strictObject({
+export const offlineCapabilitySchema = z.strictObject({
   role: z.literal('evaluation'),
   mode: z.literal('controlled_offline'),
   freeOnly: z.literal(true),
@@ -51,6 +53,74 @@ export const capabilitySchema = z.strictObject({
   expiresAtMs: screeningQuotaTimeSchema,
   profile: groqProfileSchema,
 });
+
+const meterSchema = z
+  .strictObject({
+    id: screeningQuotaIdSchema,
+    unit: z.enum(screeningMeterUnits),
+    startsAtMs: screeningQuotaTimeSchema,
+    endsAtMs: screeningQuotaTimeSchema,
+    safetyMargin: z.int().nonnegative(),
+  })
+  .refine(({ startsAtMs, endsAtMs }) => startsAtMs < endsAtMs);
+
+export const liveCapabilitySchema = offlineCapabilitySchema
+  .extend({
+    mode: z.literal('live_integration'),
+    issuedAtMs: screeningQuotaTimeSchema,
+    origin: z.literal('https://api.groq.com'),
+    path: z.literal('/openai/v1/chat/completions'),
+    credentialRef: z.literal('GROQ_API_KEY'),
+    credentialSha256: screeningRequestDigestSchema,
+    approval: screeningQuotaIdSchema,
+    freeOnlyEvidence: screeningQuotaIdSchema,
+    exclusiveScopeEvidence: screeningQuotaIdSchema,
+    meteringEvidence: screeningQuotaIdSchema,
+    clockPolicy: z.literal('verified_utc'),
+    tokenPolicy: z.literal('prompt_plus_counted_generation'),
+    meters: meterSchema.array().min(1).max(32),
+  })
+  .refine(
+    ({ issuedAtMs, validFromMs, expiresAtMs, meters }) =>
+      issuedAtMs <= validFromMs &&
+      validFromMs < expiresAtMs &&
+      new Set(meters.map(({ id }) => id)).size === meters.length &&
+      screeningMeterUnits.every((unit) =>
+        meters.some((meter) => meter.unit === unit),
+      ),
+  );
+
+export const capabilitySchema = z.discriminatedUnion('mode', [
+  offlineCapabilitySchema,
+  liveCapabilitySchema,
+]);
+
+export function matchesAllowance(
+  capability: z.output<typeof capabilitySchema>,
+  allowance: ScreeningAllowance,
+) {
+  if (
+    allowance.scopeId !== capability.scopeId ||
+    allowance.generation !== capability.ledgerGeneration
+  ) {
+    return false;
+  }
+  if (capability.mode === 'controlled_offline') {
+    return true;
+  }
+  return (
+    allowance.meters.length === capability.meters.length &&
+    capability.meters.every((required) =>
+      allowance.meters.some(
+        (meter) =>
+          meter.id === required.id &&
+          meter.unit === required.unit &&
+          meter.startsAtMs === required.startsAtMs &&
+          meter.endsAtMs === required.endsAtMs,
+      ),
+    )
+  );
+}
 
 export function durableCampaignDigest(
   manifest: z.output<typeof durableManifestSchema>,
@@ -71,19 +141,17 @@ export async function boundedEffect<T>(
   if (signal.aborted || milliseconds <= 0 || !Number.isFinite(milliseconds)) {
     throw new Error('Evaluation effect expired');
   }
-  const effective = AbortSignal.any([
-    signal,
-    AbortSignal.timeout(Math.ceil(milliseconds)),
-  ]);
   const stopped = Promise.withResolvers<never>();
   const stop = () => {
     stopped.reject(new Error('Evaluation effect expired'));
   };
-  effective.addEventListener('abort', stop, { once: true });
+  const timer = setTimeout(stop, Math.ceil(milliseconds));
+  signal.addEventListener('abort', stop, { once: true });
   try {
     return await Promise.race([effect(), stopped.promise]);
   } finally {
-    effective.removeEventListener('abort', stop);
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
   }
 }
 
@@ -92,7 +160,7 @@ export async function getAdmission(
   effects: DurableScreeningEffects,
 ) {
   const command = commandSchema.safeParse(input);
-  if (!command.success || !effects.offlineTransport || effects.signal.aborted) {
+  if (!command.success || effects.signal.aborted) {
     return null;
   }
   const { manifest } = command.data;
@@ -126,8 +194,22 @@ export async function getAdmission(
   if (
     target?.role !== 'evaluation' ||
     target.datasetId !== manifest.datasetId ||
-    target.config.providerMode !== 'offline' ||
     !isCurrent()
+  ) {
+    return null;
+  }
+  const { config } = target;
+  if (capability.data.mode === 'controlled_offline') {
+    if (config.providerMode !== 'offline' || !effects.offlineTransport) {
+      return null;
+    }
+  } else if (
+    effects.offlineTransport ||
+    config.environment !== 'local' ||
+    config.providerMode !== 'live_integration' ||
+    !config.aiBudget ||
+    command.data.commandLimit.requests > config.aiBudget.maxRequestsPerRun ||
+    command.data.commandLimit.combinedTokens > config.aiBudget.maxTokensPerRun
   ) {
     return null;
   }
@@ -139,8 +221,18 @@ export async function getAdmission(
   };
 }
 
-export async function admittedInputs(effects: DurableScreeningEffects) {
-  const input = await boundedEffect(effects.readInputs, effects.signal);
+export async function admittedInputs(
+  effects: DurableScreeningEffects,
+  deadlineMs: number,
+) {
+  const input = await boundedEffect(
+    () => effects.readInputs(deadlineMs),
+    effects.signal,
+    deadlineMs - effects.now(),
+  );
+  if (effects.now() >= deadlineMs) {
+    return null;
+  }
   const profile = candidateProfileSchema.safeParse(input.profile);
   const inputs = evaluationInputsSchema.safeParse(input.inputs);
   if (

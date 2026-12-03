@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { userInfo } from 'node:os';
+import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import {
@@ -18,11 +19,13 @@ import { z } from 'zod';
 import { loadHeldOutScreeningInputs } from '../evaluate-catalog.ts';
 import {
   boundedEffect,
-  capabilitySchema,
   commandSchema,
   frozenLabels,
+  liveCapabilitySchema,
+  offlineCapabilitySchema,
 } from './admission.ts';
 import { executeDurableScreening } from './execute.ts';
+import { verifiesEvaluationPermit } from './permit.ts';
 import type { DurableScreeningRun } from './contracts.ts';
 
 const firestoreHost = '127.0.0.1:8082';
@@ -30,21 +33,28 @@ const projectId = 'demo-job-scout-eval';
 const emulatorImage = 'job-scout-firestore-emulator:local';
 const execute = promisify(execFile);
 const port = z.int().min(1).max(65535);
-const manifestSchema = z.strictObject({
+const commonManifest = z.strictObject({
   command: commandSchema,
-  capability: capabilitySchema,
   store: z.strictObject({
     processId: z.string().regex(/^[1-9]\d{0,15}$/),
     volumeId: screeningRequestDigestSchema,
     hubPort: port,
     continuity: z.enum(['current', 'reset', 'restored']).default('current'),
   }),
+  catalogRoot: z.string().min(1).max(4096).optional(),
+});
+const offlineManifest = commonManifest.extend({
+  capability: offlineCapabilitySchema,
   transport: z.strictObject({
     port,
     ca: z.string().max(16 * 1024),
   }),
-  catalogRoot: z.string().min(1).max(4096).optional(),
 });
+const liveManifest = commonManifest.extend({
+  capability: liveCapabilitySchema,
+  signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+});
+const manifestSchema = z.union([offlineManifest, liveManifest]);
 const binding = z.object({
   HostIp: z.literal('127.0.0.1'),
   HostPort: z.string(),
@@ -68,12 +78,12 @@ const storeSchema = z.tuple([
   }),
 ]);
 
-async function privateManifest(file: string) {
+async function localDocument(file: string, limit: number) {
   const expected = await lstat(file, { bigint: true });
   if (
     !expected.isFile() ||
     expected.size < 1 ||
-    expected.size > 32_768 ||
+    expected.size > limit ||
     resolve(await realpath(file)) !== resolve(file)
   ) {
     throw new Error('Invalid evaluation manifest');
@@ -98,24 +108,31 @@ async function privateManifest(file: string) {
     ) {
       throw new Error('Invalid evaluation manifest');
     }
-    const raw: unknown = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(
-        buffer.subarray(0, bytesRead),
-      ),
+    return new TextDecoder('utf-8', { fatal: true }).decode(
+      buffer.subarray(0, bytesRead),
     );
-    return manifestSchema.parse(raw);
   } finally {
     await handle.close();
   }
 }
 
+async function privateManifest(file: string) {
+  return manifestSchema.parse(JSON.parse(await localDocument(file, 32_768)));
+}
+
 function isEvaluationEnvironment(env: NodeJS.ProcessEnv) {
   const forbidden =
-    /^(?:GROQ_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_API_KEY|DOCKER_HOST|DOCKER_CONTEXT)$/i;
-  return (
-    (env.JOBSCOUT_ENV === 'test' || env.JOBSCOUT_ENV === 'local') &&
-    env.NODE_ENV !== 'production' &&
+    /^(?:GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_API_KEY|DOCKER_HOST|DOCKER_CONTEXT)$/i;
+  const offline =
     env.JOBSCOUT_PROVIDER_MODE === 'offline' &&
+    (env.JOBSCOUT_ENV === 'test' || env.JOBSCOUT_ENV === 'local') &&
+    !Object.keys(env).some((key) => /^GROQ_API_KEY$/i.test(key));
+  const live =
+    env.JOBSCOUT_PROVIDER_MODE === 'live_integration' &&
+    env.JOBSCOUT_ENV === 'local';
+  return (
+    (offline || live) &&
+    env.NODE_ENV !== 'production' &&
     env.GOOGLE_CLOUD_PROJECT === projectId &&
     env.FIRESTORE_EMULATOR_HOST === firestoreHost &&
     !Object.keys(env).some((key) => forbidden.test(key))
@@ -133,6 +150,13 @@ async function verifyStore(
     maxBuffer: 64 * 1024,
     windowsHide: true,
     signal,
+    env: {
+      PATH: env.PATH,
+      SystemRoot: env.SystemRoot,
+      WINDIR: env.WINDIR,
+      HOME: env.HOME,
+      USERPROFILE: env.USERPROFILE,
+    },
   };
   const { stdout } = await execute(
     'docker',
@@ -176,7 +200,14 @@ async function verifyStore(
   z.object({ firestore: z.object({ port: z.literal(8080) }) }).parse(
     await inventory.json(),
   );
-  const config = loadRuntimeConfig(env);
+  const config = loadRuntimeConfig({
+    JOBSCOUT_ENV: env.JOBSCOUT_ENV,
+    JOBSCOUT_PROVIDER_MODE: env.JOBSCOUT_PROVIDER_MODE,
+    GOOGLE_CLOUD_PROJECT: env.GOOGLE_CLOUD_PROJECT,
+    FIRESTORE_EMULATOR_HOST: env.FIRESTORE_EMULATOR_HOST,
+    JOBSCOUT_AI_MAX_REQUESTS_PER_RUN: env.JOBSCOUT_AI_MAX_REQUESTS_PER_RUN,
+    JOBSCOUT_AI_MAX_TOKENS_PER_RUN: env.JOBSCOUT_AI_MAX_TOKENS_PER_RUN,
+  });
   await probeEmulator(assertLocalEmulatorTarget(config));
   return {
     config,
@@ -208,9 +239,47 @@ export async function runEvaluationCli(
   if (manifest.command.manifest.labelManifestDigest !== frozenLabels) {
     return { kind: 'refused', reason: 'invalid_manifest' };
   }
-  const ca = new X509Certificate(manifest.transport.ca);
-  if (!ca.ca) {
-    return { kind: 'refused', reason: 'invalid_transport' };
+  const live = env.JOBSCOUT_PROVIDER_MODE === 'live_integration';
+  if (live !== 'signature' in manifest) {
+    return { kind: 'refused', reason: 'invalid_manifest' };
+  }
+  async function currentCapability() {
+    if (!('signature' in manifest)) {
+      return manifest.capability;
+    }
+    try {
+      const current = await privateManifest(path);
+      if (
+        !('signature' in current) ||
+        current.signature !== manifest.signature
+      ) {
+        return null;
+      }
+      const authority = await localDocument(
+        join(userInfo().homedir, '.jobscout', 'groq-evaluation-authority.pem'),
+        4_096,
+      );
+      return verifiesEvaluationPermit(current, authority)
+        ? current.capability
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  let transport;
+  if ('transport' in manifest) {
+    const ca = new X509Certificate(manifest.transport.ca);
+    if (!ca.ca) {
+      return { kind: 'refused', reason: 'invalid_transport' };
+    }
+    transport = {
+      port: manifest.transport.port,
+      ca: ca.toString(),
+      resolve: () => Promise.resolve('127.0.0.1'),
+      observeStart() {
+        // The adapter and durable attempt journal record the physical start.
+      },
+    };
   }
   const now = () => performance.now();
   return executeDurableScreening(manifest.command, {
@@ -218,25 +287,23 @@ export async function runEvaluationCli(
     utcNow: () => Date.now(),
     signal,
     verifyTarget: () => verifyStore(manifest, env, signal),
-    verifyCapability: () => Promise.resolve(manifest.capability),
-    readInputs: () =>
+    verifyCapability: currentCapability,
+    readInputs: (deadlineMs) =>
       loadHeldOutScreeningInputs(
         {
           signal,
           monotonicNow: now,
-          executionDeadlineMs: now() + 5_000,
+          executionDeadlineMs: deadlineMs,
         },
         manifest.catalogRoot,
       ),
-    loadCredential: () => Promise.resolve('synthetic-controlled-credential'),
+    loadCredential: () =>
+      Promise.resolve(
+        'signature' in manifest
+          ? (env[manifest.capability.credentialRef] ?? '')
+          : 'synthetic-controlled-credential',
+      ),
     wait: (delayMs, abort) => wait(delayMs, undefined, { signal: abort }),
-    offlineTransport: {
-      port: manifest.transport.port,
-      ca: ca.toString(),
-      resolve: () => Promise.resolve('127.0.0.1'),
-      observeStart() {
-        // The adapter and durable attempt journal record the physical start.
-      },
-    },
+    ...(transport ? { offlineTransport: transport } : {}),
   });
 }

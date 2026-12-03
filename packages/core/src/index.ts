@@ -121,6 +121,7 @@ export {
 export { compareScreeningText } from './screening/candidate-profile.ts';
 export {
   addScreeningCharge,
+  completeScreeningCharge,
   emptyScreeningCharge,
   fitsScreeningCharge,
   retainedScreeningCharge,

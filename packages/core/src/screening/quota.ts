@@ -37,6 +37,8 @@ export const screeningWorkIdentitySchema = z.strictObject({
 const settlementEvidence = z.strictObject({
   delivery: z.enum(['unsent', 'possible', 'responded']),
   usage: screeningChargeSchema.nullable(),
+  partialUsage: screeningChargeSchema.partial().optional(),
+  validatedResponse: z.boolean().optional(),
   rawOutcome: screeningOutcomeSchema.nullable(),
   retryAfterMs: screeningQuotaTimeSchema.optional(),
   observedStart: z.boolean().optional(),
@@ -99,6 +101,21 @@ export const emptyScreeningCharge: ScreeningCharge = Object.freeze({
   completionTokens: 0,
   combinedTokens: 0,
 });
+
+export function completeScreeningCharge(
+  known:
+    | Readonly<Partial<Record<ScreeningMeterUnit, number | undefined>>>
+    | null
+    | undefined,
+  fallback: ScreeningCharge,
+): ScreeningCharge {
+  return {
+    requests: known?.requests ?? fallback.requests,
+    inputTokens: known?.inputTokens ?? fallback.inputTokens,
+    completionTokens: known?.completionTokens ?? fallback.completionTokens,
+    combinedTokens: known?.combinedTokens ?? fallback.combinedTokens,
+  };
+}
 
 export function addScreeningCharge(
   a: ScreeningCharge,

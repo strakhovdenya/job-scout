@@ -10,6 +10,7 @@ import type {
 } from '@job-scout/firestore';
 import type { EvaluationInputsV1 } from '../evaluation-catalog-contracts.ts';
 import type { scoreDurableProjection } from '../evaluation-scoring.ts';
+import type { ScreeningMeterWindow } from '@job-scout/core';
 
 export type DurableOutcome =
   'accepted' | 'pending' | 'deferred' | 'refused' | 'unresolved' | 'missing';
@@ -33,6 +34,20 @@ export interface DurableScreeningCapability {
   readonly freeOnly: boolean;
   readonly validFromMs: number;
   readonly expiresAtMs: number;
+  readonly issuedAtMs?: number;
+  readonly origin?: string;
+  readonly path?: string;
+  readonly credentialRef?: string;
+  readonly credentialSha256?: string;
+  readonly approval?: string;
+  readonly freeOnlyEvidence?: string;
+  readonly exclusiveScopeEvidence?: string;
+  readonly meteringEvidence?: string;
+  readonly clockPolicy?: string;
+  readonly tokenPolicy?: string;
+  readonly meters?: readonly (Omit<ScreeningMeterWindow, 'remaining'> & {
+    safetyMargin: number;
+  })[];
 }
 
 export interface DurableScreeningCommand {
@@ -45,7 +60,7 @@ export interface DurableScreeningCommand {
 export interface DurableScreeningEffects extends ScreeningRepositoryControls {
   readonly verifyTarget: () => Promise<ScreeningTarget | null>;
   readonly verifyCapability: () => Promise<DurableScreeningCapability | null>;
-  readonly readInputs: () => Promise<{
+  readonly readInputs: (deadlineMs: number) => Promise<{
     readonly profile: unknown;
     readonly inputs: EvaluationInputsV1;
   }>;

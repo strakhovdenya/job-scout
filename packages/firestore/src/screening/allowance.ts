@@ -1,9 +1,9 @@
 import {
-  emptyScreeningCharge,
   fitsScreeningCharge,
   hashIngestionJson,
   screeningMeterUnits,
   type ScreeningCharge,
+  type ScreeningMeterWindow,
 } from '@job-scout/core';
 import type { Quota } from './documents.ts';
 import { refuse } from './transactions.ts';
@@ -37,19 +37,42 @@ export function reserveQuota(
   quota: Quota,
   charge: ScreeningCharge,
   utc: number,
-): Quota {
+  policy?: readonly (Omit<ScreeningMeterWindow, 'remaining'> & {
+    safetyMargin: number;
+  })[],
+): Quota | null {
+  if (
+    quota.closed ||
+    quota.allowance.meters.some(
+      ({ startsAtMs, endsAtMs }) => utc < startsAtMs || utc >= endsAtMs,
+    )
+  ) {
+    return null;
+  }
   windowCutoff(quota, utc);
   if (utc < quota.allowance.nextEligibleAtMs) {
     refuse(
       utc + 1_000 < quota.allowance.nextEligibleAtMs ? 'cooldown' : 'pacing',
     );
   }
-  if (
-    quota.allowance.meters.some(
-      ({ unit, remaining }) => charge[unit] > remaining,
-    )
-  ) {
-    refuse('quota_exhausted');
+  if (policy && policy.length !== quota.allowance.meters.length) {
+    refuse('quota_unavailable');
+  }
+  for (const meter of quota.allowance.meters) {
+    const required = policy?.find(({ id }) => id === meter.id);
+    if (
+      policy &&
+      (required?.unit !== meter.unit ||
+        required.startsAtMs !== meter.startsAtMs ||
+        required.endsAtMs !== meter.endsAtMs ||
+        !Number.isSafeInteger(required.safetyMargin) ||
+        required.safetyMargin < 0)
+    ) {
+      refuse('quota_unavailable');
+    }
+    if (charge[meter.unit] > meter.remaining - (required?.safetyMargin ?? 0)) {
+      return null;
+    }
   }
   return {
     ...quota,
@@ -106,17 +129,6 @@ export function trustworthyCredit(
       ({ startsAtMs, endsAtMs }) => startsAtMs <= utc && utc < endsAtMs,
     )
   );
-}
-
-export function chargedUnits(
-  disposition: 'unsent' | 'possible' | 'responded',
-  usage: ScreeningCharge | null,
-  bound: ScreeningCharge,
-): ScreeningCharge {
-  if (disposition === 'unsent') {
-    return emptyScreeningCharge;
-  }
-  return usage ?? bound;
 }
 
 export function commandChargeAfter(

@@ -3,6 +3,7 @@ import type {
   ScreeningBasisIdentityV1,
   ScreeningCharge,
   ScreeningDecisionV2,
+  ScreeningMeterWindow,
   ScreeningOutcome,
 } from '@job-scout/core';
 import type { RuntimeConfig } from '@job-scout/core';
@@ -62,6 +63,9 @@ export interface ScreeningAttempt {
 interface ScreeningSettlementEvidence {
   readonly delivery: 'unsent' | 'possible' | 'responded';
   readonly usage: ScreeningCharge | null;
+  readonly partialUsage?:
+    Partial<Record<keyof ScreeningCharge, number | undefined>> | undefined;
+  readonly validatedResponse?: boolean | undefined;
   readonly rawOutcome: ScreeningOutcome | null;
   readonly retryAfterMs?: number | undefined;
   readonly observedStart?: boolean | undefined;
@@ -83,6 +87,7 @@ export interface ScreeningWorkRow {
   readonly attempts: readonly ScreeningAttempt[];
   readonly accepted: ScreeningDecisionV2 | null;
   readonly nextEligibleAtMs: number | null;
+  readonly quotaDeferred?: true | undefined;
 }
 
 interface ScreeningMutationInput {
@@ -118,12 +123,17 @@ export interface ScreeningRepository {
       readonly scopeId: string;
       readonly ledgerGeneration: string;
       readonly charge: ScreeningCharge;
+      readonly meterPolicy?: readonly (Omit<
+        ScreeningMeterWindow,
+        'remaining'
+      > & { safetyMargin: number })[];
     },
   ): Promise<ScreeningMutation<ScreeningAttempt>>;
   markDispatchAuthorized(
     input: ScreeningMutationInput & {
       readonly identity: ScreeningWorkIdentity;
       readonly attemptId: string;
+      readonly deadlineMs?: number;
     },
   ): Promise<ScreeningMutation<ScreeningAttempt>>;
   confirmDispatch(input: {
@@ -132,12 +142,14 @@ export interface ScreeningRepository {
     readonly attemptId: string;
     readonly scopeId: string;
     readonly ledgerGeneration: string;
+    readonly deadlineMs?: number;
   }): Promise<boolean>;
   settleAttempt(
     input: ScreeningMutationInput & {
       readonly identity: ScreeningWorkIdentity;
       readonly attemptId: string;
       readonly settlement: ScreeningSettlement;
+      readonly publicationAllowed?: () => boolean;
     },
   ): Promise<ScreeningMutation<ScreeningWorkRow>>;
   dispose(): Promise<void>;

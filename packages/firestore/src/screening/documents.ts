@@ -15,6 +15,7 @@ import {
 import { exactFields, parseStored } from '../ingestion/documents.ts';
 import { IngestionRepositoryError } from '../ingestion/contracts.ts';
 import type { ScreeningLease } from './contracts.ts';
+import { initialStorageBudget } from './storage-budget.ts';
 
 export interface Decoder<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false };
@@ -71,7 +72,6 @@ function readLease(value: unknown): ScreeningLease {
   };
 }
 
-export const leaseSchema = decoder(readLease);
 export const emptySchema = decoder((value) => {
   requireStorage(value === null);
   return null;
@@ -95,13 +95,32 @@ function readOwner(value: unknown) {
     'claimed',
   ]);
   const ownerGeneration = parseStored(generation, fields.generation);
-  let active: (ScreeningLease & { utcExpiry: number }) | null = null;
+  let active:
+    | (ScreeningLease & {
+        utcExpiry: number;
+        commandUtcDeadline: number | null;
+      })
+    | null = null;
   if (fields.active !== null) {
-    const { utcExpiry, ...lease } = exactFields(fields.active, [
-      ...leaseFields,
-      'utcExpiry',
-    ]);
-    active = { ...readLease(lease), utcExpiry: parseStored(time, utcExpiry) };
+    const activeFields = [...leaseFields, 'utcExpiry'];
+    if (
+      typeof fields.active === 'object' &&
+      'commandUtcDeadline' in fields.active
+    ) {
+      activeFields.push('commandUtcDeadline');
+    }
+    const { utcExpiry, commandUtcDeadline, ...lease } = exactFields(
+      fields.active,
+      activeFields,
+    );
+    active = {
+      ...readLease(lease),
+      utcExpiry: parseStored(time, utcExpiry),
+      commandUtcDeadline:
+        commandUtcDeadline === undefined
+          ? null
+          : parseStored(time, commandUtcDeadline),
+    };
     requireStorage(active.generation === ownerGeneration);
   }
   const claimed = fields.claimed === null ? null : readClaim(fields.claimed);
@@ -118,21 +137,58 @@ export const ownerSchema = decoder(readOwner);
 export type Owner = ReturnType<typeof readOwner>;
 
 function readCommand(value: unknown) {
-  const { deadline, lastClosedAt, limit, debit } = exactFields(value, [
-    'deadline',
-    'lastClosedAt',
-    'limit',
-    'debit',
-  ]);
+  const names = ['deadline', 'lastClosedAt', 'limit', 'debit'];
+  if (value !== null && typeof value === 'object' && 'storage' in value) {
+    names.push('storage');
+  }
+  const { deadline, lastClosedAt, limit, debit, storage } = exactFields(
+    value,
+    names,
+  );
   return {
     deadline: parseStored(time, deadline),
     lastClosedAt: parseStored(time.nullable(), lastClosedAt),
     limit: parseStored(screeningChargeSchema, limit),
     debit: parseStored(screeningChargeSchema, debit),
+    // Older commands have no proof of unused storage credits.
+    storage:
+      storage === undefined || storage === null ? null : readStorage(storage),
   };
 }
 
 export const commandSchema = decoder(readCommand);
+
+function readStorage(value: unknown) {
+  const fields = exactFields(value, [
+    'reads',
+    'writes',
+    'finalReads',
+    'finalWrites',
+  ]);
+  return {
+    reads: parseStored(
+      ingestionCountSchema.max(initialStorageBudget.reads),
+      fields.reads,
+    ),
+    writes: parseStored(
+      ingestionCountSchema.max(initialStorageBudget.writes),
+      fields.writes,
+    ),
+    finalReads: parseStored(
+      ingestionCountSchema.max(initialStorageBudget.finalReads),
+      fields.finalReads,
+    ),
+    finalWrites: parseStored(
+      ingestionCountSchema.max(initialStorageBudget.finalWrites),
+      fields.finalWrites,
+    ),
+  };
+}
+
+export const acquisitionSchema = decoder((value) => {
+  const { lease, storage } = exactFields(value, ['lease', 'storage']);
+  return { lease: readLease(lease), storage: readStorage(storage) };
+});
 
 function readQuota(value: unknown) {
   const { datasetId, allowance, lastUtc, storeIdentity, recovery, closed } =
@@ -181,17 +237,18 @@ export const storedAttemptSchema = screeningAttemptSchema
 export type StoredAttempt = ReturnType<typeof storedAttemptSchema.parse>;
 
 function readWork(value: unknown) {
+  const names = ['identity', 'accepted', 'attempts', 'nextEligibleAtMs'];
+  if (value !== null && typeof value === 'object' && 'quotaDeferred' in value) {
+    names.push('quotaDeferred');
+  }
   const {
     identity,
     accepted,
     attempts: journal,
     nextEligibleAtMs,
-  } = exactFields(value, [
-    'identity',
-    'accepted',
-    'attempts',
-    'nextEligibleAtMs',
-  ]);
+    quotaDeferred,
+  } = exactFields(value, names);
+  requireStorage(quotaDeferred === undefined || quotaDeferred === true);
   requireStorage(Buffer.byteLength(canonicalIngestionJson(value)) <= 16384);
   const attempts = parseStored(storedAttemptSchema.array().max(4), journal);
   const decision = parseStored(screeningDecisionV2Schema.nullable(), accepted);
@@ -215,6 +272,7 @@ function readWork(value: unknown) {
     attempts,
     accepted: decision,
     nextEligibleAtMs: parseStored(time.nullable(), nextEligibleAtMs),
+    ...(quotaDeferred === true ? { quotaDeferred: true as const } : {}),
   };
 }
 

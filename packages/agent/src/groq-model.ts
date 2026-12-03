@@ -98,11 +98,7 @@ export function prepareGroqScreeningAttempt(
     }),
   );
   const combinedTokens = maxInputTokens + maxCompletionTokens;
-  if (
-    body.length > 64 * 1024 ||
-    body.length > maxInputTokens ||
-    !Number.isSafeInteger(combinedTokens)
-  ) {
+  if (body.length > 64 * 1024 || !Number.isSafeInteger(combinedTokens)) {
     return {
       kind: 'unresolved',
       problem: { code: 'request_too_large', field: 'request' },

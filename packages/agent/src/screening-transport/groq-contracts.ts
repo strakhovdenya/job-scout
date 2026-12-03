@@ -73,6 +73,8 @@ export interface GroqScreeningControls {
 interface GroqDeliveryEvidence {
   readonly delivery: 'unsent' | 'possible' | 'responded';
   readonly usage: ScreeningCharge | null;
+  readonly partialUsage?: Partial<ScreeningCharge>;
+  readonly validatedResponse?: boolean;
   readonly rawOutcome: ModelScreeningResultV2['outcome'] | null;
   readonly cleanup: 'not_started' | 'closed' | 'uncertain';
   readonly retryAfterMs?: number;
