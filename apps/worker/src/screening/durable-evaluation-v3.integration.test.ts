@@ -1472,6 +1472,12 @@ it('charges contradictory receipts through historical B1', async () => {
       expect.objectContaining({ id: 'parent-combined', remaining: 58_100 }),
     ]),
   );
+  expect(run.trace).toMatchObject({
+    metrics: {
+      known: { combinedTokens: 0 },
+      conservative: { combinedTokens: 5_500 },
+    },
+  });
   const resumed = await runDurableScreeningEvaluation(
     {
       ...env.historical,
@@ -1481,7 +1487,28 @@ it('charges contradictory receipts through historical B1', async () => {
   );
   expect(resumed).toMatchObject({
     kind: 'completed',
-    trace: { metrics: { observedStarts: 1, accepted: 1 } },
+    trace: {
+      metrics: {
+        observedStarts: 1,
+        accepted: 1,
+        known: { combinedTokens: 0 },
+        conservative: { combinedTokens: 5_500 },
+      },
+    },
   });
   expect(server.requests).toHaveLength(1);
+  expect(server.starts).toHaveLength(1);
+  expect((await quota?.ref.get())?.get('allowance.meters')).toEqual(
+    quota?.get('allowance.meters'),
+  );
+  expect((await storedCommand?.ref.get())?.get('debit')).toEqual(
+    storedCommand?.get('debit'),
+  );
+  expect(
+    (await env.db.collection('screeningCommands').get()).docs
+      .filter((doc) => doc.id !== storedCommand?.id)
+      .map((doc): unknown => doc.get('debit')),
+  ).toEqual([
+    { requests: 0, inputTokens: 0, completionTokens: 0, combinedTokens: 0 },
+  ]);
 }, 90_000);
