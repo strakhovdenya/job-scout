@@ -137,10 +137,17 @@ export interface EvaluationScoreV3 {
   }[];
   readonly criticalFacts: {
     readonly rawInventions: number;
+    readonly rawUnsupported: number;
     readonly finalInventions: number;
     readonly rawUnavailable: number;
     readonly rawMaterialOmissions: number;
     readonly materialOmissions: number;
+    readonly attemptHistory: {
+      readonly inventions: number;
+      readonly unsupported: number;
+      readonly unavailable: number;
+      readonly unavailableParticipants: number;
+    };
   };
   readonly technicalFindings: {
     readonly rawUnsupported: number;

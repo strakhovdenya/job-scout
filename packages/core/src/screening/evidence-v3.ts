@@ -3,6 +3,7 @@ import {
   containsTerm,
   explicitWorkCountries,
   sameValues,
+  supportsDuty,
   worldwide,
 } from './evidence.ts';
 import type {
@@ -44,13 +45,36 @@ const languageNames = new Intl.DisplayNames('en', {
 });
 const qualification =
   /\b(?:if|unless|except(?:ion)?|alternativ\w*|subject to|depending on|may also|otherwise)\b/iu;
+const qualifiedAvailability = /\b(?:only|after|before|not|never|no)\b/iu;
 const availability =
   /\b(?:also|eligible|allowed|permitted|available|excluded|restricted)\b/iu;
-const languageModalities = new Map([
-  ['mandatory', 'required'],
-  ['optional', 'not_required'],
-  ['not required', 'not_required'],
-]);
+const workCountryWording =
+  /\b(?:work from|countr(?:y|ies)|jurisdiction|based in|relocation)\b/iu;
+
+function normalizedClause(text: string): string {
+  return text
+    .trim()
+    .replace(/[.!?]$/u, '')
+    .toLowerCase();
+}
+
+function modalityStatement(text: string) {
+  return /^(.+?) is (required|mandatory|preferred|not required|optional)$/u.exec(
+    normalizedClause(text),
+  );
+}
+
+function requirementModality(modality: string): string {
+  switch (modality) {
+    case 'mandatory':
+      return 'required';
+    case 'optional':
+    case 'not required':
+      return 'not_required';
+    default:
+      return modality;
+  }
+}
 
 function verifyLanguage(
   vacancy: Vacancy,
@@ -58,52 +82,59 @@ function verifyLanguage(
   text: string,
 ): boolean {
   const tag = claim.values[0];
-  if (!tag) {
-    return false;
-  }
-  const name = languageNames.of(tag);
   if (
-    !name ||
+    !tag ||
     (!claim.ref.startsWith('d-') && claim.ref !== 'required-languages')
   ) {
     return false;
   }
-  const subject = name + (claim.level ? ' ' + claim.level : '');
-  const source = text
-    .trim()
-    .replace(/[.!?]$/u, '')
-    .toLowerCase();
-  const normalized = subject.toLowerCase();
-  if (claim.ref === 'required-languages' && source === normalized) {
-    return claim.relation === 'required';
-  }
-  const statement =
-    /^(.*?) is (required|mandatory|preferred|not required|optional)(?: for ([\p{L}\p{N} -]+))?$/iu.exec(
-      source,
-    );
-  if (
-    statement?.[1] !== normalized ||
-    (statement[3] && /\b(?:and|or|but|if|unless)\b/iu.test(statement[3]))
-  ) {
+  const name = languageNames.of(tag);
+  if (!name) {
     return false;
   }
-  const requirement = statement[2];
-  if (
-    !requirement ||
-    (languageModalities.get(requirement) ?? requirement) !== claim.relation
-  ) {
-    return false;
-  }
-  return !vacancy.segments.some(
-    ({ text: other, segmentId }) =>
-      segmentId !== claim.ref &&
-      containsTerm(other, name) &&
-      /\b(?:required|preferred|optional|mandatory)\b/iu.test(other) &&
-      other
-        .trim()
-        .replace(/[.!?]$/u, '')
-        .toLowerCase() !== source,
+  const subject = normalizedClause(
+    name + (claim.level ? ' ' + claim.level : ''),
   );
+  const source = normalizedClause(text);
+  const statement = modalityStatement(text);
+  const valid =
+    claim.ref === 'required-languages' && source === subject
+      ? claim.relation === 'required'
+      : statement?.[1] === subject &&
+        !!statement[2] &&
+        requirementModality(statement[2]) === claim.relation;
+  return (
+    valid &&
+    !vacancy.segments.some(
+      ({ text: other, segmentId }) =>
+        segmentId !== claim.ref &&
+        containsTerm(other, name) &&
+        /\b(?:required|preferred|optional|mandatory)\b/iu.test(other) &&
+        normalizedClause(other) !== source,
+    )
+  );
+}
+
+function countryStatement(text: string) {
+  const countries = explicitWorkCountries(text);
+  if (countries) {
+    const relation = /\bonly\b/iu.test(text) ? 'only' : 'allows';
+    return { countries, relation };
+  }
+  const workFrom =
+    /^(?:remote )?work from ([^.!?]+?) is (?:explicitly )?(?:(not )?(?:permitted|allowed|available)|(excluded|prohibited))[.!?]?$/iu.exec(
+      text,
+    );
+  if (workFrom?.[1]) {
+    const namedCountries = explicitWorkCountries(
+      'Work is allowed from ' + workFrom[1],
+    );
+    if (namedCountries) {
+      const relation = (workFrom[2] ?? workFrom[3]) ? 'excludes' : 'allows';
+      return { countries: namedCountries, relation };
+    }
+  }
+  return undefined;
 }
 
 function anotherWorkCountryClause(
@@ -112,11 +143,19 @@ function anotherWorkCountryClause(
 ): boolean {
   return vacancy.segments.some(({ segmentId, text }) => {
     if (segmentId === claim.ref) {
-      return qualification.test(text) && claim.relation !== 'allows';
+      return false;
     }
-    const explicit = explicitWorkCountries(text);
-    if (explicit) {
-      return !explicit.every(
+    const statement = countryStatement(text);
+    if (statement?.relation === 'excludes') {
+      return (
+        claim.relation === 'worldwide' ||
+        statement.countries.some(
+          (code) => code !== undefined && claim.values.includes(code),
+        )
+      );
+    }
+    if (statement) {
+      return !statement.countries.every(
         (code) => code !== undefined && claim.values.includes(code),
       );
     }
@@ -127,11 +166,8 @@ function anotherWorkCountryClause(
       return false;
     }
     return (
-      qualification.test(text) ||
-      (/\b(?:work|remote|location|countr(?:y|ies)|jurisdiction|based|relocation|candidates?)\b/iu.test(
-        text,
-      ) &&
-        availability.test(text))
+      workCountryWording.test(text) &&
+      (qualification.test(text) || availability.test(text))
     );
   });
 }
@@ -144,21 +180,13 @@ function deniesWorkCountry(
     if (segmentId === claim.ref) {
       return false;
     }
-    const denial =
-      /^(?:remote )?work from ([^.!?]+?) is (?:not (?:allowed|permitted|available)|excluded|prohibited)[.!?]?$/iu.exec(
-        text,
-      );
-    if (denial?.[1]) {
-      const countries = explicitWorkCountries(
-        'Work is allowed from ' + denial[1],
-      );
-      return claim.values.some((code) => countries?.includes(code));
+    const statement = countryStatement(text);
+    if (statement?.relation === 'excludes') {
+      return claim.values.some((code) => statement.countries.includes(code));
     }
-    const otherCountries = explicitWorkCountries(text);
     return (
-      !!otherCountries &&
-      /\bonly\b/iu.test(text) &&
-      claim.values.some((code) => !otherCountries.includes(code))
+      statement?.relation === 'only' &&
+      claim.values.some((code) => !statement.countries.includes(code))
     );
   });
 }
@@ -197,32 +225,25 @@ function verifyCountry(
   ) {
     return false;
   }
+  const statement = countryStatement(text);
+  if (
+    !statement ||
+    statement.relation === 'excludes' ||
+    qualification.test(text)
+  ) {
+    return false;
+  }
   if (claim.relation === 'only') {
     return (
       vacancy.coverage === 'full_as_supplied' &&
       fact?.kind !== 'worldwide' &&
       (fact?.kind !== 'countries' || sameValues(fact.values, claim.values)) &&
-      /\bonly\b/iu.test(text) &&
-      sameValues(explicitWorkCountries(text) ?? [], claim.values) &&
+      statement.relation === 'only' &&
+      sameValues(statement.countries, claim.values) &&
       !anotherWorkCountryClause(vacancy, claim)
     );
   }
-  if (qualification.test(text)) {
-    return false;
-  }
-  const permission =
-    /^(?:remote )?work from ([^.!?]+?) is (?:explicitly )?(?:permitted|allowed|available)[.!?]?$/iu.exec(
-      text,
-    );
-  const countries =
-    explicitWorkCountries(text) ??
-    (permission?.[1]
-      ? explicitWorkCountries('Work is allowed from ' + permission[1])
-      : undefined);
-  return (
-    countries !== undefined &&
-    claim.values.every((code) => countries.includes(code))
-  );
+  return claim.values.every((code) => statement.countries.includes(code));
 }
 
 const workModes = new Map([
@@ -241,11 +262,25 @@ const employmentModes = new Map([
   ['freelance', 'freelance'],
 ]);
 
-function arrangementValues(text: string, modes: ReadonlyMap<string, string>) {
-  return text
+function arrangementStatement(
+  text: string,
+  modes: ReadonlyMap<string, string>,
+) {
+  const statement =
+    /^(only )?([a-z0-9 ,-]+?) (?:work|arrangements?|contracts?) (?:is|are) (?:offered|available|permitted)( exclusively| only)?[.!?]?$/iu.exec(
+      text,
+    );
+  if (!statement?.[2]) {
+    return undefined;
+  }
+  const values = statement[2]
     .toLowerCase()
     .split(/,\s*|\s+(?:and|or)\s+/u)
     .map((value) => modes.get(value.trim()));
+  if (values.includes(undefined)) {
+    return undefined;
+  }
+  return { values, exclusive: !!(statement[1] ?? statement[3]) };
 }
 
 function verifyArrangement(
@@ -258,57 +293,98 @@ function verifyArrangement(
   const employmentTypes = vacancy.facts.find(
     (entry) => entry.kind === 'employment_types',
   )?.value;
-  if (
+  const normalizedOffer =
     claim.ref === 'employment-types' &&
     !isWork &&
-    claim.relation === 'offered'
-  ) {
-    return (
-      !!employmentTypes &&
-      claim.values.every((value) =>
-        employmentTypes.some(
-          (wording) => modes.get(wording.toLowerCase()) === value,
-        ),
-      )
+    claim.relation === 'offered' &&
+    !!employmentTypes &&
+    claim.values.every((value) =>
+      employmentTypes.some(
+        (wording) => modes.get(wording.toLowerCase()) === value,
+      ),
     );
-  }
-  const clause =
-    /^(only )?([a-z0-9 ,-]+?) (?:work|arrangement[s]?|contract[s]?) (?:is|are) (?:offered|available|permitted)(?: exclusively| only)?[.!?]?$/iu;
-  const statement = clause.exec(text);
-  if (!statement?.[2]) {
+  const statement = arrangementStatement(text, modes);
+  if (!normalizedOffer && !statement) {
     return false;
   }
-  const values = arrangementValues(statement[2], modes);
   if (
-    values.includes(undefined) ||
-    !claim.values.every((value) => values.includes(value))
+    statement &&
+    !claim.values.every((value) => statement.values.includes(value))
   ) {
     return false;
   }
-  if (claim.relation === 'offered') {
+  const isExclusive = claim.relation === 'only';
+  const clauses = isWork
+    ? /\b(?:work|arrangements?)\b/iu
+    : /\b(?:employment|contracts?|arrangements?)\b/iu;
+  const competing = vacancy.segments.some(
+    ({ segmentId, text: other }) =>
+      segmentId !== claim.ref &&
+      clauses.test(other) &&
+      [...modes].some(
+        ([wording, value]) =>
+          (isExclusive || claim.values.includes(value)) &&
+          containsTerm(other, wording),
+      ) &&
+      (isExclusive ||
+        qualification.test(other) ||
+        qualifiedAvailability.test(other)),
+  );
+  if (competing) {
+    return false;
+  }
+  if (!isExclusive) {
     return true;
   }
-  const exclusive =
-    !!statement[1] || /(?: exclusively| only)[.!?]?$/iu.test(text);
-  const competing =
-    vacancy.segments.some(
-      ({ segmentId, text: other }) =>
-        segmentId !== claim.ref &&
-        (qualification.test(other) ||
-          [...modes.keys()].some((mode) => containsTerm(other, mode))),
-    ) ||
-    (!isWork &&
-      !!employmentTypes?.some(
+  return (
+    !!statement?.exclusive &&
+    vacancy.coverage === 'full_as_supplied' &&
+    sameValues(statement.values, claim.values) &&
+    (isWork ||
+      !employmentTypes?.some(
         (wording) =>
           !claim.values.some(
             (value) => value === modes.get(wording.toLowerCase()),
           ),
-      ));
+      ))
+  );
+}
+
+// English display names of ISO 639-1 languages identify bare language conditions.
+const languageSubjects = new Set(
+  Array.from({ length: 26 * 26 }, (_, index) =>
+    languageNames
+      .of(String.fromCharCode(97 + Math.floor(index / 26), 97 + (index % 26)))
+      ?.toLowerCase(),
+  ).filter((name) => name !== undefined),
+);
+
+export function isStandaloneConditionV3(text: string): boolean {
+  const language = modalityStatement(text);
+  if (language?.[1] && language[2]) {
+    const subject = language[1].replace(/ (?:[abc][12]|native)$/u, '');
+    if (
+      requirementModality(language[2]) !== 'required' ||
+      languageSubjects.has(subject)
+    ) {
+      return true;
+    }
+    const jurisdiction = /^work authori[sz]ation in (.+)$/u.exec(subject)?.[1];
+    if (jurisdiction) {
+      const countries = explicitWorkCountries(
+        'Work is allowed from ' + jurisdiction,
+      );
+      if (countries?.every((code) => code !== undefined)) {
+        return true;
+      }
+    }
+  }
+  const countries = countryStatement(text)?.countries;
   return (
-    exclusive &&
-    vacancy.coverage === 'full_as_supplied' &&
-    sameValues(values, claim.values) &&
-    !competing
+    !!countries?.every((code) => code !== undefined) ||
+    worldwide.test(text) ||
+    arrangementStatement(text, workModes) !== undefined ||
+    arrangementStatement(text, employmentModes) !== undefined
   );
 }
 
@@ -342,30 +418,34 @@ export function hasTechnicalEvidenceV3(
   ) {
     return false;
   }
-  const text = evidence.quote.toLowerCase().replace(/[.!?]$/u, '');
+  if (claim.role === 'responsibility') {
+    return (
+      claim.requirement === 'unspecified' &&
+      claim.polarity === 'affirmed' &&
+      supportsDuty(evidence.quote)
+    );
+  }
+  if (claim.role !== 'qualification') {
+    return false;
+  }
+  const text = normalizedClause(evidence.quote);
   const name = claim.name.toLowerCase();
   if (
-    text.startsWith('no ' + name + ' is required') ||
-    text.startsWith(name + ' is not required')
+    text === 'no ' + name + ' is required' ||
+    text === name + ' is not required'
   ) {
-    return (
-      claim.role === 'qualification' &&
-      claim.polarity === 'negated' &&
-      claim.requirement !== 'preferred'
-    );
+    return claim.polarity === 'negated' && claim.requirement !== 'preferred';
   }
-  const statement =
-    /^(.+?) is (required|mandatory|preferred)(?: for [\p{L}\p{N} -]+)?$/u.exec(
-      text,
-    );
-  if (statement?.[1] !== name && statement?.[1] !== name + ' experience') {
-    return true;
+  const statement = modalityStatement(text);
+  if (
+    !statement?.[2] ||
+    (statement[1] !== name && statement[1] !== name + ' experience')
+  ) {
+    return false;
   }
-  const requirement = statement[2] === 'preferred' ? 'preferred' : 'required';
   return (
-    claim.role === 'qualification' &&
-    claim.requirement === requirement &&
-    claim.polarity === 'affirmed'
+    claim.polarity === 'affirmed' &&
+    requirementModality(statement[2]) === claim.requirement
   );
 }
 

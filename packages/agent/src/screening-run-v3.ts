@@ -13,7 +13,11 @@ import {
   isScreeningData,
 } from '@job-scout/core';
 import { z } from 'zod';
-import { capturedRequest, terminalText } from './screening-request.ts';
+import {
+  capturedRequest,
+  controlCutoff,
+  terminalText,
+} from './screening-request.ts';
 import {
   screeningAgentV3,
   screeningBindingV3,
@@ -144,24 +148,6 @@ function captureIfExpected(
     return undefined;
   }
   return undefined;
-}
-
-function trackCutoff(signal: AbortSignal) {
-  const stopped = Promise.withResolvers<null>();
-  const onAbort = () => {
-    stopped.resolve(null);
-  };
-  if (signal.aborted) {
-    onAbort();
-  } else {
-    signal.addEventListener('abort', onAbort, { once: true });
-  }
-  return {
-    promise: stopped.promise,
-    dispose: () => {
-      signal.removeEventListener('abort', onAbort);
-    },
-  };
 }
 
 async function observeCleanup(
@@ -303,7 +289,7 @@ export async function runScreeningV3Offline(
 
   const controller = new AbortController();
   const combined = AbortSignal.any([signal, controller.signal]);
-  const cutoff = trackCutoff(combined);
+  const cutoff = controlCutoff(combined);
   const isOpen = () => {
     const current = now();
     return !combined.aborted && current >= start && current < deadlineMs;

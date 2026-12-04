@@ -6,6 +6,7 @@ import {
   screeningOutcomeSchema,
   screeningProblemSchema,
   screeningTechnicalClaimV3Schema,
+  type ScreeningBasisIdentityV1,
 } from '@job-scout/core';
 import { z } from 'zod';
 import {
@@ -63,7 +64,7 @@ const rawTechnical = z
   .max(16)
   .optional();
 
-// The scorer reads this projection of the decision. Reasons and source facts remain on the execution trace.
+// The scorer reads this projection of the decision. Display reasons remain on the execution trace.
 const decisionFields = z.object({
   id: localId,
   basis: screeningBasisIdentitySchema,
@@ -199,6 +200,30 @@ export function participantColumnV3(
 
 type ScreeningOutcome = z.infer<typeof screeningOutcomeSchema>;
 
+type Basis = ScreeningBasisIdentityV1;
+
+function sameProfile(
+  first: Basis['profile'],
+  second: Basis['profile'],
+): boolean {
+  // Both identities already passed the v1 schema.
+  return (
+    first.profileRevision === second.profileRevision &&
+    first.sha256 === second.sha256
+  );
+}
+
+function sameBasis(first: Basis, second: Basis): boolean {
+  return (
+    first.recordId === second.recordId &&
+    first.revision === second.revision &&
+    first.significantHash === second.significantHash &&
+    first.observationHash === second.observationHash &&
+    first.inputHash === second.inputHash &&
+    sameProfile(first.profile, second.profile)
+  );
+}
+
 function participantIsConsistent(
   row: CheckedParticipantV3,
   attempt: CheckedAttemptV3,
@@ -237,8 +262,7 @@ function participantIsConsistent(
   return (
     decision.id === row.id &&
     decision.outcome === row.rawOutcome &&
-    canonicalIngestionJson(decision.basis) ===
-      canonicalIngestionJson(row.admittedBasis) &&
+    sameBasis(decision.basis, row.admittedBasis) &&
     canonicalIngestionJson(decision.critical) ===
       canonicalIngestionJson(verified) &&
     canonicalIngestionJson(decision.technical) ===
@@ -271,44 +295,46 @@ export function checkedEvaluationTraceV3(
   const parsed = checked.data;
   const cases = new Set(parsed.cases.map(({ caseId }) => caseId));
   const attempts = new Set<string>();
-  const basisByCase = new Map<string, string>();
-  const caseByRecord = new Map<string, string>();
-  const finalByCase = new Map<
+  const witnessed = new Map<
     string,
-    EvaluationTraceV3['cases'][number]['disposition']
+    {
+      basis: Basis;
+      column: EvaluationTraceV3['cases'][number]['disposition'];
+      accepted: boolean;
+    }
   >();
-  let requestProfile: string | undefined;
+  const caseByRecord = new Map<string, string>();
+  let requestProfile: Basis['profile'] | undefined;
   for (const attempt of parsed.attempts) {
     if (attempts.has(attempt.attemptId) || !attemptIsConsistent(attempt)) {
       return undefined;
     }
     attempts.add(attempt.attemptId);
     for (const row of attempt.participants) {
-      const basis = canonicalIngestionJson(row.admittedBasis);
-      const profile = canonicalIngestionJson(row.admittedBasis.profile);
-      const priorBasis = basisByCase.get(row.caseId);
-      const priorCase = caseByRecord.get(row.admittedBasis.recordId);
+      const basis = row.admittedBasis;
+      const prior = witnessed.get(row.caseId);
+      const priorCase = caseByRecord.get(basis.recordId);
       if (
         !cases.has(row.caseId) ||
-        (priorBasis !== undefined && priorBasis !== basis) ||
+        (prior !== undefined &&
+          (prior.accepted || !sameBasis(prior.basis, basis))) ||
         (priorCase !== undefined && priorCase !== row.caseId) ||
-        (requestProfile !== undefined && requestProfile !== profile)
+        (requestProfile !== undefined &&
+          !sameProfile(requestProfile, basis.profile))
       ) {
         return undefined;
       }
-      requestProfile = profile;
-      basisByCase.set(row.caseId, basis);
-      caseByRecord.set(row.admittedBasis.recordId, row.caseId);
-      const column = finalByCase.get(row.caseId);
-      if (column && screeningOutcomeSchema.safeParse(column).success) {
-        // Histories can retry unresolved work. Accepted cases have settled in this trace.
-        return undefined;
-      }
-      finalByCase.set(row.caseId, participantColumnV3(attempt, row));
+      requestProfile ??= basis.profile;
+      caseByRecord.set(basis.recordId, row.caseId);
+      witnessed.set(row.caseId, {
+        basis,
+        column: participantColumnV3(attempt, row),
+        accepted: row.validation?.kind === 'ok',
+      });
     }
   }
   for (const row of parsed.cases) {
-    const expected = finalByCase.get(row.caseId);
+    const expected = witnessed.get(row.caseId)?.column;
     if (
       expected
         ? row.disposition !== expected

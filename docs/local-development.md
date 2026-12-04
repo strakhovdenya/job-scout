@@ -146,6 +146,13 @@ termination within the cleanup deadline. Score the trace with `scoreScreeningEva
 and independent labels and adjudication after execution. The scorer keeps first-attempt
 observations and counts completion, item shape, grounded acceptance and semantic support.
 
+Critical-fact scoring audits the first attempt, final decision and supplied attempt history.
+Unsupported claims and unavailable evidence are counted separately from independently
+adjudicated inventions. Unavailable evidence can make the critical-inventions gate
+inconclusive. Core checks standalone language, work permission, authorization and arrangement conditions
+before accepting evidence cited for a professional conflict. Mixed or indirect source
+wording remains part of independent semantic review and later B2 evaluation.
+
 This verification uses synthetic data and runs with the Emulator stopped. The commands in
 the previous section exercise the historical scripted cohorts. The durable commands below
 exercise the historical B1 path. V3-B owns grouped execution and persistence. B2 owns

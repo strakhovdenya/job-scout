@@ -12,7 +12,11 @@ import {
   isScreeningData,
   validateScreeningDecisionV2,
 } from '@job-scout/core';
-import { capturedRequest, terminalText } from '../screening-request.ts';
+import {
+  capturedRequest,
+  controlCutoff,
+  terminalText,
+} from '../screening-request.ts';
 import {
   groqModel,
   resolveGroqAddress,
@@ -47,24 +51,6 @@ interface Iteration {
   candidate?: string;
   outcome: 'running' | 'closed' | 'failed';
   valid: boolean;
-}
-
-function controlCutoff(signal: AbortSignal) {
-  const stopped = Promise.withResolvers<null>();
-  const stop = () => {
-    stopped.resolve(null);
-  };
-  if (signal.aborted) {
-    stop();
-  } else {
-    signal.addEventListener('abort', stop, { once: true });
-  }
-  return {
-    promise: stopped.promise,
-    dispose: () => {
-      signal.removeEventListener('abort', stop);
-    },
-  };
 }
 
 type Invoke = (

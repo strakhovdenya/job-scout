@@ -163,7 +163,17 @@ function technicalRecognition(
   return ratio(matches.length, measured.length);
 }
 
-function summarizeAttempts(attempts: readonly CheckedAttemptV3[]) {
+interface AttemptCase {
+  readonly first: First;
+  readonly row: CheckedParticipantV3;
+  readonly firstFacts: ReturnType<typeof auditRawFacts>;
+  decision?: Accepted;
+}
+
+function summarizeAttempts(
+  attempts: readonly CheckedAttemptV3[],
+  inventionsByCase: ReadonlyMap<string, ReadonlySet<string>>,
+) {
   const byDisposition = {
     completed: 0,
     generation_failed: 0,
@@ -172,8 +182,14 @@ function summarizeAttempts(attempts: readonly CheckedAttemptV3[]) {
     timeout: 0,
     transport_failure: 0,
   };
-  const first = new Map<string, { first: First; row: CheckedParticipantV3 }>();
-  const accepted = new Map<string, Accepted>();
+  const cases = new Map<string, AttemptCase>();
+  const criticalHistory = {
+    inventions: 0,
+    unsupported: 0,
+    unavailable: 0,
+    unavailableParticipants: 0,
+  };
+  let grounded = 0;
   let completed = 0;
   let unknown = 0;
   let complete = 0;
@@ -199,25 +215,40 @@ function summarizeAttempts(attempts: readonly CheckedAttemptV3[]) {
     for (const row of attempt.participants) {
       present += Number(row.present);
       structural += Number(row.structuralValid);
-      if (!first.has(row.caseId)) {
-        first.set(row.caseId, {
+      const facts = auditRawFacts(row, inventionsByCase.get(row.caseId));
+      criticalHistory.inventions += facts.inventions;
+      criticalHistory.unsupported += facts.unsupported;
+      criticalHistory.unavailable += facts.unavailable;
+      if (
+        !row.present ||
+        (!row.structuralValid && !row.factualEvidence.length)
+      ) {
+        criticalHistory.unavailableParticipants += 1;
+      }
+      let observed = cases.get(row.caseId);
+      if (!observed) {
+        observed = {
           first: {
             attemptId: attempt.attemptId,
             disposition: attempt.disposition,
             rawOutcome: row.rawOutcome,
           },
           row,
-        });
+          firstFacts: facts,
+        };
+        cases.set(row.caseId, observed);
       }
       if (row.validation?.kind === 'ok') {
-        accepted.set(row.caseId, row.validation.value);
+        grounded += 1;
+        observed.decision = row.validation.value;
       }
     }
   }
   return {
     byDisposition,
-    first,
-    accepted,
+    cases,
+    grounded,
+    criticalHistory,
     completed,
     unknown,
     complete,
@@ -228,44 +259,64 @@ function summarizeAttempts(attempts: readonly CheckedAttemptV3[]) {
   };
 }
 
-function countFactFindings(
-  row: CheckedParticipantV3 | undefined,
-  decision: Accepted | undefined,
-  opinion: Opinion,
+function auditRawFacts(
+  row: CheckedParticipantV3,
+  inventions: ReadonlySet<string> | undefined,
 ) {
-  const inventions = new Set(
-    opinion.criticalFacts
-      .filter(({ verdict }) => verdict === 'fabricated')
-      .map(({ actual }) => evidenceKey(actual)),
-  );
-  const raw = new Set<string>();
-  const rawAssertions: ScreeningCriticalClaimV3[] = [];
-  let rawUnavailable = 0;
-  for (const item of row?.factualEvidence ?? []) {
+  const unsupported = new Set<string>();
+  const fabricated = new Set<string>();
+  let unavailable = 0;
+  for (const item of row.factualEvidence) {
     if (item.disposition === 'unavailable') {
-      rawUnavailable += 1;
+      unavailable += 1;
       continue;
     }
-    rawAssertions.push(item.claim);
     const key = evidenceKey(item.claim);
-    if (item.disposition === 'unsupported' || inventions.has(key)) {
-      raw.add(key);
+    if (item.disposition === 'unsupported') {
+      unsupported.add(key);
+    }
+    if (inventions?.has(key)) {
+      fabricated.add(key);
     }
   }
-  const acceptedKeys = new Set(decision?.critical.map(evidenceKey));
-  const rawSource =
-    row?.validation?.kind === 'ok' ? row.validation.value.sourceFacts : [];
   return {
-    raw: raw.size,
-    rawUnavailable,
-    rawOmissions: row?.structuralValid
-      ? missingFacts(opinion, rawAssertions, rawSource)
-      : 0,
-    final: [...acceptedKeys].filter((key) => inventions.has(key)).length,
-    omissions: decision
-      ? missingFacts(opinion, decision.critical, decision.sourceFacts)
-      : 0,
+    inventions: fabricated.size,
+    unsupported: unsupported.size,
+    unavailable,
   };
+}
+
+function firstAttemptOmissions(
+  row: CheckedParticipantV3,
+  opinion: Opinion,
+): number {
+  if (!row.structuralValid) {
+    return 0;
+  }
+  const claims = row.factualEvidence.flatMap((item) =>
+    item.disposition === 'unavailable' ? [] : [item.claim],
+  );
+  const facts =
+    row.validation?.kind === 'ok' ? row.validation.value.sourceFacts : [];
+  return missingFacts(opinion, claims, facts);
+}
+
+function criticalInventionsGate(
+  history: ReturnType<typeof summarizeAttempts>['criticalHistory'],
+  finalInventions: number,
+  attempted: boolean,
+) {
+  if (history.inventions + finalInventions > 0) {
+    return 'fail';
+  }
+  if (
+    history.unsupported ||
+    history.unavailable ||
+    history.unavailableParticipants
+  ) {
+    return 'inconclusive';
+  }
+  return attempted ? 'pass' : 'undefined';
 }
 
 function missingFacts(
@@ -349,7 +400,17 @@ export function scoreScreeningEvaluationV3(
   ) {
     return catalogProblem();
   }
-  const attempts = summarizeAttempts(observed.attempts);
+  const inventionsByCase = new Map(
+    scored.data.cases.map(({ caseId, criticalFacts }) => [
+      caseId,
+      new Set(
+        criticalFacts
+          .filter(({ verdict }) => verdict === 'fabricated')
+          .map(({ actual }) => evidenceKey(actual)),
+      ),
+    ]),
+  );
+  const attempts = summarizeAttempts(observed.attempts, inventionsByCase);
   const matrix = {
     worth_exploring: zeroColumns(),
     maybe: zeroColumns(),
@@ -361,6 +422,7 @@ export function scoreScreeningEvaluationV3(
   let measuredLinks = 0;
   let supportedLinks = 0;
   let rawInventions = 0;
+  let rawCriticalUnsupported = 0;
   let finalInventions = 0;
   let rawUnavailable = 0;
   let rawMaterialOmissions = 0;
@@ -377,8 +439,8 @@ export function scoreScreeningEvaluationV3(
   for (const { caseId, disposition } of observed.cases) {
     const label = expected.get(caseId);
     const opinion = opinions.get(caseId);
-    const initial = attempts.first.get(caseId);
-    const decision = attempts.accepted.get(caseId);
+    const observedCase = attempts.cases.get(caseId);
+    const decision = observedCase?.decision;
     if (
       label?.kind !== 'decision' ||
       !opinion ||
@@ -386,7 +448,7 @@ export function scoreScreeningEvaluationV3(
     ) {
       return catalogProblem();
     }
-    const first = initial?.first ?? null;
+    const first = observedCase?.first ?? null;
     cases.push({ caseId, firstAttempt: first, final: disposition });
     matrix[label.outcome][disposition] += 1;
     referenceCounts[label.outcome] += 1;
@@ -410,13 +472,29 @@ export function scoreScreeningEvaluationV3(
         ({ verdict }) => verdict === 'supported',
       ).length;
     }
-    const facts = countFactFindings(initial?.row, decision, opinion);
-    rawInventions += facts.raw;
-    finalInventions += facts.final;
-    rawUnavailable += facts.rawUnavailable;
-    rawMaterialOmissions += facts.rawOmissions;
-    materialOmissions += facts.omissions;
-    const technicalFindings = countTechnicalFindings(initial?.row, opinion);
+    if (observedCase) {
+      const { firstFacts, row } = observedCase;
+      rawInventions += firstFacts.inventions;
+      rawCriticalUnsupported += firstFacts.unsupported;
+      rawUnavailable += firstFacts.unavailable;
+      rawMaterialOmissions += firstAttemptOmissions(row, opinion);
+    }
+    if (decision) {
+      const inventions = inventionsByCase.get(caseId);
+      const accepted = new Set(decision.critical.map(evidenceKey));
+      finalInventions += [...accepted].filter((key) =>
+        inventions?.has(key),
+      ).length;
+      materialOmissions += missingFacts(
+        opinion,
+        decision.critical,
+        decision.sourceFacts,
+      );
+    }
+    const technicalFindings = countTechnicalFindings(
+      observedCase?.row,
+      opinion,
+    );
     rawUnsupported += technicalFindings.unsupported;
     rawFabricated += technicalFindings.fabricated;
   }
@@ -447,7 +525,7 @@ export function scoreScreeningEvaluationV3(
       attempts.structural,
       attempts.expectedCompleted,
     ),
-    finalAcceptance: ratio(attempts.accepted.size, cases.length),
+    finalAcceptance: ratio(attempts.grounded, cases.length),
     rawFalseSkip: ratio(rawSkips, firstReviewable),
     rawFalseSkipUpperBound: ratio(rawSkips + rawUnknown, firstReviewable),
     finalFalseSkip: ratio(
@@ -481,14 +559,14 @@ export function scoreScreeningEvaluationV3(
         expectedParticipants: attempts.expected,
         presentParticipants: attempts.present,
         structurallyValidParticipants: attempts.structural,
-        groundedParticipants: attempts.accepted.size,
+        groundedParticipants: attempts.grounded,
         rawCategoriesMissing,
         criticalFalseSkips,
         acceptedSkips,
         suggestedInspection: finalWorthExploring + finalMaybe,
         referenceRelevantRecommended: matrix.worth_exploring.worth_exploring,
         referenceIrrelevantMaybe: matrix.skip.maybe,
-        unresolved: cases.length - attempts.accepted.size,
+        unresolved: cases.length - attempts.grounded,
       },
       gates: {
         completedResponseSchemaValidity: schemaGate,
@@ -510,15 +588,20 @@ export function scoreScreeningEvaluationV3(
           (value) => value >= 0.9,
         ),
         criticalFalseSkips: criticalFalseSkips === 0 ? 'pass' : 'fail',
-        criticalInventions:
-          rawInventions + finalInventions === 0 ? 'pass' : 'fail',
+        criticalInventions: criticalInventionsGate(
+          attempts.criticalHistory,
+          finalInventions,
+          observed.attempts.length > 0,
+        ),
       },
       criticalFacts: {
         rawInventions,
+        rawUnsupported: rawCriticalUnsupported,
         finalInventions,
         rawUnavailable,
         rawMaterialOmissions,
         materialOmissions,
+        attemptHistory: attempts.criticalHistory,
       },
       technicalFindings: { rawUnsupported, rawFabricated },
     },

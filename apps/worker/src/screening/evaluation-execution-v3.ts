@@ -2,6 +2,7 @@ import {
   buildScreeningRequestV3,
   runScreeningV3Offline,
   type OfflineScreeningRunV3,
+  type ScreeningRequestV3,
 } from '@job-scout/agent';
 import {
   freezeScreeningData,
@@ -92,7 +93,7 @@ function attemptDisposition(
 async function observeAttempt(
   attemptId: string,
   context: ScreeningContextV3,
-  request: ReturnType<typeof buildScreeningRequestV3> & { kind: 'ok' },
+  request: ScreeningRequestV3,
   group: EvaluationGroupV3,
   time: EvaluationTime,
 ): Promise<EvaluationAttemptV3> {
@@ -114,7 +115,7 @@ async function observeAttempt(
       break;
     default: {
       const observed = await runScreeningV3Offline({
-        request: request.value,
+        request,
         invoke: () => Promise.resolve(reply),
         signal: time.signal,
         now: time.monotonicNow,
@@ -154,6 +155,34 @@ async function observeAttempt(
       };
     }),
   };
+}
+
+function prepareGroup(
+  profile: CandidateProfileV1,
+  byCase: ReadonlyMap<string, EvaluationCase>,
+  caseIds: readonly string[],
+) {
+  const bases = [];
+  for (const id of caseIds) {
+    const entry = byCase.get(id);
+    if (!entry) {
+      return undefined;
+    }
+    const basis = prepareScreeningBasis(profile, entry.vacancy);
+    if (basis.kind !== 'ok') {
+      return undefined;
+    }
+    bases.push(basis.value);
+  }
+  const context = prepareScreeningContextV3(profile, bases);
+  if (context.kind !== 'ok') {
+    return undefined;
+  }
+  const request = buildScreeningRequestV3(context.value, scriptedProfile);
+  if (request.kind === 'ok') {
+    return { context: context.value, request: request.value };
+  }
+  return undefined;
 }
 
 export async function executeScreeningEvaluationV3(
@@ -208,32 +237,13 @@ export async function executeScreeningEvaluationV3(
     );
   };
   for (const group of scripts.data) {
-    if (
-      !isOpen() ||
-      group.caseIds.some((id) => dispositions.get(id) !== 'pending')
-    ) {
-      for (const caseId of group.caseIds) {
-        dispositions.set(caseId, 'deferred');
-      }
-      continue;
-    }
-    const bases = group.caseIds.flatMap((id) => {
-      const entry = byCase.get(id);
-      if (!entry) {
-        return [];
-      }
-      const basis = prepareScreeningBasis(profile, entry.vacancy);
-      return basis.kind === 'ok' ? [basis.value] : [];
-    });
-    const context = prepareScreeningContextV3(profile, bases);
-    if (bases.length !== group.caseIds.length || context.kind !== 'ok') {
-      for (const caseId of group.caseIds) {
-        dispositions.set(caseId, 'deferred');
-      }
-      continue;
-    }
-    const request = buildScreeningRequestV3(context.value, scriptedProfile);
-    if (request.kind !== 'ok' || !isOpen()) {
+    const canPrepare =
+      isOpen() &&
+      group.caseIds.every((id) => dispositions.get(id) === 'pending');
+    const prepared = canPrepare
+      ? prepareGroup(profile, byCase, group.caseIds)
+      : undefined;
+    if (!prepared || !isOpen()) {
       for (const caseId of group.caseIds) {
         dispositions.set(caseId, 'deferred');
       }
@@ -241,8 +251,8 @@ export async function executeScreeningEvaluationV3(
     }
     const attempt = await observeAttempt(
       'attempt-' + String(attempts.length + 1),
-      context.value,
-      request,
+      prepared.context,
+      prepared.request,
       group,
       time,
     );

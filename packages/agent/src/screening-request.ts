@@ -252,6 +252,24 @@ export function capturedRequest(
   };
 }
 
+export function controlCutoff(signal: AbortSignal) {
+  const stopped = Promise.withResolvers<null>();
+  const stop = () => {
+    stopped.resolve(null);
+  };
+  if (signal.aborted) {
+    stop();
+  } else {
+    signal.addEventListener('abort', stop, { once: true });
+  }
+  return {
+    promise: stopped.promise,
+    dispose: () => {
+      signal.removeEventListener('abort', stop);
+    },
+  };
+}
+
 export function terminalText(
   event: Event,
   agentName: string,

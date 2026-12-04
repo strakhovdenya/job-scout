@@ -10,6 +10,7 @@ import {
 import { claimText } from './evidence.ts';
 import {
   hasTechnicalEvidenceV3,
+  isStandaloneConditionV3,
   resolveEvidenceV3,
   verifyCriticalV3,
 } from './evidence-v3.ts';
@@ -21,6 +22,7 @@ import type { Problem } from './candidate-profile.ts';
 import type { ScreeningContextV3, ScreeningProfileRefV3 } from './input-v3.ts';
 import type {
   EvidenceV3,
+  ScreeningCriticalClaimV3,
   ScreeningDecisionV3,
   ScreeningFactEvidenceV3,
   ScreeningLinkV3,
@@ -36,11 +38,24 @@ const wireLevel = z.union([
   z.literal(''),
   z.enum(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'native']),
 ]);
-const linkSchema = z.strictObject({
-  relation: z.enum(['supports', 'transfers', 'gap', 'uncertain', 'conflicts']),
-  profileRefs: uniqueRefs(profileRef, 3),
-  refs: uniqueRefs(sourceRef, 2).min(1),
-});
+const linkSchema = z
+  .strictObject({
+    relation: z.enum([
+      'supports',
+      'transfers',
+      'gap',
+      'uncertain',
+      'conflicts',
+    ]),
+    profileRefs: uniqueRefs(profileRef, 3),
+    refs: uniqueRefs(sourceRef, 2).min(1),
+  })
+  .refine(({ relation, profileRefs }) => {
+    if (relation === 'transfers') {
+      return profileRefs.length >= 2;
+    }
+    return relation === 'uncertain' || profileRefs.length > 0;
+  });
 export const screeningCriticalClaimV3Schema = z.discriminatedUnion('kind', [
   z
     .strictObject({
@@ -136,10 +151,9 @@ function unresolved(
   });
 }
 
-function observeFacts(
-  vacancy: Vacancy | undefined,
+function recoverCriticalClaims(
   member: unknown,
-): ScreeningFactEvidenceV3[] {
+): (ScreeningCriticalClaimV3 | undefined)[] {
   if (
     typeof member !== 'object' ||
     member === null ||
@@ -150,16 +164,21 @@ function observeFacts(
   }
   return member.critical.slice(0, maxClaims).map((value: unknown) => {
     const row = screeningCriticalClaimV3Schema.safeParse(value);
-    if (!row.success) {
-      return { disposition: 'unavailable' };
-    }
-    const evidence = vacancy && resolveEvidenceV3(vacancy, row.data.ref);
-    const verified = vacancy && verifyCriticalV3(vacancy, row.data, evidence);
-    return {
-      claim: row.data,
-      disposition: verified ? 'verified' : 'unsupported',
-    };
+    return row.success ? row.data : undefined;
   });
+}
+
+function observeFact(
+  vacancy: Vacancy | undefined,
+  claim: ScreeningCriticalClaimV3 | undefined,
+): ScreeningFactEvidenceV3 {
+  if (!claim) {
+    return { disposition: 'unavailable' };
+  }
+  const verified =
+    vacancy &&
+    verifyCriticalV3(vacancy, claim, resolveEvidenceV3(vacancy, claim.ref));
+  return { claim, disposition: verified ? 'verified' : 'unsupported' };
 }
 
 function normalizedRuleOperand(
@@ -267,14 +286,11 @@ function resolveLink(
       return undefined;
     }
     if (
-      (link.relation === 'gap' || link.relation === 'conflicts') &&
-      !anchors.length
-    ) {
-      return undefined;
-    }
-    if (
       link.relation === 'conflicts' &&
-      !link.refs.some((ref) => ref.startsWith('d-'))
+      !quotes.some(
+        ({ ref, quote }) =>
+          ref.startsWith('d-') && !isStandaloneConditionV3(quote),
+      )
     ) {
       return undefined;
     }
@@ -294,7 +310,7 @@ function resolveLink(
 
 function supportsVerdict(
   outcome: ScreeningOutcome,
-  links: readonly Link[],
+  links: readonly ScreeningLinkV3[],
 ): boolean {
   switch (outcome) {
     case 'worth_exploring':
@@ -334,20 +350,23 @@ export function validateScreeningDecisionV3(
       ? member.id
       : null;
   const vacancy = context.vacancies.find((entry) => entry.id === id);
-  const facts = observeFacts(vacancy, member);
   const parsed = memberSchema.safeParse(member);
   if (!parsed.success) {
+    const observations = recoverCriticalClaims(member).map((claim) =>
+      observeFact(vacancy, claim),
+    );
+    return unresolved(false, observations, 'schema_violation');
+  }
+  const wire = parsed.data;
+  const facts = wire.critical.map((claim) => observeFact(vacancy, claim));
+  const refs = memberRefs(wire);
+  if (refs.size > 12 || !supportsVerdict(wire.outcome, wire.links)) {
     return unresolved(false, facts, 'schema_violation');
   }
   if (!vacancy) {
     return unresolved(true, facts);
   }
 
-  const wire = parsed.data;
-  const refs = memberRefs(wire);
-  if (refs.size > 12) {
-    return unresolved(true, facts);
-  }
   const evidence = new Map<string, EvidenceV3>();
   for (const ref of refs) {
     const quote = resolveEvidenceV3(vacancy, ref);
@@ -373,9 +392,6 @@ export function validateScreeningDecisionV3(
     }
     links.push(grounded);
   }
-  if (!supportsVerdict(wire.outcome, links)) {
-    return reject();
-  }
   const conditions: string[] = [];
   for (const ref of wire.conditionRefs) {
     const item = evidence.get(ref);
@@ -394,7 +410,7 @@ export function validateScreeningDecisionV3(
     id: vacancy.id,
     basis: vacancy.basis,
     contractVersion: 3,
-    verifierVersion: 'screening-v3-facts-1',
+    verifierVersion: 'screening-v3-facts-2',
     outcome: wire.outcome,
     links,
     sourceFacts: vacancy.facts,
