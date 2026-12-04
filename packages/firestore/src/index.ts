@@ -18,4 +18,12 @@ export {
   type ScreeningTarget,
   type ScreeningWorkIdentity,
   type ScreeningWorkRow,
+  type ScreeningAttemptIdentityV3,
+  type ScreeningAttemptV3,
+  type ScreeningGroupV3,
+  type ScreeningMemberDispositionV3,
+  type ScreeningParticipationV3,
+  type ScreeningProofV3,
+  type ScreeningWorkIdentityV3,
+  type ScreeningWorkRowV3,
 } from './screening/repository.ts';

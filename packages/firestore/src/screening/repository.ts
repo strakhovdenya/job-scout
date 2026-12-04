@@ -49,13 +49,22 @@ import { reconcileScreeningSettlement } from './settlement.ts';
 import type { DocumentSnapshot } from '@google-cloud/firestore';
 import type {
   ScreeningAttempt,
+  ScreeningAttemptIdentityV3,
+  ScreeningAttemptV3,
+  ScreeningAuthorizeV3,
+  ScreeningClaimV3,
   ScreeningLease,
   ScreeningMutation,
+  ScreeningProofV3,
+  ScreeningReadCaseV3,
+  ScreeningRegisterV3,
   ScreeningRepository,
   ScreeningRepositoryControls,
+  ScreeningSettleV3,
   ScreeningTarget,
   ScreeningWorkIdentity,
   ScreeningWorkRow,
+  ScreeningWorkRowV3,
 } from './contracts.ts';
 
 export type * from './contracts.ts';
@@ -561,9 +570,19 @@ export function createScreeningRepository(
     return confirmedVoid(result);
   }
 
-  async function registerWork(
+  function registerWork(
+    input: ScreeningRegisterV3,
+  ): Promise<ScreeningMutation<ScreeningProofV3>>;
+  function registerWork(
     input: Parameters<ScreeningRepository['registerWork']>[0],
-  ) {
+  ): Promise<ScreeningMutation<ScreeningWorkRow>>;
+  async function registerWork(
+    input:
+      Parameters<ScreeningRepository['registerWork']>[0] | ScreeningRegisterV3,
+  ): Promise<ScreeningMutation<ScreeningWorkRow | ScreeningProofV3>> {
+    if (input.schemaVersion === 3) {
+      throw new Error('V3-B: exact participant registration is missing');
+    }
     const { identity, lease } = input;
     if (!identitySchema.safeParse(identity).success) {
       return { kind: 'refused', reason: 'invalid_work' } as const;
@@ -612,9 +631,19 @@ export function createScreeningRepository(
     return result;
   }
 
-  async function claimAndReserve(
+  function claimAndReserve(
+    input: ScreeningClaimV3,
+  ): Promise<ScreeningMutation<ScreeningProofV3>>;
+  function claimAndReserve(
     input: Parameters<ScreeningRepository['claimAndReserve']>[0],
-  ) {
+  ): Promise<ScreeningMutation<ScreeningAttempt>>;
+  async function claimAndReserve(
+    input:
+      Parameters<ScreeningRepository['claimAndReserve']>[0] | ScreeningClaimV3,
+  ): Promise<ScreeningMutation<ScreeningAttempt | ScreeningProofV3>> {
+    if (input.schemaVersion === 3) {
+      throw new Error('V3-B: atomic group admission and reserve are missing');
+    }
     const { lease, identity, scopeId, ledgerGeneration, charge } = input;
     if (
       !screeningBoundSchema.safeParse(charge).success ||
@@ -716,9 +745,20 @@ export function createScreeningRepository(
     return result;
   }
 
-  async function markDispatchAuthorized(
+  function markDispatchAuthorized(
+    input: ScreeningAuthorizeV3,
+  ): Promise<ScreeningMutation<ScreeningProofV3>>;
+  function markDispatchAuthorized(
     input: Parameters<ScreeningRepository['markDispatchAuthorized']>[0],
-  ) {
+  ): Promise<ScreeningMutation<ScreeningAttempt>>;
+  async function markDispatchAuthorized(
+    input:
+      | Parameters<ScreeningRepository['markDispatchAuthorized']>[0]
+      | ScreeningAuthorizeV3,
+  ): Promise<ScreeningMutation<ScreeningAttempt | ScreeningProofV3>> {
+    if (input.schemaVersion === 3) {
+      throw new Error('V3-B: exact group dispatch authorization is missing');
+    }
     const { lease, identity, attemptId } = input;
     return operations.mutate(
       'authorize',
@@ -791,6 +831,9 @@ export function createScreeningRepository(
   async function confirmDispatch(
     input: Parameters<ScreeningRepository['confirmDispatch']>[0],
   ) {
+    if (input.schemaVersion === 3) {
+      throw new Error('V3-B: group dispatch authority confirmation is missing');
+    }
     const { lease, attemptId, identity, scopeId, ledgerGeneration } = input;
     const deadline = Math.min(
       workDeadline(lease),
@@ -837,9 +880,21 @@ export function createScreeningRepository(
     }
   }
 
-  async function settleAttempt(
+  function settleAttempt(
+    input: ScreeningSettleV3,
+  ): Promise<ScreeningMutation<ScreeningProofV3>>;
+  function settleAttempt(
     input: Parameters<ScreeningRepository['settleAttempt']>[0],
-  ) {
+  ): Promise<ScreeningMutation<ScreeningWorkRow>>;
+  async function settleAttempt(
+    input:
+      Parameters<ScreeningRepository['settleAttempt']>[0] | ScreeningSettleV3,
+  ): Promise<ScreeningMutation<ScreeningWorkRow | ScreeningProofV3>> {
+    if (input.schemaVersion === 3) {
+      throw new Error(
+        'V3-B: atomic physical and participant settlement is missing',
+      );
+    }
     const { lease, identity, attemptId, publicationAllowed, ...witnessInput } =
       input;
     const checked = settlementSchema.safeParse(input.settlement);
@@ -919,6 +974,38 @@ export function createScreeningRepository(
     return result;
   }
 
+  function readCase(
+    identity: ScreeningReadCaseV3,
+  ): Promise<ScreeningWorkRowV3 | null>;
+  function readCase(
+    identity: Parameters<ScreeningRepository['readCase']>[0],
+  ): Promise<ScreeningWorkRow | null>;
+  async function readCase(
+    identity:
+      Parameters<ScreeningRepository['readCase']>[0] | ScreeningReadCaseV3,
+  ): Promise<ScreeningWorkRow | ScreeningWorkRowV3 | null> {
+    if (identity.schemaVersion === 3) {
+      throw new Error(
+        'V3-B: exact v3 case and generating provenance readback is missing',
+      );
+    }
+    try {
+      const row = documentValue(
+        await operations.read(workRef(workKey(identity))),
+        workSchema,
+      );
+      if (
+        row?.identity.campaignId === identity.campaignId &&
+        row.identity.caseId === identity.caseId
+      ) {
+        return workView(row);
+      }
+    } catch {
+      // Unreadable state does not establish a result.
+    }
+    return null;
+  }
+
   return {
     acquire,
     close,
@@ -942,22 +1029,11 @@ export function createScreeningRepository(
       return null;
     },
     registerWork,
-    async readCase(identity) {
-      try {
-        const row = documentValue(
-          await operations.read(workRef(workKey(identity))),
-          workSchema,
-        );
-        if (
-          row?.identity.campaignId === identity.campaignId &&
-          row.identity.caseId === identity.caseId
-        ) {
-          return workView(row);
-        }
-      } catch {
-        // Unreadable state does not establish a result.
-      }
-      return null;
+    readCase,
+    readAttempt(
+      _identity: ScreeningAttemptIdentityV3,
+    ): Promise<ScreeningAttemptV3 | null> {
+      throw new Error('V3-B: exact physical attempt readback is missing');
     },
     claimAndReserve,
     markDispatchAuthorized,
