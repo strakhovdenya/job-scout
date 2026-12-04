@@ -30,8 +30,10 @@ import {
 import { buildDurableTrace } from './trace.ts';
 import type {
   DurableScreeningCommand,
+  DurableScreeningCommandV3,
   DurableScreeningEffects,
   DurableScreeningRun,
+  DurableScreeningRunV3,
 } from './contracts.ts';
 
 type Admission = NonNullable<Awaited<ReturnType<typeof getAdmission>>>;
@@ -418,10 +420,26 @@ function executeOpportunity(
   };
 }
 
+export function executeDurableScreening(
+  command: DurableScreeningCommandV3,
+  effects: DurableScreeningEffects,
+): Promise<DurableScreeningRunV3>;
+export function executeDurableScreening(
+  command: DurableScreeningCommand,
+  effects: DurableScreeningEffects,
+): Promise<DurableScreeningRun>;
 export async function executeDurableScreening(
   command: DurableScreeningCommand,
   effects: DurableScreeningEffects,
-): Promise<DurableScreeningRun> {
+): Promise<DurableScreeningRun | DurableScreeningRunV3> {
+  if (
+    'schemaVersion' in command.manifest &&
+    command.manifest.schemaVersion === 3
+  ) {
+    throw new Error(
+      'V3-B: admitted exact group execution and durable readback are missing',
+    );
+  }
   let repository: ScreeningRepository | undefined;
   let lease: ScreeningLease | undefined;
   let outcome: DurableScreeningRun;

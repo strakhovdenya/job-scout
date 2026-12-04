@@ -159,3 +159,10 @@ export {
   type ScreeningMeterUnit,
   type ScreeningMeterWindow,
 } from './screening/quota.ts';
+export type {
+  ScreeningMeterEvidenceV3,
+  ScreeningMeterSettlementV3,
+  ScreeningParticipantEvidenceV3,
+  ScreeningPhysicalReceiptV3,
+  ScreeningResultV3,
+} from './screening/decision-storage-v3.ts';
