@@ -3,9 +3,7 @@ import {
   InMemoryRunner,
   LlmAgent,
   StreamingMode,
-  isFinalResponse,
   type BaseLlmConnection,
-  type Event,
   type LlmRequest,
   type LlmResponse,
 } from '@google/adk';
@@ -14,7 +12,11 @@ import {
   isScreeningData,
   validateScreeningDecisionV2,
 } from '@job-scout/core';
-import { capturedRequest } from '../screening-request.ts';
+import {
+  capturedRequest,
+  controlCutoff,
+  terminalText,
+} from '../screening-request.ts';
 import {
   groqModel,
   resolveGroqAddress,
@@ -51,24 +53,6 @@ interface Iteration {
   valid: boolean;
 }
 
-function controlCutoff(signal: AbortSignal) {
-  const stopped = Promise.withResolvers<null>();
-  const stop = () => {
-    stopped.resolve(null);
-  };
-  if (signal.aborted) {
-    stop();
-  } else {
-    signal.addEventListener('abort', stop, { once: true });
-  }
-  return {
-    promise: stopped.promise,
-    dispose: () => {
-      signal.removeEventListener('abort', stop);
-    },
-  };
-}
-
 type Invoke = (
   request: LlmRequest,
   stream?: boolean,
@@ -103,50 +87,6 @@ class GroqModel extends BaseLlm {
   override connect(): Promise<BaseLlmConnection> {
     return Promise.reject(new Error('Screening uses non-streaming inference'));
   }
-}
-
-function terminalText(event: Event, agentName: string): string | undefined {
-  const { actions, content } = event;
-  const allowedActions = [
-    'skipSummarization',
-    'stateDelta',
-    'artifactDelta',
-    'transferToAgent',
-    'escalate',
-    'requestedAuthConfigs',
-    'requestedToolConfirmations',
-  ];
-  if (
-    event.author !== agentName ||
-    event.partial ||
-    event.interrupted ||
-    event.errorCode !== undefined ||
-    event.errorMessage !== undefined ||
-    event.longRunningToolIds?.length ||
-    actions.transferToAgent !== undefined ||
-    actions.escalate ||
-    actions.skipSummarization ||
-    Object.keys(actions.stateDelta).length ||
-    Object.keys(actions.artifactDelta).length ||
-    Object.keys(actions.requestedAuthConfigs).length ||
-    Object.keys(actions.requestedToolConfirmations).length ||
-    Object.keys(actions).some((key) => !allowedActions.includes(key)) ||
-    content?.role !== 'model' ||
-    Object.keys(content).some((key) => key !== 'role' && key !== 'parts') ||
-    content.parts?.length !== 1
-  ) {
-    return;
-  }
-  const [part] = content.parts;
-  if (
-    typeof part?.text === 'string' &&
-    Object.keys(part).length === 1 &&
-    Buffer.byteLength(part.text) <= 64 * 1024 &&
-    isFinalResponse(event)
-  ) {
-    return part.text;
-  }
-  return undefined;
 }
 
 async function observeCleanup(
