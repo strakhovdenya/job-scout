@@ -42,7 +42,7 @@ type CommonReport = Omit<
   'schemaVersion' | 'instructionVersion' | 'screeningContractVersion' | 'model'
 >;
 
-function ratio(numerator: number, denominator: number): Ratio {
+export function ratio(numerator: number, denominator: number): Ratio {
   return {
     numerator,
     denominator,

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { zodObjectToSchema, type LlmRequest } from '@google/adk';
+import {
+  isFinalResponse,
+  zodObjectToSchema,
+  type Event,
+  type LlmRequest,
+} from '@google/adk';
 import {
   canonicalIngestionJson,
   freezeScreeningData,
@@ -245,6 +250,53 @@ export function capturedRequest(
     contents: request.contents,
     config: request.config,
   };
+}
+
+export function terminalText(
+  event: Event,
+  agentName: string,
+): string | undefined {
+  const { actions, content } = event;
+  const allowedActions = [
+    'skipSummarization',
+    'stateDelta',
+    'artifactDelta',
+    'transferToAgent',
+    'escalate',
+    'requestedAuthConfigs',
+    'requestedToolConfirmations',
+  ];
+  if (
+    event.author !== agentName ||
+    event.partial ||
+    event.interrupted ||
+    event.errorCode !== undefined ||
+    event.errorMessage !== undefined ||
+    event.longRunningToolIds?.length ||
+    actions.transferToAgent !== undefined ||
+    actions.escalate ||
+    actions.skipSummarization ||
+    Object.keys(actions.stateDelta).length ||
+    Object.keys(actions.artifactDelta).length ||
+    Object.keys(actions.requestedAuthConfigs).length ||
+    Object.keys(actions.requestedToolConfirmations).length ||
+    Object.keys(actions).some((key) => !allowedActions.includes(key)) ||
+    content?.role !== 'model' ||
+    Object.keys(content).some((key) => key !== 'role' && key !== 'parts') ||
+    content.parts?.length !== 1
+  ) {
+    return;
+  }
+  const [part] = content.parts;
+  if (
+    typeof part?.text === 'string' &&
+    Object.keys(part).length === 1 &&
+    Buffer.byteLength(part.text) <= 64 * 1024 &&
+    isFinalResponse(event)
+  ) {
+    return part.text;
+  }
+  return undefined;
 }
 
 export function capturedRequestHash(

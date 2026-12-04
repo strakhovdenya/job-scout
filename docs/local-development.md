@@ -120,6 +120,37 @@ qualification require separate evaluation. The Worker container smoke test
 exercises the existing compiled `dist/main.js` entry. Use the source-mode
 command above to exercise the evaluator.
 
+### V3 compact screening characterization
+
+Run the compact contract with the fixed development examples and controlled responders.
+
+```sh
+pnpm exec vitest run --project unit packages/core/src/screening/decision-v3.test.ts packages/agent/src/screening-v3.test.ts apps/worker/src/screening/evaluation-v3.test.ts
+```
+
+`executeScreeningEvaluationV3` in the Worker evaluation module takes synthetic input,
+scripted groups and an injected clock. It exercises a disposable stock ADK runner through
+the first model capture. Each singleton or ordered pair shares one compact profile and
+one non-streaming request. The controlled responder receives the checked canonical ADK
+capture and strict Groq request body as UTF-8 strings. The request identity binds their
+digests and the ordered admitted bases. The tests verify 48 KiB capture and 64 KiB body
+limits, including shared encoding of the instruction and user data. The decoder applies a
+64 KiB model-text limit. Core bounds quoted evidence at 256 bytes per span and the accepted
+decision at 10 KiB.
+
+Response order can differ from request order. Each known local ID resolves inside its exact
+admitted basis. A uniquely attributable invalid or omitted member can leave its sibling
+accepted. Duplicate keys, duplicate or foreign IDs, and missing IDs on returned members
+make the envelope unsafe. Acceptance requires a checked terminal event and native iterator
+termination within the cleanup deadline. Score the trace with `scoreScreeningEvaluationV3`
+and independent labels and adjudication after execution. The scorer keeps first-attempt
+observations and counts completion, item shape, grounded acceptance and semantic support.
+
+This verification uses synthetic data and runs with the Emulator stopped. The commands in
+the previous section exercise the historical scripted cohorts. The durable commands below
+exercise the historical B1 path. V3-B owns grouped execution and persistence. B2 owns
+real-provider qualification and the peer and position comparisons.
+
 ### Durable synthetic evaluation
 
 The durable evaluator uses the held-out synthetic catalog and an isolated Firestore
