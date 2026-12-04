@@ -118,6 +118,17 @@ export {
   type ModelScreeningResultV2,
   type ScreeningDecisionV2,
 } from './screening/decision-v2.ts';
+export {
+  prepareScreeningContextV3,
+  type ScreeningContextV3,
+} from './screening/input-v3.ts';
+export {
+  validateScreeningDecisionV3,
+  type ScreeningCriticalClaimV3,
+  type ScreeningFactEvidenceV3,
+  type ScreeningMemberV3,
+  type ScreeningValidationV3,
+} from './screening/decision-v3.ts';
 export { compareScreeningText } from './screening/candidate-profile.ts';
 export {
   addScreeningCharge,
