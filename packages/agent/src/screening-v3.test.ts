@@ -292,6 +292,29 @@ it('keeps Germany work permission separate from unknown authorization', () => {
       expect(observed).toContainEqual({ disposition: 'unavailable' });
     }
   }
+  const supportedPermissionConflict = decodeScreeningResponseV3(
+    prepared,
+    response({ ...falseConflict, critical: [germanPermission] }, positive),
+  );
+  expect(supportedPermissionConflict).toMatchObject({
+    envelope: 'attributable',
+    observations: [
+      positiveObservation,
+      {
+        id: 'p2',
+        present: true,
+        structuralValid: true,
+        rawOutcome: 'skip',
+        validation: { kind: 'unresolved' },
+      },
+    ],
+  });
+  expect(
+    supportedPermissionConflict.observations[1]?.factualEvidence,
+  ).toContainEqual({
+    claim: germanPermission,
+    disposition: 'verified',
+  });
 });
 
 function observeModel(mutate?: (request: adk.LlmRequest) => void) {
@@ -342,6 +365,54 @@ function observeModel(mutate?: (request: adk.LlmRequest) => void) {
     },
   );
   return captures;
+}
+
+function observeStockRuns(
+  beforeTermination?: (runIndex: number) => Promise<void>,
+) {
+  const runs: {
+    terminalTexts: (string | undefined)[];
+    terminated: boolean;
+    release: () => Promise<unknown>;
+  }[] = [];
+  vi.spyOn(adk.InMemoryRunner.prototype, 'runAsync').mockImplementation(
+    function (this: adk.InMemoryRunner, options) {
+      const iterator = adk.Runner.prototype.runAsync.call(this, options);
+      const next = iterator.next.bind(iterator);
+      const finish = iterator.return.bind(iterator);
+      const index = runs.length;
+      const terminalTexts: (string | undefined)[] = [];
+      const observation = {
+        terminalTexts,
+        terminated: false,
+        release: () => finish(undefined),
+      };
+      runs.push(observation);
+      const advance = async (step: () => ReturnType<typeof next>) => {
+        if (observation.terminalTexts.length > 0) {
+          await beforeTermination?.(index);
+        }
+        const result = await step();
+        if (result.done) {
+          observation.terminated = true;
+        } else if (
+          adk.isFinalResponse(result.value) &&
+          result.value.content?.role === 'model'
+        ) {
+          observation.terminalTexts.push(result.value.content.parts?.[0]?.text);
+        }
+        return result;
+      };
+      vi.spyOn(iterator, 'next').mockImplementation((...args) =>
+        advance(() => next(...args)),
+      );
+      vi.spyOn(iterator, 'return').mockImplementation((value) =>
+        advance(() => finish(value)),
+      );
+      return iterator;
+    },
+  );
+  return runs;
 }
 
 afterEach(() => {
@@ -532,23 +603,24 @@ function digest(value: string) {
 
 it('observes one exact bounded ADK invocation per admitted envelope', async () => {
   const captures = observeModel();
-  const stockRun = vi.spyOn(adk.InMemoryRunner.prototype, 'runAsync');
-  const close = vi.spyOn(adk.Runner.prototype, 'close');
+  const stockRuns = observeStockRuns();
   const hashes = [];
   for (const size of [1, 2] as const) {
     const prepared = request(size);
+    const reply = size === 1 ? response(positive) : response(open, positive);
     const invoke = vi
       .fn<ScreeningControlsV3['invoke']>()
-      .mockResolvedValue(
-        completion(size === 1 ? response(positive) : response(open, positive)),
-      );
+      .mockResolvedValue(completion(reply));
     const result = await runScreeningV3Offline(runOptions(prepared, invoke));
     const call = invoke.mock.calls[0]?.[0];
     const captured = captures[size - 1];
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(captures).toHaveLength(size);
-    expect(stockRun).toHaveBeenCalledTimes(size);
-    expect(close).toHaveBeenCalledTimes(size);
+    expect(stockRuns).toHaveLength(size);
+    expect(stockRuns[size - 1]).toMatchObject({
+      terminalTexts: [reply],
+      terminated: true,
+    });
     if (!call || !captured) {
       throw new Error('Missing real BaseLlm and responder observations');
     }
@@ -579,11 +651,22 @@ it('observes one exact bounded ADK invocation per admitted envelope', async () =
       ),
     ).toBe(true);
     expect(captured.agent.tools).toEqual([]);
-    expect(captured.request.config?.systemInstruction).toBe(
-      body.messages[0].content,
-    );
-    expect(captured.agent.instruction).toBe(body.messages[0].content);
-    expect(body.messages[0].content).not.toContain(inert);
+    const instruction = body.messages[0].content;
+    expect(captured.request.config?.systemInstruction).toBe(instruction);
+    expect(captured.agent.instruction).toBe(instruction);
+    expect(instruction).not.toContain(inert);
+    // Test stable wire identifiers. The instruction's semantic adequacy is reviewed separately.
+    for (const token of [
+      /\bworth_exploring\b/u,
+      /\bmaybe\b/u,
+      /\bskip\b/u,
+      /\bresults\b/u,
+      /\bIDs?\b/iu,
+      /\bprofileRefs\b/u,
+      /\brefs\b/u,
+    ]) {
+      expect(instruction).toMatch(token);
+    }
     expect(prepared.instructionVersion).toMatch(/v3/u);
     expect(captured.request.config?.responseMimeType).toBe('application/json');
     expect(orderedSchema(captured.request.config?.responseSchema)).toEqual(
@@ -629,6 +712,13 @@ it('observes one exact bounded ADK invocation per admitted envelope', async () =
     expect(prepared.requestHash).toMatch(/^[a-f0-9]{64}$/u);
     expect(prepared.captureBytes).toBeLessThanOrEqual(48 * 1024);
     expect(prepared.bodyBytes).toBeLessThanOrEqual(64 * 1024);
+    // Both projections carry the same instruction and user JSON strings once.
+    const tokenDigitsRemaining =
+      String(Number.MAX_SAFE_INTEGER).length -
+      String(groqProfile.maxCompletionTokens).length;
+    expect(
+      prepared.bodyBytes - prepared.captureBytes + tokenDigitsRemaining,
+    ).toBeLessThanOrEqual(16 * 1024);
     expect(result).toMatchObject({
       disposition: 'completed',
       cleanup: 'closed',
@@ -815,6 +905,7 @@ it('cuts off cancellation and timeouts without accepting a late reply', async ()
   });
   expect(preAborted).not.toHaveBeenCalled();
 
+  const stockRuns = observeStockRuns();
   for (const disposition of ['cancelled', 'timeout'] as const) {
     const entered = Promise.withResolvers<AbortSignal>();
     const delayed = Promise.withResolvers<ScreeningReplyV3>();
@@ -845,6 +936,7 @@ it('cuts off cancellation and timeouts without accepting a late reply', async ()
       delayed.resolve(completion(response(positive)));
       await vi.advanceTimersByTimeAsync(0);
       expect(returned).toStrictEqual(snapshot);
+      expect(stockRuns.at(-1)?.terminalTexts).toEqual([]);
     } finally {
       delayed.resolve({ kind: 'no_completion' });
     }
@@ -854,48 +946,45 @@ it('cuts off cancellation and timeouts without accepting a late reply', async ()
 it('withholds a valid completion when native teardown cannot be proved', async () => {
   vi.useFakeTimers();
   const prepared = request(1);
-  const captured = observeModel();
-  const nativeClose: unknown = Object.getOwnPropertyDescriptor(
-    adk.Runner.prototype,
-    'close',
-  )?.value;
-  if (typeof nativeClose !== 'function') {
-    throw new Error('Missing native ADK cleanup');
-  }
   const hold = Promise.withResolvers<boolean>();
   const entered = Promise.withResolvers<boolean>();
-  const close = vi.spyOn(adk.Runner.prototype, 'close');
-  close.mockRejectedValueOnce(new Error('Synthetic native close failure'));
-  close.mockImplementationOnce(async function (this: adk.Runner) {
+  // Fault the operation after the stock iterator has delivered the valid terminal event.
+  const runs = observeStockRuns(async (runIndex) => {
+    if (runIndex === 0) {
+      throw new Error('Synthetic iterator termination failure');
+    }
     entered.resolve(true);
     await hold.promise;
-    await Reflect.apply(nativeClose, this, []);
   });
+  const reply = response(positive);
   const invoke = vi
     .fn<ScreeningControlsV3['invoke']>()
-    .mockResolvedValue(completion(response(positive)));
-  const failed = await runScreeningV3Offline(runOptions(prepared, invoke));
-  expect(failed).toMatchObject({
-    disposition: 'cleanup_failed',
-    cleanup: 'failed',
-  });
-  expect(failed.decoded?.observations[0]?.validation?.kind).not.toBe('ok');
-  const pending = runScreeningV3Offline(runOptions(prepared, invoke));
+    .mockResolvedValue(completion(reply));
   try {
-    await Promise.race([entered.promise, pending]);
+    const failed = await runScreeningV3Offline(runOptions(prepared, invoke));
+    expect(failed.cleanup).toBe('failed');
+    expect(failed.decoded?.observations[0]?.validation?.kind).not.toBe('ok');
+    expect(runs[0]).toMatchObject({
+      terminalTexts: [reply],
+      terminated: false,
+    });
+
+    const pending = runScreeningV3Offline(runOptions(prepared, invoke));
+    expect(
+      await Promise.race([entered.promise, pending.then(() => false)]),
+    ).toBe(true);
     await vi.advanceTimersByTimeAsync(1500);
     const unconfirmed = await pending;
-    expect(unconfirmed).toMatchObject({
-      disposition: 'cleanup_unconfirmed',
-      cleanup: 'unconfirmed',
-    });
+    expect(unconfirmed.cleanup).toBe('unconfirmed');
     expect(unconfirmed.decoded?.observations[0]?.validation?.kind).not.toBe(
       'ok',
     );
-    expect(captured).toHaveLength(2);
-    expect(close).toHaveBeenCalledTimes(2);
+    expect(runs[1]).toMatchObject({
+      terminalTexts: [reply],
+      terminated: false,
+    });
   } finally {
     hold.resolve(true);
-    await vi.advanceTimersByTimeAsync(0);
+    await Promise.all(runs.map(({ release }) => release()));
   }
 });

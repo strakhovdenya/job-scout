@@ -440,6 +440,51 @@ it('keeps independent adjudication out of execution', async () => {
   expect(
     scoreScreeningEvaluationV3(contradictory, references, firstOpinion).kind,
   ).toBe('unresolved');
+
+  const [api, records] = attempt.participants;
+  if (api?.validation?.kind !== 'ok' || records?.validation?.kind !== 'ok') {
+    throw new Error(
+      'Expected two accepted decisions with distinct vacancy bases',
+    );
+  }
+  const apiDecision = api.validation.value;
+  const recordsDecision = records.validation.value;
+  expect(apiDecision.basis.recordId).not.toBe(recordsDecision.basis.recordId);
+  const wrongParticipant = {
+    ...trace,
+    attempts: [
+      {
+        ...attempt,
+        participants: [
+          {
+            ...api,
+            validation: {
+              ...api.validation,
+              value: {
+                ...apiDecision,
+                id: recordsDecision.id,
+                basis: recordsDecision.basis,
+              },
+            },
+          },
+          {
+            ...records,
+            validation: {
+              ...records.validation,
+              value: {
+                ...recordsDecision,
+                id: apiDecision.id,
+                basis: apiDecision.basis,
+              },
+            },
+          },
+        ],
+      },
+    ],
+  };
+  expect(
+    scoreScreeningEvaluationV3(wrongParticipant, references, firstOpinion).kind,
+  ).toBe('unresolved');
 });
 
 it('keeps undefined denominators visible and gives them no gate credit', () => {

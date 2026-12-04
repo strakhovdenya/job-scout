@@ -380,6 +380,9 @@ it('renders evidence-linked recommendations with the original experience tiers',
   const fastify = 'Build HTTP endpoints using Fastify.';
   const migration = 'Coordinate integration with a supplier service.';
   const ownership = 'Production migration ownership is required.';
+  const support = /\b(?:support\w*|match\w*|fit\w*|align\w*|relevan\w*)\b/iu;
+  const transfer = /\b(?:transfer\w*|carr\w* over|appl\w*|adapt\w*)\b/iu;
+  const commercial = /\b(?:commercial|production|paid)\b/iu;
   const cases = [
     {
       source: [api],
@@ -388,6 +391,11 @@ it('renders evidence-linked recommendations with the original experience tiers',
       direction: 'backend',
       experience: 'api-production',
       tier: 'commercial_production',
+      explanation: [
+        support,
+        commercial,
+        /backend|Node\.js|TypeScript|HTTP APIs/iu,
+      ],
     },
     {
       source: [fastify],
@@ -396,6 +404,11 @@ it('renders evidence-linked recommendations with the original experience tiers',
       direction: 'backend',
       experience: 'api-production',
       tier: 'commercial_production',
+      explanation: [
+        transfer,
+        commercial,
+        /backend|Node\.js|TypeScript|HTTP APIs/iu,
+      ],
     },
     {
       source: [migration, ownership],
@@ -404,6 +417,11 @@ it('renders evidence-linked recommendations with the original experience tiers',
       direction: 'integration',
       experience: 'data-independent',
       tier: 'independent',
+      explanation: [
+        transfer,
+        /independent|self-directed/iu,
+        /data integration|data transformation|Python/iu,
+      ],
     },
     {
       source: ['Maintain React forms and validate input.'],
@@ -412,6 +430,11 @@ it('renders evidence-linked recommendations with the original experience tiers',
       direction: 'frontend',
       experience: 'react-portfolio',
       tier: 'portfolio',
+      explanation: [
+        support,
+        /portfolio|personal project/iu,
+        /frontend|React|web interfaces/iu,
+      ],
     },
     {
       source: ['Review relational schemas in SQL.'],
@@ -420,6 +443,11 @@ it('renders evidence-linked recommendations with the original experience tiers',
       direction: 'integration',
       experience: 'sql-training',
       tier: 'training',
+      explanation: [
+        /uncertain|unclear|unconfirmed|clarif\w*/iu,
+        /training|coursework|learning/iu,
+        /database|relational|SQL/iu,
+      ],
     },
   ] as const;
   for (const scenario of cases) {
@@ -462,14 +490,39 @@ it('renders evidence-linked recommendations with the original experience tiers',
         ({ ref }) => ref === 'experience:' + scenario.experience,
       ),
     ).toMatchObject({ tier: scenario.tier });
-    expect(decision.reasons.join('\n'), quote).toContain(quote);
+    const rendered = decision.reasons.join('\n');
+    expect(rendered, quote).toContain(quote);
+    // The explanatory components must come from the rendering, outside the source quotes.
+    const explanation = scenario.source.reduce(
+      (text, citation) => text.replaceAll(citation, ''),
+      rendered,
+    );
+    for (const component of scenario.explanation) {
+      expect(explanation, quote).toMatch(component);
+    }
+    if (scenario.tier === 'independent' || scenario.tier === 'portfolio') {
+      expect(explanation, quote).not.toMatch(
+        /\b(?:has|brings)\s+(?:documented\s+)?(?:commercial|paid)\s+experience\b/iu,
+      );
+    }
+    if (quote === fastify) {
+      expect(explanation).not.toMatch(
+        /\b(?:has|brings)\s+(?:(?:prior|commercial|direct)\s+)?Fastify\s+experience\b|\bpreviously\s+used\s+Fastify\b/iu,
+      );
+    }
     if (second) {
       expect(decision.links[1]).toMatchObject({
         relation: 'gap',
         evidence: [{ quote: second }],
       });
-      expect(decision.reasons.join('\n')).toMatch(
-        /profile|record|establish|clarif|uncertain/iu,
+      expect(explanation).toMatch(
+        /\b(?:profile|record\w*|document\w*|evidence)\b/iu,
+      );
+      expect(explanation).toMatch(
+        /\b(?:unknown|unconfirmed|unverified|(?:not|does not)\s+(?:establish\w*|document\w*|show\w*|confirm\w*)|need\w*\s+(?:confirmation|clarification))\b/iu,
+      );
+      expect(explanation).not.toMatch(
+        /\b(?:lacks?|has no|have no)\s+(?:production\s+)?migration\s+ownership\b/iu,
       );
     }
   }
@@ -712,6 +765,33 @@ it('enforces combined claim and distinct evidence bounds with UTF-8 evidence', (
     ...conditions,
     ...names.map((name) => name + ' is required.'),
   ]);
+  const duty = 'Build HTTP APIs for regional service integrations.';
+  const qualifier =
+    'Third-party services are out of scope until the regional migration is complete.';
+  const longEvidence =
+    duty +
+    ' The service currently routes account updates through Łódź, Wrocław, Białystok, Rzeszów, Zielona Góra, and Jelenia Góra. ' +
+    qualifier;
+  expect(longEvidence.length).toBeLessThan(256);
+  expect(Buffer.byteLength(longEvidence, 'utf8')).toBeGreaterThan(256);
+  const longBasis = basisFor('980002', [longEvidence]);
+
+  // The trusted employment-types list alone can exceed the decision budget.
+  const employmentTypes = Array.from(
+    { length: 52 },
+    (_, index) =>
+      'Remote consulting through a registered business, with separate review of statutory holidays, invoicing, social contributions, insurance, and cross-border reporting for metropolitan service area ' +
+      String(index + 1),
+  );
+  const largeBasis = basisFor('980003', [quote], { employmentTypes });
+  const arrangements = largeBasis.input.vacancy.facts.find(
+    ({ kind }) => kind === 'employment_types',
+  );
+  expect(arrangements?.value).toEqual(employmentTypes);
+  expect(
+    Buffer.byteLength(JSON.stringify(employmentTypes), 'utf8'),
+  ).toBeGreaterThan(10 * 1024);
+
   const context = accepted(prepareScreeningContextV3(profile, [first]));
   const tech = names.map(
     (name, index) =>
@@ -779,4 +859,41 @@ it('enforces combined claim and distinct evidence bounds with UTF-8 evidence', (
     }),
     false,
   );
+
+  const longContext = prepareScreeningContextV3(profile, [longBasis]);
+  if (longContext.kind === 'ok') {
+    const longDecision = validateScreeningDecisionV3(
+      longContext.value,
+      member(),
+    );
+    if (longDecision.kind === 'ok') {
+      const evidence = longDecision.value.links[0]?.evidence;
+      if (!evidence?.length) {
+        throw new Error('Accepted decision is missing its evidence');
+      }
+      for (const { quote: selected } of evidence) {
+        expect(selected.trim()).not.toBe('');
+        expect(Buffer.byteLength(selected, 'utf8')).toBeLessThanOrEqual(256);
+        expect(longEvidence).toContain(selected);
+      }
+      const admittedText = longContext.value.vacancies[0]?.segments
+        .map(({ text }) => text)
+        .join('\n');
+      expect(admittedText).toContain(duty);
+      expect(admittedText).toContain(qualifier);
+    } else {
+      expect(longDecision.kind).toBe('unresolved');
+    }
+  } else {
+    expect(longContext.kind).toBe('unresolved');
+  }
+
+  const largeContext = prepareScreeningContextV3(profile, [largeBasis]);
+  if (largeContext.kind === 'ok') {
+    expect(validateScreeningDecisionV3(largeContext.value, member()).kind).toBe(
+      'unresolved',
+    );
+  } else {
+    expect(largeContext.kind).toBe('unresolved');
+  }
 });
