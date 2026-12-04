@@ -1,6 +1,7 @@
 import type {
   CandidateProfileV1,
   Result,
+  ScreeningBasisIdentityV1,
   ScreeningCriticalClaimV3,
   ScreeningOutcome,
 } from '@job-scout/core';
@@ -49,7 +50,10 @@ export interface EvaluationAttemptV3 {
     CompletionEvidence,
     { kind: 'evidenced_generation_failure' }
   >;
-  readonly participants: readonly (Observation & { readonly caseId: string })[];
+  readonly participants: readonly (Observation & {
+    readonly caseId: string;
+    readonly admittedBasis: ScreeningBasisIdentityV1;
+  })[];
 }
 
 export interface EvaluationTraceV3 {

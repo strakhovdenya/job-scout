@@ -1,3 +1,4 @@
+import { prepareScreeningBasis } from '@job-scout/core';
 import { expect, it } from 'vitest';
 import type { Ratio } from './evaluation-result-contracts.ts';
 import {
@@ -206,6 +207,10 @@ it('scores raw and final verdicts against independent factual and semantic refer
     ),
   );
   // Supply an earlier completed failure to the scorer without adding retry execution.
+  const apiParticipant = trace.attempts[0]?.participants[0];
+  if (apiParticipant?.caseId !== 'api') {
+    throw new Error('Missing admitted API participant');
+  }
   const failed: EvaluationAttemptV3 = {
     attemptId: 'first-generation-error',
     disposition: 'generation_failed',
@@ -219,6 +224,7 @@ it('scores raw and final verdicts against independent factual and semantic refer
     participants: [
       {
         caseId: 'api',
+        admittedBasis: apiParticipant.admittedBasis,
         id: 'p1',
         present: false,
         structuralValid: false,
@@ -333,10 +339,22 @@ it('scores raw and final verdicts against independent factual and semantic refer
 
 it('keeps independent adjudication out of execution', async () => {
   const caseIds = ['api', 'records'] as const;
+  const catalog = inputs(caseIds);
+  const [apiInput, recordsInput] = catalog.cases;
+  if (apiInput?.caseId !== 'api' || recordsInput?.caseId !== 'records') {
+    throw new Error('Missing distinct fixture vacancies');
+  }
+  const apiBasis = accepted(
+    prepareScreeningBasis(profile, apiInput.vacancy),
+  ).identity;
+  const recordsBasis = accepted(
+    prepareScreeningBasis(profile, recordsInput.vacancy),
+  ).identity;
+  expect(apiBasis.recordId).not.toBe(recordsBasis.recordId);
   const trace = accepted(
     await executeScreeningEvaluationV3(
       profile,
-      inputs(caseIds),
+      catalog,
       [group(caseIds, replies.records, replies.api)],
       time(),
     ),
@@ -449,8 +467,23 @@ it('keeps independent adjudication out of execution', async () => {
   }
   const apiDecision = api.validation.value;
   const recordsDecision = records.validation.value;
-  expect(apiDecision.basis.recordId).not.toBe(recordsDecision.basis.recordId);
-  const wrongParticipant = {
+  expect(api).toMatchObject({ caseId: 'api', admittedBasis: apiBasis });
+  expect(records).toMatchObject({
+    caseId: 'records',
+    admittedBasis: recordsBasis,
+  });
+  expect(apiDecision).toMatchObject({
+    id: api.id,
+    basis: apiBasis,
+    outcome: api.rawOutcome,
+  });
+  expect(recordsDecision).toMatchObject({
+    id: records.id,
+    basis: recordsBasis,
+    outcome: records.rawOutcome,
+  });
+  // Swap only the decision bases, keeping both IDs and both bases unique.
+  const wrongBasis = {
     ...trace,
     attempts: [
       {
@@ -460,22 +493,14 @@ it('keeps independent adjudication out of execution', async () => {
             ...api,
             validation: {
               ...api.validation,
-              value: {
-                ...apiDecision,
-                id: recordsDecision.id,
-                basis: recordsDecision.basis,
-              },
+              value: { ...apiDecision, basis: recordsBasis },
             },
           },
           {
             ...records,
             validation: {
               ...records.validation,
-              value: {
-                ...recordsDecision,
-                id: apiDecision.id,
-                basis: apiDecision.basis,
-              },
+              value: { ...recordsDecision, basis: apiBasis },
             },
           },
         ],
@@ -483,7 +508,7 @@ it('keeps independent adjudication out of execution', async () => {
     ],
   };
   expect(
-    scoreScreeningEvaluationV3(wrongParticipant, references, firstOpinion).kind,
+    scoreScreeningEvaluationV3(wrongBasis, references, firstOpinion).kind,
   ).toBe('unresolved');
 });
 
