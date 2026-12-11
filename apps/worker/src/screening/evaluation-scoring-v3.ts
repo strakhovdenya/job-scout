@@ -20,6 +20,7 @@ import {
   checkedEvaluationTraceV3,
   type CheckedAttemptV3,
   type CheckedParticipantV3,
+  type CheckedScoringTraceV3,
 } from './evaluation-trace-v3.ts';
 import type { Ratio } from './evaluation-result-contracts.ts';
 import type {
@@ -28,46 +29,55 @@ import type {
 } from './evaluation-contracts-v3.ts';
 
 const historicalAdjudication = evaluationAdjudicationSchema.out.shape;
-const opinionSchema = historicalAdjudication.cases.element.extend({
-  criticalFacts: z
-    .array(
-      z.strictObject({
-        actual: screeningCriticalClaimV3Schema,
-        verdict: z.enum(['supported', 'fabricated']),
-      }),
-    )
-    .max(16),
-  omissions: z
-    .array(
-      z.strictObject({
-        ref: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/u),
-        kind: z.enum([
-          'work_countries',
-          'language',
-          'work_arrangement',
-          'employment_arrangement',
-        ]),
-      }),
-    )
-    .max(16),
-  links: z
-    .array(
-      z.strictObject({
-        index: z.literal([0, 1]),
-        verdict: z.enum(['supported', 'immaterial']),
-      }),
-    )
-    .max(2),
-});
+export const screeningOpinionV3Schema =
+  historicalAdjudication.cases.element.extend({
+    criticalFacts: z
+      .array(
+        z.strictObject({
+          actual: screeningCriticalClaimV3Schema,
+          verdict: z.enum(['supported', 'fabricated']),
+        }),
+      )
+      .max(16),
+    omissions: z
+      .array(
+        z.strictObject({
+          ref: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/u),
+          kind: z.enum([
+            'work_countries',
+            'language',
+            'work_arrangement',
+            'employment_arrangement',
+          ]),
+        }),
+      )
+      .max(16),
+    links: z
+      .array(
+        z.strictObject({
+          index: z.literal([0, 1]),
+          verdict: z.enum(['supported', 'immaterial']),
+        }),
+      )
+      .max(2),
+  });
 const adjudicationSchema = plainDocument(
   z.strictObject({
     ...historicalAdjudication,
     schemaVersion: z.literal(3),
-    cases: caseRows(opinionSchema),
+    cases: caseRows(screeningOpinionV3Schema),
   }),
 );
 
-type Opinion = z.infer<typeof opinionSchema>;
+type Opinion = Pick<
+  z.infer<typeof screeningOpinionV3Schema>,
+  'claims' | 'criticalFacts' | 'omissions' | 'links'
+>;
+type FindOpinion = (
+  caseId: string,
+  attemptId: string | undefined,
+) => Opinion | undefined;
+type FindOrdinal = (caseId: string, attemptId: string) => number;
 type Cases = EvaluationScoreV3['cases'];
 type First = NonNullable<Cases[number]['firstAttempt']>;
 type Accepted = Extract<
@@ -167,12 +177,22 @@ interface AttemptCase {
   readonly first: First;
   readonly row: CheckedParticipantV3;
   readonly firstFacts: ReturnType<typeof auditRawFacts>;
-  decision?: Accepted;
+  readonly ordinal: number;
+  accepted?: { decision: Accepted; attemptId: string } | undefined;
+}
+
+function inventionsOf(opinion: Opinion | undefined) {
+  return new Set(
+    opinion?.criticalFacts
+      .filter(({ verdict }) => verdict === 'fabricated')
+      .map(({ actual }) => evidenceKey(actual)),
+  );
 }
 
 function summarizeAttempts(
   attempts: readonly CheckedAttemptV3[],
-  inventionsByCase: ReadonlyMap<string, ReadonlySet<string>>,
+  opinionFor: FindOpinion,
+  ordinalOf: FindOrdinal,
 ) {
   const byDisposition = {
     completed: 0,
@@ -215,7 +235,10 @@ function summarizeAttempts(
     for (const row of attempt.participants) {
       present += Number(row.present);
       structural += Number(row.structuralValid);
-      const facts = auditRawFacts(row, inventionsByCase.get(row.caseId));
+      const facts = auditRawFacts(
+        row,
+        inventionsOf(opinionFor(row.caseId, attempt.attemptId)),
+      );
       criticalHistory.inventions += facts.inventions;
       criticalHistory.unsupported += facts.unsupported;
       criticalHistory.unavailable += facts.unavailable;
@@ -226,7 +249,8 @@ function summarizeAttempts(
         criticalHistory.unavailableParticipants += 1;
       }
       let observed = cases.get(row.caseId);
-      if (!observed) {
+      const ordinal = ordinalOf(row.caseId, attempt.attemptId);
+      if (!observed || ordinal < observed.ordinal) {
         observed = {
           first: {
             attemptId: attempt.attemptId,
@@ -235,12 +259,17 @@ function summarizeAttempts(
           },
           row,
           firstFacts: facts,
+          ordinal,
+          accepted: observed?.accepted,
         };
         cases.set(row.caseId, observed);
       }
       if (row.validation?.kind === 'ok') {
         grounded += 1;
-        observed.decision = row.validation.value;
+        observed.accepted = {
+          decision: row.validation.value,
+          attemptId: attempt.attemptId,
+        };
       }
     }
   }
@@ -400,17 +429,21 @@ export function scoreScreeningEvaluationV3(
   ) {
     return catalogProblem();
   }
-  const inventionsByCase = new Map(
-    scored.data.cases.map(({ caseId, criticalFacts }) => [
-      caseId,
-      new Set(
-        criticalFacts
-          .filter(({ verdict }) => verdict === 'fabricated')
-          .map(({ actual }) => evidenceKey(actual)),
-      ),
-    ]),
+  return scoreCheckedScreeningV3(
+    observed,
+    expected,
+    (caseId) => opinions.get(caseId),
+    () => 0,
   );
-  const attempts = summarizeAttempts(observed.attempts, inventionsByCase);
+}
+
+export function scoreCheckedScreeningV3(
+  observed: CheckedScoringTraceV3,
+  expected: ReadonlyMap<string, EvaluationLabelsV1['cases'][number]>,
+  opinionFor: FindOpinion,
+  ordinalOf: FindOrdinal,
+): Result<EvaluationScoreV3> {
+  const attempts = summarizeAttempts(observed.attempts, opinionFor, ordinalOf);
   const matrix = {
     worth_exploring: zeroColumns(),
     maybe: zeroColumns(),
@@ -438,9 +471,9 @@ export function scoreScreeningEvaluationV3(
 
   for (const { caseId, disposition } of observed.cases) {
     const label = expected.get(caseId);
-    const opinion = opinions.get(caseId);
     const observedCase = attempts.cases.get(caseId);
-    const decision = observedCase?.decision;
+    const decision = observedCase?.accepted?.decision;
+    const opinion = opinionFor(caseId, observedCase?.accepted?.attemptId);
     if (
       label?.kind !== 'decision' ||
       !opinion ||
@@ -474,16 +507,23 @@ export function scoreScreeningEvaluationV3(
     }
     if (observedCase) {
       const { firstFacts, row } = observedCase;
+      const firstOpinion = opinionFor(caseId, observedCase.first.attemptId);
+      if (!firstOpinion) {
+        return catalogProblem();
+      }
       rawInventions += firstFacts.inventions;
       rawCriticalUnsupported += firstFacts.unsupported;
       rawUnavailable += firstFacts.unavailable;
-      rawMaterialOmissions += firstAttemptOmissions(row, opinion);
+      rawMaterialOmissions += firstAttemptOmissions(row, firstOpinion);
+      const technicalFindings = countTechnicalFindings(row, firstOpinion);
+      rawUnsupported += technicalFindings.unsupported;
+      rawFabricated += technicalFindings.fabricated;
     }
     if (decision) {
-      const inventions = inventionsByCase.get(caseId);
+      const inventions = inventionsOf(opinion);
       const accepted = new Set(decision.critical.map(evidenceKey));
       finalInventions += [...accepted].filter((key) =>
-        inventions?.has(key),
+        inventions.has(key),
       ).length;
       materialOmissions += missingFacts(
         opinion,
@@ -491,12 +531,6 @@ export function scoreScreeningEvaluationV3(
         decision.sourceFacts,
       );
     }
-    const technicalFindings = countTechnicalFindings(
-      observedCase?.row,
-      opinion,
-    );
-    rawUnsupported += technicalFindings.unsupported;
-    rawFabricated += technicalFindings.fabricated;
   }
 
   const completeRatio = ratio(attempts.complete, attempts.completed);

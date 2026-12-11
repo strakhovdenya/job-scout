@@ -4,6 +4,7 @@ import type {
   ScreeningBasisV1,
   ScreeningCharge,
   ScreeningDecisionV2,
+  ScreeningMeterEvidenceV3,
 } from '@job-scout/core';
 
 export interface GroqScreeningProfile {
@@ -74,6 +75,7 @@ interface GroqDeliveryEvidence {
   readonly delivery: 'unsent' | 'possible' | 'responded';
   readonly usage: ScreeningCharge | null;
   readonly partialUsage?: Partial<ScreeningCharge>;
+  readonly metering?: ScreeningMeterEvidenceV3;
   readonly validatedResponse?: boolean;
   readonly rawOutcome: ModelScreeningResultV2['outcome'] | null;
   readonly cleanup: 'not_started' | 'closed' | 'uncertain';

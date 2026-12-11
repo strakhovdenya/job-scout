@@ -5,6 +5,7 @@ import type {
 import type {
   ScreeningBasisIdentityV1,
   ScreeningCharge,
+  ScreeningMeterUnit,
   ScreeningOutcome,
 } from '@job-scout/core';
 import type {
@@ -58,6 +59,8 @@ export interface DurableScreeningCapability {
   readonly meteringEvidence?: string;
   readonly clockPolicy?: string;
   readonly tokenPolicy?: string;
+  readonly schemaVersion?: 3;
+  readonly campaignDigest?: string;
   readonly meters?: readonly (Omit<ScreeningMeterWindow, 'remaining'> & {
     safetyMargin: number;
   })[];
@@ -100,6 +103,10 @@ export interface DurableScreeningTrace {
     readonly incomplete: number;
     readonly known: ScreeningCharge;
     readonly conservative: ScreeningCharge;
+    readonly unrepresentableUsage?: {
+      readonly known: readonly ScreeningMeterUnit[];
+      readonly conservative: readonly ScreeningMeterUnit[];
+    };
     readonly outcomes: Readonly<Record<DurableOutcome, number>>;
     readonly firstRaw: Readonly<Record<ScreeningOutcome | 'unknown', number>>;
   };
@@ -124,7 +131,7 @@ export interface DurableScreeningManifestV3 extends DurableScreeningManifest {
   readonly schemaVersion: 3;
   readonly cohort: 'held-out' | 'tuning';
   readonly groupSize: 1 | 2;
-  readonly orderedCaseIds?: readonly string[];
+  readonly orderedCaseIds?: readonly string[] | undefined;
 }
 
 export interface DurableScreeningCapabilityV3 extends DurableScreeningCapability {

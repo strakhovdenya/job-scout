@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   prepareGroqScreeningAttempt,
   runGroqScreeningAttempt,
@@ -22,11 +22,14 @@ import {
 import {
   admittedInputs,
   boundedEffect,
-  capabilitySchema,
+  dispatchWindow,
   durableCampaignDigest,
   getAdmission,
+  getAdmissionV3,
   matchesAllowance,
+  workCutoff,
 } from './admission.ts';
+import { executeGroupCampaign } from './group-execution.ts';
 import { buildDurableTrace } from './trace.ts';
 import type {
   DurableScreeningCommand,
@@ -37,8 +40,6 @@ import type {
 } from './contracts.ts';
 
 type Admission = NonNullable<Awaited<ReturnType<typeof getAdmission>>>;
-const workCutoff = (lease: ScreeningLease) =>
-  Math.min(lease.expiresAtMs, lease.commandDeadlineMs - 5_000);
 interface Work {
   basis: ScreeningBasisV1;
   prepared: PreparedGroqScreeningAttempt;
@@ -51,6 +52,7 @@ function settlementOf(result: GroqScreeningResult): ScreeningSettlement {
     delivery,
     usage,
     partialUsage,
+    metering,
     validatedResponse,
     rawOutcome,
     retryAfterMs,
@@ -61,6 +63,7 @@ function settlementOf(result: GroqScreeningResult): ScreeningSettlement {
     delivery,
     usage,
     ...(partialUsage ? { partialUsage } : {}),
+    ...(metering ? { metering } : {}),
     ...(validatedResponse === undefined ? {} : { validatedResponse }),
     rawOutcome,
     ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
@@ -179,57 +182,10 @@ function executeOpportunity(
   lease: ScreeningLease,
 ) {
   const { capability } = admission;
-  const capabilityDigest = hashIngestionJson(capability);
   const { signal, now, utcNow } = effects;
-  const commandCutoff = workCutoff(lease);
   const { offlineTransport } = effects;
-  let credential: string | undefined;
-
-  function isCurrent() {
-    return admission.isCurrent() && now() < commandCutoff;
-  }
-
-  async function recheck(deadline = commandCutoff) {
-    if (!isCurrent()) {
-      return false;
-    }
-    try {
-      const current = capabilitySchema.safeParse(
-        await boundedEffect(
-          effects.verifyCapability,
-          signal,
-          Math.min(5_000, deadline - now()),
-        ),
-      );
-      return (
-        current.success &&
-        hashIngestionJson(current.data) === capabilityDigest &&
-        now() < deadline &&
-        isCurrent()
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  async function pace(delay: number) {
-    if (
-      delay < 0 ||
-      delay > 1_000 ||
-      now() + delay >= commandCutoff ||
-      !isCurrent()
-    ) {
-      return false;
-    }
-    if (delay > 0) {
-      await boundedEffect(
-        () => effects.wait(delay, signal),
-        signal,
-        Math.min(5_000, commandCutoff - now()),
-      );
-    }
-    return isCurrent();
-  }
+  const { commandCutoff, getCredential, isCurrent, recheck, pace } =
+    dispatchWindow(admission, lease, effects);
 
   return async function process(
     work: Work,
@@ -295,19 +251,9 @@ function executeOpportunity(
       if (!(await recheck(executionDeadlineMs))) {
         return 'stop';
       }
-      if (credential === undefined) {
-        credential = await boundedEffect(
-          effects.loadCredential,
-          signal,
-          Math.min(5_000, executionDeadlineMs - now()),
-        );
-        if (
-          capability.mode === 'live_integration' &&
-          createHash('sha256').update(credential, 'utf8').digest('hex') !==
-            capability.credentialSha256
-        ) {
-          return 'credential_refused';
-        }
+      const credential = await getCredential(executionDeadlineMs);
+      if (credential === null) {
+        return 'credential_refused';
       }
       const attemptState: {
         permission?: 'confirmed' | 'refused' | 'uncertain';
@@ -436,15 +382,74 @@ export async function executeDurableScreening(
     'schemaVersion' in command.manifest &&
     command.manifest.schemaVersion === 3
   ) {
-    throw new Error(
-      'V3-B: admitted exact group execution and durable readback are missing',
+    return withEvaluationRepository(
+      () => getAdmissionV3(command, effects),
+      effects,
+      (admission, repository, lease) =>
+        executeGroupCampaign(admission, repository, lease, effects),
     );
   }
+  return withEvaluationRepository(
+    () => getAdmission(command, effects),
+    effects,
+    async (admission, repository, lease): Promise<DurableScreeningRun> => {
+      const registered = await registerCampaign(
+        repository,
+        admission,
+        effects,
+        lease,
+      );
+      if (!registered) {
+        return { kind: 'refused', reason: 'campaign_refused' };
+      }
+      const { cases, revision } = registered;
+      const process = executeOpportunity(repository, admission, effects, lease);
+      for (const work of cases) {
+        if (work.row.accepted) {
+          continue;
+        }
+        const step = await process(work);
+        if (step === 'stop') {
+          break;
+        }
+        if (step !== 'continue') {
+          return { kind: 'refused', reason: step };
+        }
+      }
+      if (
+        effects.now() >= Math.min(lease.expiresAtMs, lease.commandDeadlineMs)
+      ) {
+        return { kind: 'refused', reason: 'time_limit' };
+      }
+      return {
+        kind: 'completed',
+        trace: buildDurableTrace(
+          admission.command.manifest,
+          revision,
+          cases.map(({ row }) => row),
+        ),
+      };
+    },
+  );
+}
+
+async function withEvaluationRepository<
+  A extends Admission | NonNullable<Awaited<ReturnType<typeof getAdmissionV3>>>,
+  R extends DurableScreeningRun | DurableScreeningRunV3,
+>(
+  getAuthorized: () => Promise<A | null>,
+  effects: DurableScreeningEffects,
+  run: (
+    admission: A,
+    repository: ScreeningRepository,
+    lease: ScreeningLease,
+  ) => Promise<R>,
+): Promise<R | { kind: 'refused'; reason: string }> {
   let repository: ScreeningRepository | undefined;
   let lease: ScreeningLease | undefined;
-  let outcome: DurableScreeningRun;
+  let outcome: R | { kind: 'refused'; reason: string };
   try {
-    const admission = await getAdmission(command, effects);
+    const admission = await getAuthorized();
     if (!admission) {
       return { kind: 'refused', reason: 'capability_refused' };
     }
@@ -465,40 +470,7 @@ export async function executeDurableScreening(
       return { kind: 'refused', reason: 'ownership_unavailable' };
     }
     lease = acquired.value;
-    const registered = await registerCampaign(
-      repository,
-      admission,
-      effects,
-      lease,
-    );
-    if (!registered) {
-      return { kind: 'refused', reason: 'campaign_refused' };
-    }
-    const { cases, revision } = registered;
-    const process = executeOpportunity(repository, admission, effects, lease);
-    for (const work of cases) {
-      if (work.row.accepted) {
-        continue;
-      }
-      const step = await process(work);
-      if (step === 'stop') {
-        break;
-      }
-      if (step !== 'continue') {
-        return { kind: 'refused', reason: step };
-      }
-    }
-    if (effects.now() >= Math.min(lease.expiresAtMs, lease.commandDeadlineMs)) {
-      return { kind: 'refused', reason: 'time_limit' };
-    }
-    outcome = {
-      kind: 'completed',
-      trace: buildDurableTrace(
-        admission.command.manifest,
-        revision,
-        cases.map(({ row }) => row),
-      ),
-    };
+    outcome = await run(admission, repository, lease);
   } catch {
     outcome = { kind: 'refused', reason: 'evaluation_failed' };
   } finally {

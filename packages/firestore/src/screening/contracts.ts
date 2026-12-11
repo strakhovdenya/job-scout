@@ -4,6 +4,7 @@ import type {
   ScreeningCharge,
   ScreeningDecisionV2,
   ScreeningMeterWindow,
+  ScreeningMeterEvidenceV3,
   ScreeningMeterSettlementV3,
   ScreeningOutcome,
   ScreeningParticipantEvidenceV3,
@@ -69,6 +70,7 @@ interface ScreeningSettlementEvidence {
   readonly usage: ScreeningCharge | null;
   readonly partialUsage?:
     Partial<Record<keyof ScreeningCharge, number | undefined>> | undefined;
+  readonly metering?: ScreeningMeterEvidenceV3 | undefined;
   readonly validatedResponse?: boolean | undefined;
   readonly rawOutcome: ScreeningOutcome | null;
   readonly retryAfterMs?: number | undefined;
@@ -121,6 +123,7 @@ export interface ScreeningGroupV3 {
   readonly requestDigest: string;
   readonly bodyDigest: string;
   readonly captureDigest: string;
+  readonly descriptorDigest?: string | undefined;
 }
 
 export type ScreeningMemberDispositionV3 =
@@ -142,6 +145,7 @@ export interface ScreeningWorkRowV3 {
   readonly accepted: ScreeningResultV3 | null;
   readonly nextEligibleAtMs: number | null;
   readonly quotaDeferred?: true;
+  readonly commandEligibleAtMs?: number | null;
 }
 
 export interface ScreeningAttemptIdentityV3 {
@@ -162,6 +166,8 @@ export interface ScreeningAttemptV3 {
 export interface ScreeningProofV3 {
   readonly transition: 'registered' | 'reserved' | 'authorized' | 'settled';
   readonly attemptId?: string;
+  readonly workKey?: string;
+  readonly authorizationUntilMs?: number;
   readonly outcomes?: readonly ScreeningMemberDispositionV3[];
 }
 
@@ -176,11 +182,15 @@ export interface ScreeningClaimV3 extends ScreeningMutationInput {
   readonly scopeId: string;
   readonly ledgerGeneration: string;
   readonly charge: ScreeningCharge;
+  readonly meterPolicy?: readonly (Omit<ScreeningMeterWindow, 'remaining'> & {
+    safetyMargin: number;
+  })[];
 }
 
 export interface ScreeningAuthorizeV3
   extends ScreeningMutationInput, ScreeningAttemptIdentityV3 {
   readonly deadlineMs?: number;
+  readonly expectedCharge?: ScreeningCharge;
 }
 
 export interface ScreeningConfirmV3 extends ScreeningAttemptIdentityV3 {
@@ -188,6 +198,7 @@ export interface ScreeningConfirmV3 extends ScreeningAttemptIdentityV3 {
   readonly scopeId: string;
   readonly ledgerGeneration: string;
   readonly deadlineMs?: number;
+  readonly expectedCharge?: ScreeningCharge;
 }
 
 export interface ScreeningSettleV3
@@ -200,7 +211,7 @@ export interface ScreeningSettleV3
 export type ScreeningReadCaseV3 = Pick<
   ScreeningWorkIdentityV3,
   'schemaVersion' | 'campaignId' | 'caseId'
->;
+> & { readonly forLogicalCommand?: string };
 
 export interface ScreeningRepository {
   acquire(input: {

@@ -145,12 +145,20 @@ export async function loadHeldOutScreeningInputs(
   time: CatalogWindow,
   root = fixedCheckout,
 ) {
+  return loadDurableScreeningInputs('held-out', time, root);
+}
+
+export async function loadDurableScreeningInputs(
+  cohort: 'held-out' | 'tuning',
+  time: CatalogWindow,
+  root = fixedCheckout,
+) {
   const { evaluationInputsSchema } =
     await import('./evaluation-catalog-contracts.ts');
   const read = openCatalog(root, time);
   const profile = await read('profile.json', 64 * KiB, candidateProfileSchema);
   const inputs = await read(
-    'held-out.inputs.json',
+    cohort + '.inputs.json',
     4 * MiB,
     evaluationInputsSchema,
   );

@@ -7,6 +7,7 @@ import {
   screeningAttemptSchema,
   screeningChargeSchema,
   screeningDecisionV2Schema,
+  screeningMeterUnitSchema,
   screeningQuotaIdSchema,
   screeningQuotaTimeSchema,
   screeningRequestDigestSchema,
@@ -79,6 +80,15 @@ export const emptySchema = decoder((value) => {
 
 const claimFields = ['workKey', 'scopeId', 'attemptId'];
 function readClaim(value: unknown) {
+  if (value !== null && typeof value === 'object' && 'schemaVersion' in value) {
+    const claim = exactFields(value, ['schemaVersion', 'scopeId', 'attemptId']);
+    requireStorage(claim.schemaVersion === 3);
+    return {
+      schemaVersion: 3 as const,
+      scopeId: parseStored(id, claim.scopeId),
+      attemptId: parseStored(digest, claim.attemptId),
+    };
+  }
   const claim = exactFields(value, claimFields);
   return {
     workKey: parseStored(digest, claim.workKey),
@@ -141,15 +151,34 @@ function readCommand(value: unknown) {
   if (value !== null && typeof value === 'object' && 'storage' in value) {
     names.push('storage');
   }
-  const { deadline, lastClosedAt, limit, debit, storage } = exactFields(
-    value,
-    names,
-  );
+  if (
+    value !== null &&
+    typeof value === 'object' &&
+    'unrepresentableDebit' in value
+  ) {
+    names.push('unrepresentableDebit');
+  }
+  const {
+    deadline,
+    lastClosedAt,
+    limit,
+    debit,
+    storage,
+    unrepresentableDebit,
+  } = exactFields(value, names);
   return {
     deadline: parseStored(time, deadline),
     lastClosedAt: parseStored(time.nullable(), lastClosedAt),
     limit: parseStored(screeningChargeSchema, limit),
     debit: parseStored(screeningChargeSchema, debit),
+    ...(unrepresentableDebit === undefined
+      ? {}
+      : {
+          unrepresentableDebit: parseStored(
+            screeningMeterUnitSchema.array().min(1).max(4),
+            unrepresentableDebit,
+          ),
+        }),
     // Older commands have no proof of unused storage credits.
     storage:
       storage === undefined || storage === null ? null : readStorage(storage),
@@ -157,6 +186,7 @@ function readCommand(value: unknown) {
 }
 
 export const commandSchema = decoder(readCommand);
+export type Command = ReturnType<typeof readCommand>;
 
 function readStorage(value: unknown) {
   const fields = exactFields(value, [

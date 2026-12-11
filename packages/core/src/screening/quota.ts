@@ -21,6 +21,38 @@ export const screeningMeterUnits = [
   'completionTokens',
   'combinedTokens',
 ] as const;
+export const screeningMeterUnitSchema = z.enum(screeningMeterUnits);
+export const screeningMeterEvidenceSchema = z
+  .strictObject({
+    kind: z.enum(['reliable', 'partial', 'contradictory', 'absent']),
+    exact: screeningChargeSchema.partial(),
+    lowerBound: screeningChargeSchema.partial(),
+    unrepresentable: screeningMeterUnitSchema.array().max(4),
+  })
+  .refine(({ kind, exact, lowerBound, unrepresentable }) => {
+    if (
+      new Set(unrepresentable).size !== unrepresentable.length ||
+      unrepresentable.some(
+        (unit) => exact[unit] !== undefined || lowerBound[unit] !== undefined,
+      )
+    ) {
+      return false;
+    }
+    if (kind === 'absent') {
+      return (
+        Object.keys(exact).length === 0 &&
+        Object.keys(lowerBound).length === 0 &&
+        unrepresentable.length === 0
+      );
+    }
+    return true;
+  });
+export const screeningMeterSettlementSchema =
+  screeningMeterEvidenceSchema.safeExtend({
+    reservation: screeningBoundSchema,
+    effectiveDebit: screeningChargeSchema.partial(),
+    uncertainLiability: screeningChargeSchema.partial(),
+  });
 export const screeningQuotaIdSchema = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
@@ -38,6 +70,7 @@ const settlementEvidence = z.strictObject({
   delivery: z.enum(['unsent', 'possible', 'responded']),
   usage: screeningChargeSchema.nullable(),
   partialUsage: screeningChargeSchema.partial().optional(),
+  metering: screeningMeterEvidenceSchema.optional(),
   validatedResponse: z.boolean().optional(),
   rawOutcome: screeningOutcomeSchema.nullable(),
   retryAfterMs: screeningQuotaTimeSchema.optional(),
@@ -109,6 +142,33 @@ export const emptyScreeningCharge: ScreeningCharge = Object.freeze({
   combinedTokens: 0,
 });
 
+export function settleScreeningMeter(
+  reservation: ScreeningCharge,
+  evidence: ScreeningMeterEvidenceV3,
+  delivery: 'unsent' | 'possible' | 'responded',
+  trustedWindow: boolean,
+): ScreeningMeterSettlementV3 {
+  const effectiveDebit: Partial<Record<ScreeningMeterUnit, number>> = {};
+  const uncertainLiability: Partial<Record<ScreeningMeterUnit, number>> = {};
+  const mayRelease = trustedWindow && evidence.kind !== 'contradictory';
+  for (const unit of screeningMeterUnits) {
+    if (evidence.unrepresentable.includes(unit)) {
+      continue;
+    }
+    const exact = evidence.exact[unit];
+    const floor = Math.max(exact ?? 0, evidence.lowerBound[unit] ?? 0);
+    let debit = Math.max(reservation[unit], floor);
+    if (mayRelease && delivery === 'unsent') {
+      debit = 0;
+    } else if (mayRelease && exact !== undefined) {
+      debit = Math.max(exact, floor);
+    }
+    effectiveDebit[unit] = debit;
+    uncertainLiability[unit] = Math.max(0, debit - floor);
+  }
+  return { ...evidence, reservation, effectiveDebit, uncertainLiability };
+}
+
 export function completeScreeningCharge(
   known:
     | Readonly<Partial<Record<ScreeningMeterUnit, number | undefined>>>
@@ -169,6 +229,27 @@ export interface ScreeningCharge {
 }
 
 export type ScreeningMeterUnit = keyof ScreeningCharge;
+
+export interface ScreeningMeterEvidenceV3 {
+  readonly kind: 'reliable' | 'partial' | 'contradictory' | 'absent';
+  readonly exact: Readonly<
+    Partial<Record<ScreeningMeterUnit, number | undefined>>
+  >;
+  readonly lowerBound: Readonly<
+    Partial<Record<ScreeningMeterUnit, number | undefined>>
+  >;
+  readonly unrepresentable: readonly ScreeningMeterUnit[];
+}
+
+export interface ScreeningMeterSettlementV3 extends ScreeningMeterEvidenceV3 {
+  readonly reservation: ScreeningCharge;
+  readonly effectiveDebit: Readonly<
+    Partial<Record<ScreeningMeterUnit, number | undefined>>
+  >;
+  readonly uncertainLiability: Readonly<
+    Partial<Record<ScreeningMeterUnit, number | undefined>>
+  >;
+}
 
 export interface ScreeningMeterWindow {
   readonly id: string;

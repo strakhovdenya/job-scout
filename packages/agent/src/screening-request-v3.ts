@@ -14,7 +14,7 @@ import type { ScreeningRequestV3 } from './screening-contracts-v3.ts';
 
 export const screeningModelV3 = 'openai/gpt-oss-20b';
 export const screeningAgentV3 = 'vacancy_screener_v3';
-const instructionVersion = 'early-m3-screening-v3.2';
+export const screeningInstructionVersionV3 = 'early-m3-screening-v3.2';
 export const screeningInstructionV3 = [
   'Choose one preliminary recommendation for each vacancy using the supplied profile and evidence.',
   'Choose worth_exploring for supported relevance to an active direction, maybe for material uncertainty or a partial gap, and skip for a grounded negative rationale linked to the profile.',
@@ -108,6 +108,7 @@ export function buildScreeningRequestV3(
     };
   }
   const { model, maxCompletionTokens, maxInputTokens } = parsed.data;
+  const instructionVersion = screeningInstructionVersionV3;
   const userText = canonicalIngestionJson({
     profile: context.profile,
     profileRefs: context.profileRefs.map(({ ref }) => ref),

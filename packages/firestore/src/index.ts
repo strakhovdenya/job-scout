@@ -27,3 +27,7 @@ export {
   type ScreeningWorkIdentityV3,
   type ScreeningWorkRowV3,
 } from './screening/repository.ts';
+export {
+  groupV3Schema,
+  workIdentityV3Schema,
+} from './screening/documents-v3.ts';

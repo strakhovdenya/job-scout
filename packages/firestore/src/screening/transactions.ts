@@ -65,6 +65,7 @@ export function screeningTransactions(
         workDeadline: number;
         finalDeadline: number;
         balance: StorageBudget;
+        groupClaimPossible?: boolean;
         closing?: { unused: StorageBudget; finalization: boolean };
       }
     | undefined;
@@ -142,6 +143,7 @@ export function screeningTransactions(
       deadline?: number;
       finalization?: boolean;
       replay?: (transaction: ScreeningTransaction, value: T) => Promise<void>;
+      witnessBytes?: number;
     } = {},
   ): Promise<ScreeningMutation<T>> {
     if (!screeningQuotaIdSchema.safeParse(operationId).success) {
@@ -160,7 +162,16 @@ export function screeningTransactions(
     const witness = decoder((stored) => {
       const fields = exactFields(stored, ['digest', 'value']);
       if (fields.digest !== digest) {
+        if (options.witnessBytes !== undefined) {
+          refuse('operation_mismatch');
+        }
         throw new IngestionRepositoryError('unusable_record');
+      }
+      if (
+        options.witnessBytes !== undefined &&
+        Buffer.byteLength(canonicalIngestionJson(stored)) > options.witnessBytes
+      ) {
+        refuse('invalid_storage');
       }
       return { value: parseStored(schema, fields.value) };
     });
@@ -213,8 +224,16 @@ export function screeningTransactions(
             return prior.value;
           }
           const result = await apply(guarded);
-          if (effects.changed) {
-            guarded.put(ref, { digest, value: result });
+          if (effects.changed || options.witnessBytes !== undefined) {
+            const proof = { digest, value: result };
+            if (
+              options.witnessBytes !== undefined &&
+              Buffer.byteLength(canonicalIngestionJson(proof)) >
+                options.witnessBytes
+            ) {
+              refuse('storage_limit');
+            }
+            guarded.put(ref, proof);
             attempted = result;
           }
           return result;
@@ -255,6 +274,25 @@ export function screeningTransactions(
     mutate,
     read,
     hasLease,
+    canFinalizeGroup(lease: ScreeningLease) {
+      return (
+        active &&
+        hasLease(lease) &&
+        holdStorage(active.balance, 15, 13, true) !== null
+      );
+    },
+    useProtectedGroupSettlement(lease: ScreeningLease) {
+      return (
+        active &&
+        hasLease(lease) &&
+        holdStorage(active.balance, 28, 26, false) === null
+      );
+    },
+    noteGroupClaim(lease: ScreeningLease, possible: boolean) {
+      if (active && hasLease(lease)) {
+        active.groupClaimPossible = possible;
+      }
+    },
     activate(
       lease: ScreeningLease,
       balance: StorageBudget,
@@ -279,12 +317,29 @@ export function screeningTransactions(
       let finalization =
         controls.signal.aborted || controls.now() >= active.workDeadline;
       // Include the longest abandonment path and an exact witness read.
+      const reservedClose = active.groupClaimPossible;
+      let projected = { reads: 16, writes: 12, finalReads: 8, finalWrites: 6 };
+      if (reservedClose === true) {
+        projected = { reads: 15, writes: 14, finalReads: 8, finalWrites: 7 };
+      } else if (reservedClose === false) {
+        projected = { reads: 7, writes: 6, finalReads: 4, finalWrites: 3 };
+      }
       let unused = finalization
-        ? holdStorage(active.balance, 8, 6, true)
-        : holdStorage(active.balance, 16, 12, false);
+        ? holdStorage(
+            active.balance,
+            projected.finalReads,
+            projected.finalWrites,
+            true,
+          )
+        : holdStorage(active.balance, projected.reads, projected.writes, false);
       if (!unused && !finalization) {
         finalization = true;
-        unused = holdStorage(active.balance, 8, 6, true);
+        unused = holdStorage(
+          active.balance,
+          projected.finalReads,
+          projected.finalWrites,
+          true,
+        );
       }
       if (!unused) {
         return null;

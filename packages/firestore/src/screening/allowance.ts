@@ -3,9 +3,10 @@ import {
   hashIngestionJson,
   screeningMeterUnits,
   type ScreeningCharge,
+  type ScreeningMeterUnit,
   type ScreeningMeterWindow,
 } from '@job-scout/core';
-import type { Quota } from './documents.ts';
+import type { Command, Quota } from './documents.ts';
 import { refuse } from './transactions.ts';
 
 export function meterFingerprint(quota: Quota): string {
@@ -94,18 +95,33 @@ export function reconcileQuota(
   eligibleToCredit: boolean,
   utc: number,
   cooldown: number | undefined,
+  unrepresentable: readonly ScreeningMeterUnit[] = [],
+  close = false,
 ): Quota {
   const overBound = !fitsScreeningCharge(actual, reserved);
+  let overflow = false;
   const meters = quota.allowance.meters.map((meter) => {
+    if (unrepresentable.includes(meter.unit)) {
+      return { ...meter, remaining: 0 };
+    }
     const difference = reserved[meter.unit] - actual[meter.unit];
     const delta = eligibleToCredit ? difference : Math.min(0, difference);
-    // A negative balance retains the larger debit while preventing future admission.
-    return { ...meter, remaining: Math.max(0, meter.remaining + delta) };
+    const remaining = meter.remaining + delta;
+    if (!Number.isSafeInteger(remaining)) {
+      overflow = true;
+      return { ...meter, remaining: 0 };
+    }
+    return { ...meter, remaining: Math.max(0, remaining) };
   });
   return {
     ...quota,
     lastUtc: Math.max(quota.lastUtc, utc),
-    closed: quota.closed || overBound,
+    closed:
+      quota.closed ||
+      overBound ||
+      close ||
+      overflow ||
+      unrepresentable.length > 0,
     allowance: {
       ...quota.allowance,
       meters,
@@ -132,15 +148,33 @@ export function trustworthyCredit(
 }
 
 export function commandChargeAfter(
-  debit: ScreeningCharge,
+  command: Command,
   reserved: ScreeningCharge,
   actual: ScreeningCharge,
   eligibleToCredit: boolean,
-): ScreeningCharge {
-  const next = { ...debit };
+  unknownUnits: readonly ScreeningMeterUnit[] = [],
+) {
+  const debit = { ...command.debit };
+  const unrepresentable = new Set(command.unrepresentableDebit);
   for (const unit of screeningMeterUnits) {
+    if (unknownUnits.includes(unit) || unrepresentable.has(unit)) {
+      unrepresentable.add(unit);
+      continue;
+    }
     const difference = actual[unit] - reserved[unit];
-    next[unit] += eligibleToCredit ? difference : Math.max(0, difference);
+    const next =
+      debit[unit] + (eligibleToCredit ? difference : Math.max(0, difference));
+    if (!Number.isSafeInteger(next) || next < 0) {
+      unrepresentable.add(unit);
+      continue;
+    }
+    debit[unit] = next;
   }
-  return next;
+  return {
+    ...command,
+    debit,
+    ...(unrepresentable.size > 0
+      ? { unrepresentableDebit: [...unrepresentable] }
+      : {}),
+  };
 }
