@@ -130,21 +130,28 @@ function dispositionOf(
   if (state.reply?.kind === 'refused') {
     return 'refused';
   }
-  if (run.disposition === 'timeout' || run.disposition === 'cancelled') {
-    return 'timeout';
-  }
   if (state.reply?.completionEvidenced) {
     if (
       run.disposition === 'cleanup_failed' ||
-      run.disposition === 'cleanup_unconfirmed'
+      run.disposition === 'cleanup_unconfirmed' ||
+      run.disposition === 'timeout' ||
+      run.disposition === 'cancelled'
     ) {
       return 'cleanup_failed';
     }
     return 'completed';
   }
-  return state.delivery === 'responded'
-    ? 'unproven_completion'
-    : 'transport_failure';
+  if (state.reply?.kind === 'unresolved') {
+    return state.reply.reason === 'temporary_status'
+      ? 'transport_failure'
+      : 'unproven_completion';
+  }
+  if (run.disposition === 'timeout') {
+    return 'timeout';
+  }
+  return state.delivery === 'possible'
+    ? 'transport_failure'
+    : 'unproven_completion';
 }
 
 export async function runGroqScreeningAttemptV3(

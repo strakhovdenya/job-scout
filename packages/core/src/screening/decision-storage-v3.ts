@@ -98,6 +98,31 @@ const profileRef = z.discriminatedUnion('kind', [
 ]);
 export const screeningLocalIdV3Schema = z.enum(['p1', 'p2']);
 export const screeningPositionV3Schema = z.int().min(0).max(1);
+export const screeningParticipationSlotV3Schema = z.strictObject({
+  localId: screeningLocalIdV3Schema,
+  position: screeningPositionV3Schema,
+});
+export const screeningRequestBindingV3Schema = z.strictObject({
+  requestDigest: screeningRequestDigestSchema,
+  bodyDigest: screeningRequestDigestSchema,
+  captureDigest: screeningRequestDigestSchema,
+  descriptorDigest: screeningRequestDigestSchema.optional(),
+});
+export const screeningParticipationDispositionV3Schema = z.enum([
+  'accepted',
+  'missing',
+  'invalid',
+  'unsafe',
+  'unresolved',
+  'refused',
+]);
+export const screeningAttemptStateV3Schema = z.enum([
+  'reserved',
+  'authorized',
+  'settled',
+  'abandoned',
+]);
+export const screeningQuotaDeferredV3Schema = z.literal(true);
 export const screeningDecisionStorageV3Schema = z
   .strictObject({
     id: screeningLocalIdV3Schema,

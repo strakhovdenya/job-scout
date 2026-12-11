@@ -207,7 +207,13 @@ export async function executeGroupCampaign(
       ]),
       basis: basis.value.identity,
     };
-    if (target.store.continuity === 'current') {
+    const query = { ...identity, forLogicalCommand: logicalCommandId };
+    let current = await repository.readCase(query);
+    if (
+      target.store.continuity === 'current' &&
+      (!current ||
+        hashIngestionJson(current.identity) !== hashIngestionJson(identity))
+    ) {
       const result = await repository.registerWork({
         ...version,
         operationId: randomUUID(),
@@ -217,11 +223,8 @@ export async function executeGroupCampaign(
       if (result.kind !== 'confirmed') {
         return { kind: 'refused', reason: 'campaign_refused' };
       }
+      current = await repository.readCase(query);
     }
-    const current = await repository.readCase({
-      ...identity,
-      forLogicalCommand: logicalCommandId,
-    });
     if (
       current &&
       hashIngestionJson(current.identity) === hashIngestionJson(identity)
@@ -393,6 +396,7 @@ export async function executeGroupCampaign(
             const utc = utcNow();
             return (
               isCurrent() &&
+              utc < (authorized.value.authorizationUntilUtcMs ?? 0) &&
               utc >= balance.nextEligibleAtMs &&
               balance.meters.every(
                 ({ startsAtMs, endsAtMs }) =>
@@ -438,19 +442,19 @@ export async function executeGroupCampaign(
       attemptById.set(binding.attemptId, attempt);
     }
     for (const work of selected) {
-      work.row = attempt ? await repository.readCase(work.identity) : null;
-      const used =
-        work.row?.participations.filter(
-          ({ logicalCommandId: id }) => id === logicalCommandId,
-        ).length ?? 0;
-      if (
-        work.row?.nextEligibleAtMs !== undefined &&
-        work.row.nextEligibleAtMs !== null &&
-        used < 2 &&
-        !work.row.accepted &&
-        response.receipt.status !== 429 &&
-        response.receipt.disposition !== 'cleanup_failed'
-      ) {
+      const current =
+        attempt &&
+        (await repository.readCase({
+          ...work.identity,
+          forLogicalCommand: logicalCommandId,
+        }));
+      if (!current) {
+        work.row = null;
+        continue;
+      }
+      const { commandEligibleAtMs, ...row } = current;
+      work.row = row;
+      if (typeof commandEligibleAtMs === 'number') {
         retryGroup.push(work);
       }
     }

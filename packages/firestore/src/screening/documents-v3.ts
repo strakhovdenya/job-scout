@@ -2,14 +2,18 @@ import {
   canonicalIngestionJson,
   hashIngestionJson,
   screeningBoundSchema,
-  screeningLocalIdV3Schema,
+  screeningAttemptStateV3Schema,
   screeningMeterSettlementSchema,
+  screeningMeterSettlementMatchesReceipt,
   screeningObservationV3Schema,
   screeningPhysicalReceiptV3Schema,
-  screeningPositionV3Schema,
+  screeningParticipationDispositionV3Schema,
+  screeningParticipationSlotV3Schema,
+  screeningQuotaDeferredV3Schema,
   screeningQuotaIdSchema as id,
   screeningQuotaTimeSchema as time,
   screeningRequestDigestSchema as digest,
+  screeningRequestBindingV3Schema,
   screeningResultV3Schema,
   screeningStoredObservationV3Schema,
   screeningWorkIdentitySchema,
@@ -17,7 +21,6 @@ import {
 } from '@job-scout/core';
 import type {
   ScreeningGroupV3,
-  ScreeningMemberDispositionV3,
   ScreeningProofV3,
   ScreeningWorkRowV3,
 } from './contracts.ts';
@@ -39,21 +42,11 @@ export const workIdentityV3Schema = screeningWorkIdentitySchema
   })
   .extend(version.shape);
 
-const requestFields = {
-  requestDigest: digest,
-  bodyDigest: digest,
-  captureDigest: digest,
-  descriptorDigest: digest.optional(),
-};
-const participant = version.omit({ schemaVersion: true }).extend({
+const participant = screeningParticipationSlotV3Schema.extend({
   identity: workIdentityV3Schema,
-  localId: screeningLocalIdV3Schema,
-  position: screeningPositionV3Schema,
 });
-export const groupV3Schema = participant
-  .pick({})
+export const groupV3Schema = screeningRequestBindingV3Schema
   .extend({
-    ...requestFields,
     members: participant.array().min(1).max(2),
   })
   .refine(({ members }) => {
@@ -78,33 +71,12 @@ export const groupV3Schema = participant
     );
   });
 
-const dispositions: readonly ScreeningMemberDispositionV3[] = [
-  'accepted',
-  'missing',
-  'invalid',
-  'unsafe',
-  'unresolved',
-  'refused',
-];
-function isDisposition(value: unknown): value is ScreeningMemberDispositionV3 {
-  return dispositions.some((entry) => entry === value);
-}
-const dispositionSchema = id.refine(isDisposition).transform((value) => {
-  if (!isDisposition(value)) {
-    throw new IngestionRepositoryError('unusable_record');
-  }
-  return value;
-});
-const empty = version.omit({ schemaVersion: true });
-
-const participation = empty
+const participation = screeningParticipationSlotV3Schema
   .extend({
     attemptId: digest,
     ordinal: time.min(1).max(4),
-    position: screeningPositionV3Schema,
-    localId: screeningLocalIdV3Schema,
     logicalCommandId: id,
-    disposition: dispositionSchema.optional(),
+    disposition: screeningParticipationDispositionV3Schema.optional(),
     observation: screeningStoredObservationV3Schema.optional(),
   })
   .refine(
@@ -120,9 +92,7 @@ export const storedWorkV3Schema = version
     participations: participation.array().max(4),
     accepted: screeningResultV3Schema.nullable(),
     nextEligibleAtMs: time.nullable(),
-    quotaDeferred: screeningObservationV3Schema.shape.present
-      .refine((value) => value)
-      .optional(),
+    quotaDeferred: screeningQuotaDeferredV3Schema.optional(),
   })
   .refine((value) => {
     const accepted = value.participations.filter(
@@ -143,53 +113,65 @@ export const storedWorkV3Schema = version
         value.participations.length &&
       accepted.length === Number(value.accepted !== null) &&
       (!value.accepted ||
-        (generated?.attemptId === value.accepted.attemptId &&
+        (generated === value.participations.at(-1) &&
+          generated?.attemptId === value.accepted.attemptId &&
           generated.position === value.accepted.position &&
           generated.observation?.validation?.kind === 'ok' &&
           generated.observation.rawOutcome ===
             value.accepted.decision.outcome &&
           generated.localId === value.accepted.decision.id &&
           hashIngestionJson(value.accepted.decision.basis) ===
-            hashIngestionJson(value.identity.basis)))
+            hashIngestionJson(value.identity.basis) &&
+          screeningObservationV3Schema.safeParse(
+            publicObservationV3(generated.observation, value.accepted.decision),
+          ).success))
     );
   });
 export type StoredWorkV3 = ReturnType<typeof storedWorkV3Schema.parse>;
+
+function publicObservationV3(
+  observation: ReturnType<typeof screeningStoredObservationV3Schema.parse>,
+  decision: NonNullable<ScreeningWorkRowV3['accepted']>['decision'] | undefined,
+): ScreeningParticipantEvidenceV3 {
+  const { validation, ...evidence } = observation;
+  const fields = {
+    structuralValid: evidence.structuralValid,
+    factualEvidence: evidence.factualEvidence,
+    ...(validation?.rawTechnical
+      ? { rawTechnical: validation.rawTechnical }
+      : {}),
+  };
+  if (validation?.kind === 'ok' && decision) {
+    return {
+      ...evidence,
+      validation: { ...fields, kind: 'ok', value: decision },
+    };
+  }
+  if (validation?.kind === 'unresolved') {
+    return {
+      ...evidence,
+      validation: {
+        ...fields,
+        kind: 'unresolved',
+        problem: validation.problem,
+      },
+    };
+  }
+  return { ...evidence, validation: null };
+}
 
 export function publicWorkV3(row: StoredWorkV3): ScreeningWorkRowV3 {
   const { identity, accepted, nextEligibleAtMs } = row;
   const participations = row.participations.map(
     ({ observation, disposition, ...pointer }) => {
-      let details: ScreeningParticipantEvidenceV3 | undefined;
-      if (observation) {
-        const { validation, ...evidence } = observation;
-        const fields = {
-          structuralValid: evidence.structuralValid,
-          factualEvidence: evidence.factualEvidence,
-          ...(validation?.rawTechnical
-            ? { rawTechnical: validation.rawTechnical }
-            : {}),
-        };
-        details = { ...evidence, validation: null };
-        if (validation?.kind === 'ok' && accepted) {
-          details = {
-            ...evidence,
-            validation: { ...fields, kind: 'ok', value: accepted.decision },
-          };
-        } else if (validation?.kind === 'unresolved') {
-          details = {
-            ...evidence,
-            validation: {
-              ...fields,
-              kind: 'unresolved',
-              problem: validation.problem,
-            },
-          };
-        }
-      }
       return {
         ...pointer,
         ...(disposition ? { disposition } : {}),
-        ...(details ? { observation: details } : {}),
+        ...(observation
+          ? {
+              observation: publicObservationV3(observation, accepted?.decision),
+            }
+          : {}),
       };
     },
   );
@@ -229,7 +211,7 @@ export function storeObservationV3(
   };
 }
 
-const journalMember = participant.omit({ identity: true }).extend({
+const journalMember = screeningParticipationSlotV3Schema.extend({
   workKey: digest,
   identityDigest: digest,
   ordinal: time.min(1).max(4),
@@ -237,7 +219,7 @@ const journalMember = participant.omit({ identity: true }).extend({
 export const attemptDocumentV3Schema = version
   .extend({
     id: digest,
-    request: empty.extend(requestFields),
+    request: screeningRequestBindingV3Schema,
     members: journalMember.array().min(1).max(2),
     logicalCommandId: id,
     ownerGeneration: time.min(1),
@@ -245,13 +227,7 @@ export const attemptDocumentV3Schema = version
     ledgerGeneration: id,
     meterFingerprint: digest,
     charge: screeningBoundSchema,
-    state: id.refine(
-      (value) =>
-        value === 'reserved' ||
-        value === 'authorized' ||
-        value === 'settled' ||
-        value === 'abandoned',
-    ),
+    state: screeningAttemptStateV3Schema,
     authorizationUntilMs: time.optional(),
     receipt: screeningPhysicalReceiptV3Schema.optional(),
     metering: screeningMeterSettlementSchema.optional(),
@@ -269,6 +245,13 @@ export const attemptDocumentV3Schema = version
       (value.state === 'settled') ===
         (value.receipt !== undefined && value.metering !== undefined) &&
       (value.receipt === undefined) === (value.metering === undefined) &&
+      (!value.receipt ||
+        !value.metering ||
+        screeningMeterSettlementMatchesReceipt({
+          charge: value.charge,
+          receipt: value.receipt,
+          metering: value.metering,
+        })) &&
       (value.authorizationUntilMs !== undefined) ===
         (value.state === 'authorized' || value.state === 'settled'),
   );
@@ -296,15 +279,21 @@ export const proofV3Schema = decoder((value): ScreeningProofV3 | null => {
     return { transition, attemptId: parseStored(digest, attemptId) };
   }
   if (transition === 'authorized') {
-    const { attemptId, authorizationUntilMs } = exactFields(value, [
-      'transition',
-      'attemptId',
-      'authorizationUntilMs',
-    ]);
+    const keys = ['transition', 'attemptId', 'authorizationUntilMs'];
+    if ('authorizationUntilUtcMs' in value) {
+      keys.push('authorizationUntilUtcMs');
+    }
+    const { attemptId, authorizationUntilMs, authorizationUntilUtcMs } =
+      exactFields(value, keys);
     return {
       transition,
       attemptId: parseStored(digest, attemptId),
       authorizationUntilMs: parseStored(time, authorizationUntilMs),
+      ...(authorizationUntilUtcMs === undefined
+        ? {}
+        : {
+            authorizationUntilUtcMs: parseStored(time, authorizationUntilUtcMs),
+          }),
     };
   }
   if (transition === 'settled') {
@@ -316,7 +305,10 @@ export const proofV3Schema = decoder((value): ScreeningProofV3 | null => {
     return {
       transition,
       attemptId: parseStored(digest, attemptId),
-      outcomes: parseStored(dispositionSchema.array().min(1).max(2), outcomes),
+      outcomes: parseStored(
+        screeningParticipationDispositionV3Schema.array().min(1).max(2),
+        outcomes,
+      ),
     };
   }
   throw new IngestionRepositoryError('unusable_record');

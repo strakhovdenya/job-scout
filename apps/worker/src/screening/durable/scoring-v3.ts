@@ -3,11 +3,15 @@ import {
   isScreeningData,
   screeningBasisIdentitySchema,
   screeningBoundSchema,
-  screeningLocalIdV3Schema,
+  screeningAttemptStateV3Schema,
   screeningMeterSettlementSchema,
+  screeningMeterSettlementMatchesReceipt,
   screeningObservationV3Schema,
+  screeningParticipationDispositionV3Schema,
+  screeningParticipationSlotV3Schema,
   screeningPhysicalReceiptV3Schema,
   screeningPositionV3Schema,
+  screeningQuotaDeferredV3Schema,
   screeningQuotaIdSchema,
   screeningQuotaTimeSchema,
   screeningRequestDigestSchema,
@@ -52,15 +56,11 @@ const disposition = z.enum([
   'unresolved',
   'missing',
 ]);
-const participation = z.strictObject({
+const participation = screeningParticipationSlotV3Schema.extend({
   attemptId: digest,
   ordinal: z.int().min(1).max(4),
-  position: screeningPositionV3Schema,
-  localId: screeningLocalIdV3Schema,
   logicalCommandId: id,
-  disposition: z
-    .enum(['accepted', 'missing', 'invalid', 'unsafe', 'unresolved', 'refused'])
-    .optional(),
+  disposition: screeningParticipationDispositionV3Schema.optional(),
   observation: screeningObservationV3Schema.optional(),
 });
 const attemptSchema = z.strictObject({
@@ -69,7 +69,7 @@ const attemptSchema = z.strictObject({
     attemptId: digest,
     group: groupV3Schema,
   }),
-  state: z.enum(['reserved', 'authorized', 'settled', 'abandoned']),
+  state: screeningAttemptStateV3Schema,
   logicalCommandId: id,
   charge: screeningBoundSchema,
   receipt: screeningPhysicalReceiptV3Schema.optional(),
@@ -96,7 +96,7 @@ const traceSchema = z
               participations: participation.array().max(4),
               accepted: screeningResultV3Schema.nullable(),
               nextEligibleAtMs: screeningQuotaTimeSchema.nullable(),
-              quotaDeferred: z.literal(true).optional(),
+              quotaDeferred: screeningQuotaDeferredV3Schema.optional(),
             })
             .nullable(),
         })
@@ -255,19 +255,16 @@ function projectPhysical(trace: Trace, byCase: ReadonlyMap<string, Case>) {
     ) {
       return null;
     }
-    if (receipt && metering) {
-      const {
-        reservation,
-        effectiveDebit: _debit,
-        uncertainLiability: _liability,
-        ...evidence
-      } = metering;
-      if (
-        !same(reservation, attempt.charge) ||
-        !same(evidence, receipt.metering)
-      ) {
-        return null;
-      }
+    if (
+      receipt &&
+      metering &&
+      !screeningMeterSettlementMatchesReceipt({
+        charge: attempt.charge,
+        receipt,
+        metering,
+      })
+    ) {
+      return null;
     }
     let kind: CheckedAttemptV3['disposition'] = 'transport_failure';
     if (receipt?.disposition === 'cleanup_failed') {

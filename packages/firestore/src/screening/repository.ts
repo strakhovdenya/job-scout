@@ -14,6 +14,7 @@ import {
   screeningRequestDigestSchema,
   screeningSettlementSchema as settlementSchema,
   screeningWorkIdentitySchema as identitySchema,
+  type ScreeningPhysicalReceiptV3,
 } from '@job-scout/core';
 import { parseStored } from '../ingestion/documents.ts';
 import { createFirestore } from '../client.ts';
@@ -100,6 +101,63 @@ const commandMs = 420_000;
 const finalizationMs = 5_000;
 const retryMs = 1_000;
 const nextCommandMs = 60_000;
+const beforeProtectedCutoff = (utc: number, deadline: number | null) =>
+  deadline !== null && utc < deadline - finalizationMs;
+
+function reserveCommandDebit(
+  command: Command,
+  charge: Command['debit'],
+  utc: number,
+) {
+  const debit = addScreeningCharge(command.debit, charge);
+  if (
+    !beforeProtectedCutoff(utc, command.deadline) ||
+    command.unrepresentableDebit ||
+    !fitsScreeningCharge(debit, command.limit)
+  ) {
+    refuse('command_allowance');
+  }
+  return debit;
+}
+
+function dispatchWindowEnd(
+  balance: Quota,
+  command: Command,
+  fingerprint: string,
+  utc: number,
+) {
+  const end = windowCutoff(balance, utc);
+  if (
+    !beforeProtectedCutoff(utc, command.deadline) ||
+    command.unrepresentableDebit ||
+    utc < balance.allowance.nextEligibleAtMs ||
+    meterFingerprint(balance) !== fingerprint
+  ) {
+    refuse('quota_unavailable');
+  }
+  return Math.min(end, command.deadline - finalizationMs);
+}
+
+function groupRetryScope(receipt: ScreeningPhysicalReceiptV3) {
+  if (receipt.status === 429) {
+    return 'later';
+  }
+  if (
+    receipt.disposition === 'cleanup_failed' ||
+    (receipt.disposition === 'timeout' && receipt.completion === 'evidenced')
+  ) {
+    return 'later';
+  }
+  if (
+    receipt.completion !== 'evidenced' &&
+    (receipt.disposition === 'timeout' ||
+      receipt.disposition === 'transport_failure' ||
+      [500, 502, 503, 504].includes(receipt.status ?? 0))
+  ) {
+    return 'command';
+  }
+  return null;
+}
 const workDeadline = (lease: ScreeningLease) =>
   Math.min(lease.expiresAtMs, lease.commandDeadlineMs - finalizationMs);
 const finalDeadline = (lease: ScreeningLease) =>
@@ -731,14 +789,7 @@ export function createScreeningRepository(
           }
         }
         const command = await getCommand(tx, lease.logicalCommandId);
-        const debit = addScreeningCharge(command.debit, charge);
-        if (
-          utc >= command.deadline - finalizationMs ||
-          command.unrepresentableDebit ||
-          !fitsScreeningCharge(debit, command.limit)
-        ) {
-          refuse('command_allowance');
-        }
+        const debit = reserveCommandDebit(command, charge, utc);
         const balance = await quota(tx, scopeId);
         if (balance.allowance.generation !== ledgerGeneration) {
           refuse('quota_unavailable');
@@ -818,18 +869,15 @@ export function createScreeningRepository(
         }
         const balance = await quota(tx, attempt.scopeId);
         const command = await getCommand(tx, lease.logicalCommandId);
-        const end = windowCutoff(balance, utc);
-        if (
-          utc >= command.deadline - finalizationMs ||
-          utc < balance.allowance.nextEligibleAtMs ||
-          meterFingerprint(balance) !== attempt.meterFingerprint
-        ) {
-          refuse('quota_unavailable');
-        }
+        const end = dispatchWindowEnd(
+          balance,
+          command,
+          attempt.meterFingerprint,
+          utc,
+        );
         const authorizationUntilMs = Math.min(
           workDeadline(lease),
           controls.now() + end - utc,
-          controls.now() + command.deadline - finalizationMs - utc,
         );
         const authorized: StoredAttempt = {
           ...attempt,
@@ -912,9 +960,7 @@ export function createScreeningRepository(
         attempt.ledgerGeneration === ledgerGeneration &&
         balance.allowance.generation === ledgerGeneration &&
         meterFingerprint(balance) === attempt.meterFingerprint &&
-        owner.active !== null &&
-        owner.active.commandUtcDeadline !== null &&
-        utc < owner.active.commandUtcDeadline - finalizationMs &&
+        beforeProtectedCutoff(utc, owner.active?.commandUtcDeadline ?? null) &&
         controls.now() < (attempt.authorizationUntilMs ?? 0) &&
         !controls.signal.aborted
       );
@@ -1072,20 +1118,21 @@ export function createScreeningRepository(
         await own(tx, lease, utcNow());
         const campaign = campaignRef(identity.campaignId);
         const existing = documentValue(await tx.get(campaign), campaignSchema);
-        const row = documentValue(
-          await tx.get(workRef(key)),
-          storedWorkV3Schema,
+        const row = await tx.get(workRef(key));
+        const registration = workIdentityV3Schema.safeParse(
+          row.get('identity'),
         );
         if (
           (existing && existing.digest !== identity.campaignDigest) ||
-          (row && !same(row.identity, identity))
+          (row.exists &&
+            (!registration.success || !same(registration.data, identity)))
         ) {
           refuse('work_identity_mismatch');
         }
         if (!existing) {
           tx.put(campaign, { digest: identity.campaignDigest });
         }
-        if (!row) {
+        if (!row.exists) {
           saveWorkV3(tx, {
             schemaVersion: 3,
             identity,
@@ -1326,6 +1373,7 @@ export function createScreeningRepository(
     row: StoredWorkV3,
     current: string,
     priorCommand: (id: string) => Promise<Command | null>,
+    priorAttempt: (id: string) => Promise<StoredAttemptV3 | null>,
   ) {
     if (
       row.accepted ||
@@ -1343,8 +1391,23 @@ export function createScreeningRepository(
     if (!last.disposition || row.nextEligibleAtMs === null) {
       return null;
     }
+    const attempt = await priorAttempt(last.attemptId);
+    if (
+      !attempt?.receipt ||
+      !matchesParticipation(attempt, row, last.ordinal)
+    ) {
+      return null;
+    }
+    const retry = groupRetryScope(attempt.receipt);
+    if (
+      retry === null ||
+      (attempt.receipt.status === 429 &&
+        attempt.receipt.retryAfterMs === undefined)
+    ) {
+      return null;
+    }
     if (last.logicalCommandId === current) {
-      return row.nextEligibleAtMs;
+      return retry === 'command' ? row.nextEligibleAtMs : null;
     }
     const previous = await priorCommand(last.logicalCommandId);
     if (!previous) {
@@ -1367,6 +1430,16 @@ export function createScreeningRepository(
   ) {
     const rows: StoredWorkV3[] = [];
     const previousCommands = new Map<string, Command>();
+    let previousAttempt: StoredAttemptV3 | null = null;
+    async function priorAttempt(id: string) {
+      if (previousAttempt?.id !== id) {
+        previousAttempt = documentValue(
+          await tx.get(attemptRef(id)),
+          attemptDocumentV3Schema,
+        );
+      }
+      return previousAttempt;
+    }
     async function priorCommand(id: string) {
       let command = previousCommands.get(id);
       if (!command) {
@@ -1395,6 +1468,7 @@ export function createScreeningRepository(
         row,
         input.lease.logicalCommandId,
         priorCommand,
+        priorAttempt,
       );
       if (eligibleAt === null || utc < eligibleAt) {
         refuse('retry_deferred');
@@ -1429,14 +1503,7 @@ export function createScreeningRepository(
         }
         const rows = await readyGroupRows(tx, input, utc);
         const command = await getCommand(tx, lease.logicalCommandId);
-        const debit = addScreeningCharge(command.debit, charge);
-        if (
-          utc >= command.deadline - finalizationMs ||
-          command.unrepresentableDebit ||
-          !fitsScreeningCharge(debit, command.limit)
-        ) {
-          refuse('command_allowance');
-        }
+        const debit = reserveCommandDebit(command, charge, utc);
         const balance = await quota(tx, scopeId);
         if (
           balance.allowance.generation !== ledgerGeneration ||
@@ -1564,22 +1631,15 @@ export function createScreeningRepository(
         await readGroupRows(tx, attempt);
         const balance = await quota(tx, attempt.scopeId);
         const command = await getCommand(tx, lease.logicalCommandId);
-        const end = windowCutoff(balance, utc);
-        if (
-          utc >= command.deadline - finalizationMs ||
-          command.unrepresentableDebit ||
-          utc < balance.allowance.nextEligibleAtMs ||
-          meterFingerprint(balance) !== attempt.meterFingerprint
-        ) {
-          refuse('quota_unavailable');
-        }
+        const authorizationUntilUtcMs = dispatchWindowEnd(
+          balance,
+          command,
+          attempt.meterFingerprint,
+          utc,
+        );
         const now = controls.now();
         const authorizationUntilMs = Math.floor(
-          Math.min(
-            deadline,
-            now + end - utc,
-            now + command.deadline - finalizationMs - utc,
-          ),
+          Math.min(deadline, now + authorizationUntilUtcMs - utc),
         );
         if (authorizationUntilMs <= now) {
           refuse('time_limit');
@@ -1599,6 +1659,7 @@ export function createScreeningRepository(
           transition: 'authorized',
           attemptId,
           authorizationUntilMs,
+          authorizationUntilUtcMs,
         } satisfies ScreeningProofV3;
       },
       {
@@ -1612,6 +1673,10 @@ export function createScreeningRepository(
           windowCutoff(balance, utc);
           if (
             attempt.state !== 'authorized' ||
+            !beforeProtectedCutoff(
+              utc,
+              owner.active?.commandUtcDeadline ?? null,
+            ) ||
             (input.expectedCharge &&
               !same(input.expectedCharge, attempt.charge)) ||
             controls.now() >= (attempt.authorizationUntilMs ?? 0) ||
@@ -1671,6 +1736,7 @@ export function createScreeningRepository(
         stored.ledgerGeneration === ledgerGeneration &&
         balance.allowance.generation === ledgerGeneration &&
         meterFingerprint(balance) === stored.meterFingerprint &&
+        beforeProtectedCutoff(utc, owner.active?.commandUtcDeadline ?? null) &&
         controls.now() < (stored.authorizationUntilMs ?? 0) &&
         !controls.signal.aborted
       );
@@ -1765,13 +1831,15 @@ export function createScreeningRepository(
           receipt.terminal !== 'unproven' &&
           receipt.completion === 'evidenced' &&
           controls.now() < (attempt.authorizationUntilMs ?? 0) &&
-          (publicationAllowed?.() ?? true);
+          (publicationAllowed?.() ?? true) &&
+          beforeProtectedCutoff(
+            utcNow(),
+            owner.active?.commandUtcDeadline ?? null,
+          );
         const retryable =
-          ['transport_failure', 'timeout', 'cleanup_failed'].includes(
-            receipt.disposition,
-          ) ||
-          [500, 502, 503, 504].includes(receipt.status ?? 0) ||
-          cooldown !== undefined;
+          receipt.status === 429
+            ? cooldown !== undefined
+            : groupRetryScope(receipt) !== null;
         const outcomes: ScreeningMemberDispositionV3[] = [];
         for (const [position, row] of rows.entries()) {
           const pointer = row.participations.at(-1);
@@ -1858,6 +1926,7 @@ export function createScreeningRepository(
       ) {
         return null;
       }
+      let latest: StoredAttemptV3 | null = null;
       for (const { attemptId, ordinal } of row.participations) {
         const attempt = documentValue(
           await operations.read(attemptRef(attemptId)),
@@ -1866,16 +1935,25 @@ export function createScreeningRepository(
         if (!attempt || !matchesParticipation(attempt, row, ordinal)) {
           return null;
         }
+        latest = attempt;
       }
       const view = publicWorkV3(row);
       if (identity.forLogicalCommand === undefined) {
         return view;
+      }
+      const campaign = documentValue(
+        await operations.read(campaignRef(row.identity.campaignId)),
+        campaignSchema,
+      );
+      if (campaign?.digest !== row.identity.campaignDigest) {
+        return null;
       }
       const commandEligibleAtMs = await groupEligibility(
         row,
         identity.forLogicalCommand,
         async (id) =>
           documentValue(await operations.read(commandRef(id)), commandSchema),
+        (id) => Promise.resolve(latest?.id === id ? latest : null),
       );
       return { ...view, commandEligibleAtMs };
     } catch {

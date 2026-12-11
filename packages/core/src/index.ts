@@ -152,6 +152,7 @@ export {
   screeningMeterUnitSchema,
   screeningMeterEvidenceSchema,
   screeningMeterSettlementSchema,
+  screeningMeterSettlementMatchesReceipt,
   screeningQuotaIdSchema,
   screeningQuotaTimeSchema,
   screeningRequestDigestSchema,
@@ -172,6 +173,11 @@ export type {
 } from './screening/decision-storage-v3.ts';
 export {
   screeningDecisionStorageV3Schema,
+  screeningAttemptStateV3Schema,
+  screeningParticipationDispositionV3Schema,
+  screeningParticipationSlotV3Schema,
+  screeningQuotaDeferredV3Schema,
+  screeningRequestBindingV3Schema,
   screeningLocalIdV3Schema,
   screeningObservationV3Schema,
   screeningPhysicalReceiptV3Schema,

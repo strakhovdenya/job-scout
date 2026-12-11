@@ -20,6 +20,11 @@ const usageSchema = z.object({
 const completionDetailsSchema = z.object({
   reasoning_tokens: z.unknown().optional(),
 });
+const accountingKeys = {
+  envelope: new Set(['usage']),
+  usage: new Set(Object.keys(usageSchema.shape)),
+  details: new Set(Object.keys(completionDetailsSchema.shape)),
+};
 const responseSchema = z.object({
   model: z.literal(groqModel),
   object: z.literal('chat.completion'),
@@ -63,30 +68,82 @@ function countOf(value: unknown): number | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
+function ambiguousUsageKeys(text: string): ReadonlySet<string> {
+  // JSON.parse validates syntax first. Inspect only the three accounting object
+  // levels since its parsed value retains just the last occurrence of a key.
+  type Scope = keyof typeof accountingKeys;
+  const stack: ({ scope: Scope; seen: Set<string> } | null)[] = [];
+  const ambiguous = new Set<string>();
+  let next: Scope | undefined = 'envelope';
+  for (const [token, string, colon] of text.matchAll(
+    /("(?:\\[\s\S]|[^"\\])*")([\t\n\r ]*:)?|[{}[\]]/gu,
+  )) {
+    if (token === '{') {
+      stack.push(next ? { scope: next, seen: new Set() } : null);
+    } else if (token === '[') {
+      stack.push(null);
+    } else if (token === '}' || token === ']') {
+      stack.pop();
+    }
+    next = undefined;
+    const current = stack.at(-1);
+    if (current && string && colon) {
+      const key: unknown = JSON.parse(string);
+      if (typeof key !== 'string' || !accountingKeys[current.scope].has(key)) {
+        continue;
+      }
+      if (current.seen.has(key)) {
+        ambiguous.add(key);
+      }
+      current.seen.add(key);
+      if (key === 'usage') {
+        next = 'usage';
+      } else if (key === 'completion_tokens_details') {
+        next = 'details';
+      }
+    }
+  }
+  return ambiguous;
+}
+
 function usageFrom(
   value: unknown,
+  ambiguous: ReadonlySet<string>,
 ): Pick<Receipt, 'usage' | 'partialUsage' | 'metering'> {
   const parsed = usageSchema.safeParse(value);
   const exact: Partial<Record<ScreeningMeterUnit, number>> = {};
   const lowerBound: Partial<Record<ScreeningMeterUnit, number>> = {};
   const unrepresentable: ScreeningMeterUnit[] = [];
-  if (!parsed.success) {
+  if (!parsed.success || ambiguous.has('usage')) {
     return {
       usage: null,
-      metering: { kind: 'absent', exact, lowerBound, unrepresentable },
+      metering: {
+        kind: ambiguous.size ? 'contradictory' : 'absent',
+        exact,
+        lowerBound,
+        unrepresentable,
+      },
     };
   }
-  const {
-    prompt_tokens: prompt,
-    completion_tokens: completion,
-    total_tokens: total,
-    completion_tokens_details: details,
-  } = parsed.data;
+  const prompt = ambiguous.has('prompt_tokens')
+    ? undefined
+    : parsed.data.prompt_tokens;
+  const completion = ambiguous.has('completion_tokens')
+    ? undefined
+    : parsed.data.completion_tokens;
+  const total = ambiguous.has('total_tokens')
+    ? undefined
+    : parsed.data.total_tokens;
+  const details = ambiguous.has('completion_tokens_details')
+    ? undefined
+    : parsed.data.completion_tokens_details;
   const inputTokens = countOf(prompt);
   const completionTokens = countOf(completion);
   const combinedTokens = countOf(total);
   const parsedDetails = completionDetailsSchema.safeParse(details);
-  const reasoning = parsedDetails.data?.reasoning_tokens;
+  const reasoning = ambiguous.has('reasoning_tokens')
+    ? undefined
+    : parsedDetails.data?.reasoning_tokens;
   const reasoningTokens = countOf(reasoning);
   const overflow = (count: unknown) =>
     typeof count === 'number' &&
@@ -108,7 +165,8 @@ function usageFrom(
     combinedTokens !== undefined &&
     (combinedTokens < combinedFloor ||
       (completeComponents && combinedTokens !== combinedFloor));
-  const contradictory = contradictsGeneration || contradictsTotal;
+  const contradictory =
+    contradictsGeneration || contradictsTotal || ambiguous.size > 0;
   if (inputTokens !== undefined) {
     exact.inputTokens = inputTokens;
   }
@@ -131,7 +189,8 @@ function usageFrom(
     completionTokens === undefined &&
     combinedTokens === undefined &&
     reasoningTokens === undefined &&
-    unrepresentable.length === 0
+    unrepresentable.length === 0 &&
+    !contradictory
   ) {
     return {
       usage: null,
@@ -152,7 +211,13 @@ function usageFrom(
         reasoningTokens ?? 0,
       );
     }
-    if (!unrepresentable.includes('combinedTokens')) {
+    if (
+      !unrepresentable.includes('combinedTokens') &&
+      (inputTokens !== undefined ||
+        completionTokens !== undefined ||
+        reasoningTokens !== undefined ||
+        combinedTokens !== undefined)
+    ) {
       lowerBound.combinedTokens = Math.max(combinedFloor, combinedTokens ?? 0);
     }
     return {
@@ -227,9 +292,11 @@ export function readGroqResponse(response: GroqHttpResponse): GroqResponse {
     };
   }
   const digest = createHash('sha256').update(body).digest('hex');
+  let text: string;
   let value: unknown;
   try {
-    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+    text = new TextDecoder('utf-8', { fatal: true }).decode(body);
+    value = JSON.parse(text);
   } catch {
     return {
       kind: 'unresolved',
@@ -265,7 +332,7 @@ export function readGroqResponse(response: GroqHttpResponse): GroqResponse {
       digest,
     };
   }
-  const metering = usageFrom(parsed.data.usage);
+  const metering = usageFrom(parsed.data.usage, ambiguousUsageKeys(text));
   const choice = choiceSchema.safeParse(parsed.data.choices);
   if (choice.success) {
     const {

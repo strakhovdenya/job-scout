@@ -168,6 +168,7 @@ export interface ScreeningProofV3 {
   readonly attemptId?: string;
   readonly workKey?: string;
   readonly authorizationUntilMs?: number;
+  readonly authorizationUntilUtcMs?: number;
   readonly outcomes?: readonly ScreeningMemberDispositionV3[];
 }
 
