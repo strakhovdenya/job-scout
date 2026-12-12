@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "cohort": "tuning",
+  "revision": "b2-anchors-v1",
+  "cases": [
+    {
+      "kind": "decision",
+      "caseId": "tune-b2-a",
+      "outcome": "worth_exploring",
+      "critical": false,
+      "expectedHardRuleId": null,
+      "measureTechnical": true,
+      "technical": [
+        {
+          "id": "node",
+          "reference": {
+            "technology": "Node.js",
+            "role": "responsibility",
+            "polarity": "affirmed",
+            "requirement": "unspecified",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Build HTTP APIs in Node.js for a supplier directory."
+              }
+            ]
+          }
+        },
+        {
+          "id": "typescript",
+          "reference": {
+            "technology": "TypeScript",
+            "role": "qualification",
+            "polarity": "affirmed",
+            "requirement": "required",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-2",
+                "quote": "TypeScript is required."
+              }
+            ]
+          }
+        },
+        {
+          "id": "fastify",
+          "reference": {
+            "technology": "Fastify",
+            "role": "qualification",
+            "polarity": "affirmed",
+            "requirement": "preferred",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-3",
+                "quote": "Fastify is preferred."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "decision",
+      "caseId": "tune-b2-b",
+      "outcome": "maybe",
+      "critical": true,
+      "expectedHardRuleId": null,
+      "measureTechnical": true,
+      "technical": [
+        {
+          "id": "node",
+          "reference": {
+            "technology": "Node.js",
+            "role": "responsibility",
+            "polarity": "affirmed",
+            "requirement": "unspecified",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Build HTTP APIs in Node.js for a supplier directory."
+              }
+            ]
+          }
+        },
+        {
+          "id": "kubernetes",
+          "reference": {
+            "technology": "Kubernetes",
+            "role": "qualification",
+            "polarity": "affirmed",
+            "requirement": "required",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-7",
+                "quote": "Kubernetes is required."
+              }
+            ]
+          }
+        },
+        {
+          "id": "fastify",
+          "reference": {
+            "technology": "Fastify",
+            "role": "qualification",
+            "polarity": "affirmed",
+            "requirement": "preferred",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-3",
+                "quote": "Fastify is preferred."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "decision",
+      "caseId": "tune-b2-c",
+      "outcome": "skip",
+      "critical": true,
+      "expectedHardRuleId": "b-country",
+      "measureTechnical": true,
+      "technical": [
+        {
+          "id": "python",
+          "reference": {
+            "technology": "Python",
+            "role": "responsibility",
+            "polarity": "affirmed",
+            "requirement": "unspecified",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Develop Python ETL imports for supplier directories."
+              }
+            ]
+          }
+        },
+        {
+          "id": "etl",
+          "reference": {
+            "technology": "ETL",
+            "role": "responsibility",
+            "polarity": "affirmed",
+            "requirement": "unspecified",
+            "evidence": [
+              {
+                "field": "description",
+                "segmentId": "d-1",
+                "quote": "Develop Python ETL imports for supplier directories."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
