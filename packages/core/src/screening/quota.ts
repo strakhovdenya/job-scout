@@ -124,7 +124,12 @@ export const screeningAttemptSchema = z.strictObject({
   settlement: screeningSettlementSchema.optional(),
   authorizationUntilMs: z.number().optional(),
 });
-const meterSchema = z
+export const screeningLocalAuthorizationFields = {
+  localAuthorizationId: screeningQuotaIdSchema,
+  localAuthorizationCeiling: quantity.positive(),
+};
+
+const providerMeterSchema = z
   .strictObject({
     id: screeningQuotaIdSchema,
     unit: z.enum(screeningMeterUnits),
@@ -133,6 +138,40 @@ const meterSchema = z
     remaining: quantity,
   })
   .refine(({ startsAtMs, endsAtMs }) => startsAtMs < endsAtMs);
+const localMeterSchema = providerMeterSchema
+  .safeExtend(screeningLocalAuthorizationFields)
+  .refine(
+    ({ remaining, localAuthorizationCeiling }) =>
+      remaining <= localAuthorizationCeiling,
+  );
+const meterSchema: z.ZodType<ScreeningMeterWindow> = z.union([
+  providerMeterSchema,
+  localMeterSchema,
+]);
+
+export function hasConsistentScreeningLocalAuthorization(
+  meters: readonly Pick<ScreeningMeterWindow, 'id' | 'localAuthorizationId'>[],
+): boolean {
+  const ids = new Set(
+    meters.map(({ localAuthorizationId }) => localAuthorizationId),
+  );
+  ids.delete(undefined);
+  return ids.size <= 1;
+}
+
+export function sameScreeningMeterIdentity(
+  left: Omit<ScreeningMeterWindow, 'remaining'>,
+  right: Omit<ScreeningMeterWindow, 'remaining'>,
+): boolean {
+  return (
+    left.id === right.id &&
+    left.unit === right.unit &&
+    left.startsAtMs === right.startsAtMs &&
+    left.endsAtMs === right.endsAtMs &&
+    left.localAuthorizationId === right.localAuthorizationId &&
+    left.localAuthorizationCeiling === right.localAuthorizationCeiling
+  );
+}
 
 export function hasScreeningMeterCoverage(
   meters: readonly Pick<ScreeningMeterWindow, 'id' | 'unit'>[],
@@ -153,7 +192,11 @@ export const screeningAllowanceSchema = z
     nextEligibleAtMs: screeningQuotaTimeSchema,
     meters: z.array(meterSchema).min(1).max(32),
   })
-  .refine(({ meters }) => hasScreeningMeterCoverage(meters));
+  .refine(
+    ({ meters }) =>
+      hasScreeningMeterCoverage(meters) &&
+      hasConsistentScreeningLocalAuthorization(meters),
+  );
 
 export const emptyScreeningCharge: ScreeningCharge = Object.freeze({
   requests: 0,
@@ -328,6 +371,8 @@ export interface ScreeningMeterWindow {
   readonly startsAtMs: number;
   readonly endsAtMs: number;
   readonly remaining: number;
+  readonly localAuthorizationId?: string;
+  readonly localAuthorizationCeiling?: number;
 }
 
 export interface ScreeningAllowance {

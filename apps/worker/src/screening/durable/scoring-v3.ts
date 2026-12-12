@@ -37,7 +37,7 @@ import {
   durableCampaignDigestV3,
   durableManifestV3Schema,
   frozenProfile,
-  pinnedCohorts,
+  selectDurableCatalog,
 } from './admission.ts';
 import type {
   DurableEvaluationAdjudicationV3,
@@ -460,12 +460,15 @@ export function scoreDurableScreeningEvaluationV3(
   }
   const data = parsed.data;
   const { manifest } = data;
+  const catalog = selectDurableCatalog(manifest);
   if (
+    !catalog ||
     data.campaignDigest !== durableCampaignDigestV3(manifest) ||
     data.campaignDigest !== oracle.data.campaignDigest ||
     data.revision !== reference.data.revision ||
     manifest.cohort !== reference.data.cohort ||
-    manifest.labelManifestDigest !== pinnedCohorts[manifest.cohort].labels ||
+    reference.data.cases.length !== catalog.size ||
+    manifest.labelManifestDigest !== catalog.labels ||
     manifest.labelManifestDigest !== hashIngestionJson(reference.data)
   ) {
     return refused;

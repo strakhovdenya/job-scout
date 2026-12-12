@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
 import { screeningInstructionVersionV3 } from '@job-scout/agent';
 import {
-  hasScreeningMeterCoverage,
   candidateProfileSchema,
+  hasConsistentScreeningLocalAuthorization,
+  hasScreeningMeterCoverage,
   hashIngestionJson,
+  sameScreeningMeterIdentity,
+  screeningAllowanceSchema,
   screeningBoundSchema,
+  screeningLocalAuthorizationFields,
   screeningMeterUnits,
   screeningQuotaIdSchema,
   screeningQuotaTimeSchema,
@@ -13,6 +17,7 @@ import {
 } from '@job-scout/core';
 import type { ScreeningLease } from '@job-scout/firestore';
 import { z } from 'zod';
+import type { DurableInputCatalog } from '../evaluate-catalog.ts';
 import { evaluationInputsSchema } from '../evaluation-catalog-contracts.ts';
 import type {
   DurableScreeningCommand,
@@ -36,6 +41,61 @@ export const pinnedCohorts = {
     size: 4,
   },
 } as const;
+const b2Anchors = {
+  inputs: '55acc3518095fa482de7333ee2c1ce97851e40aa1a90204f38179a52e788858f',
+  labels: 'c3aaa4240aa2c43c4b4d239bf2ec5a30a55ec390cf795388f61091eb34ecfd16',
+  size: 3,
+};
+const anchorIds: ReadonlySet<string> = new Set([
+  'tune-b2-a',
+  'tune-b2-b',
+  'tune-b2-c',
+]);
+
+export function selectDurableCatalog(manifest?: DurableScreeningManifestV3): {
+  inputCatalog: DurableInputCatalog;
+  inputs: string;
+  labels: string;
+  size: number;
+} | null {
+  if (!manifest) {
+    return { inputCatalog: 'held-out', ...pinnedCohorts['held-out'] };
+  }
+  const {
+    cohort,
+    inputDigest,
+    labelManifestDigest,
+    orderedCaseIds,
+    groupSize,
+  } = manifest;
+  if (
+    orderedCaseIds &&
+    new Set(orderedCaseIds).size !== orderedCaseIds.length
+  ) {
+    return null;
+  }
+  const historical = pinnedCohorts[cohort];
+  if (
+    inputDigest === historical.inputs &&
+    labelManifestDigest === historical.labels
+  ) {
+    if (cohort === 'held-out' && orderedCaseIds !== undefined) {
+      return null;
+    }
+    return { inputCatalog: cohort, ...historical };
+  }
+  if (
+    cohort === 'tuning' &&
+    inputDigest === b2Anchors.inputs &&
+    labelManifestDigest === b2Anchors.labels &&
+    orderedCaseIds?.length === groupSize &&
+    orderedCaseIds.every((id) => anchorIds.has(id))
+  ) {
+    return { inputCatalog: 'tuning.b2-anchors-v1', ...b2Anchors };
+  }
+  return null;
+}
+
 export const groqProfileSchema = z.strictObject({
   model: z.literal('openai/gpt-oss-20b'),
   maxInputTokens: z.int().positive(),
@@ -66,20 +126,7 @@ export const durableManifestV3Schema = durableManifestSchema
       .max(pinnedCohorts.tuning.size)
       .optional(),
   })
-  .refine((manifest) => {
-    const catalog = pinnedCohorts[manifest.cohort];
-    if (
-      manifest.inputDigest !== catalog.inputs ||
-      manifest.labelManifestDigest !== catalog.labels
-    ) {
-      return false;
-    }
-    const ids = manifest.orderedCaseIds;
-    return (
-      ids === undefined ||
-      (manifest.cohort === 'tuning' && new Set(ids).size === ids.length)
-    );
-  });
+  .refine((manifest) => selectDurableCatalog(manifest) !== null);
 export const commandV3Schema = commandSchema.extend({
   manifest: durableManifestV3Schema,
 });
@@ -106,7 +153,7 @@ const meterSchema = z
   })
   .refine(({ startsAtMs, endsAtMs }) => startsAtMs < endsAtMs);
 
-export const liveCapabilitySchema = offlineCapabilitySchema
+const liveCapabilityBase = offlineCapabilitySchema
   .extend({
     mode: z.literal('live_integration'),
     issuedAtMs: screeningQuotaTimeSchema,
@@ -119,15 +166,16 @@ export const liveCapabilitySchema = offlineCapabilitySchema
     exclusiveScopeEvidence: screeningQuotaIdSchema,
     meteringEvidence: screeningQuotaIdSchema,
     clockPolicy: z.literal('verified_utc'),
-    tokenPolicy: z.literal('prompt_plus_counted_generation'),
-    meters: meterSchema.array().min(1).max(32),
   })
   .refine(
-    ({ issuedAtMs, validFromMs, expiresAtMs, meters }) =>
-      issuedAtMs <= validFromMs &&
-      validFromMs < expiresAtMs &&
-      hasScreeningMeterCoverage(meters),
+    ({ issuedAtMs, validFromMs, expiresAtMs }) =>
+      issuedAtMs <= validFromMs && validFromMs < expiresAtMs,
   );
+
+export const liveCapabilitySchema = liveCapabilityBase.safeExtend({
+  tokenPolicy: z.literal('prompt_plus_counted_generation'),
+  meters: meterSchema.array().min(1).max(32).refine(hasScreeningMeterCoverage),
+});
 
 export const capabilitySchema = z.discriminatedUnion('mode', [
   offlineCapabilitySchema,
@@ -140,21 +188,49 @@ const versionedCapabilityFields = {
 export const offlineCapabilityV3Schema = offlineCapabilitySchema.extend(
   versionedCapabilityFields,
 );
-export const liveCapabilityV3Schema = liveCapabilitySchema.safeExtend(
-  versionedCapabilityFields,
-);
+export const liveCapabilityV3Schema = liveCapabilityBase.safeExtend({
+  ...versionedCapabilityFields,
+  tokenPolicy: z.literal([
+    'prompt_plus_counted_generation',
+    'estimated_prompt_plus_counted_generation',
+  ]),
+  meters: z
+    .union([
+      meterSchema,
+      meterSchema.safeExtend(screeningLocalAuthorizationFields),
+    ])
+    .array()
+    .min(1)
+    .max(32)
+    .refine(hasScreeningMeterCoverage)
+    .refine(hasConsistentScreeningLocalAuthorization),
+});
 export const capabilityV3Schema = z.discriminatedUnion('mode', [
   offlineCapabilityV3Schema,
   liveCapabilityV3Schema,
 ]);
 
+type EvaluationCapability =
+  z.output<typeof capabilitySchema> | z.output<typeof capabilityV3Schema>;
+
 export function matchesAllowance(
-  capability: z.output<typeof capabilitySchema>,
+  capability: EvaluationCapability,
   allowance: ScreeningAllowance,
 ) {
   if (
+    !screeningAllowanceSchema.safeParse(allowance).success ||
     allowance.scopeId !== capability.scopeId ||
     allowance.generation !== capability.ledgerGeneration
+  ) {
+    return false;
+  }
+  const prospectiveLive =
+    capability.mode === 'live_integration' && 'schemaVersion' in capability;
+  if (
+    !prospectiveLive &&
+    allowance.meters.some(
+      ({ localAuthorizationId }) => localAuthorizationId !== undefined,
+    )
   ) {
     return false;
   }
@@ -164,12 +240,8 @@ export function matchesAllowance(
   return (
     allowance.meters.length === capability.meters.length &&
     capability.meters.every((required) =>
-      allowance.meters.some(
-        (meter) =>
-          meter.id === required.id &&
-          meter.unit === required.unit &&
-          meter.startsAtMs === required.startsAtMs &&
-          meter.endsAtMs === required.endsAtMs,
+      allowance.meters.some((meter) =>
+        sameScreeningMeterIdentity(meter, required),
       ),
     )
   );
@@ -216,8 +288,7 @@ export const workCutoff = (lease: ScreeningLease) =>
 
 export function dispatchWindow(
   admission: {
-    capability:
-      z.output<typeof capabilitySchema> | z.output<typeof capabilityV3Schema>;
+    capability: EvaluationCapability;
     isCurrent: () => boolean;
   },
   lease: ScreeningLease,
@@ -334,7 +405,7 @@ export async function getAdmissionV3(
 
 async function checkAdmission<
   C extends z.output<typeof commandSchema> | z.output<typeof commandV3Schema>,
-  A extends z.output<typeof capabilitySchema>,
+  A extends EvaluationCapability,
 >(command: C, capability: A, effects: DurableScreeningEffects) {
   const { manifest } = command;
   if (
@@ -406,8 +477,9 @@ export async function admittedInputs(
   const profile = candidateProfileSchema.safeParse(input.profile);
   const inputs = evaluationInputsSchema.safeParse(input.inputs);
   const cohort = manifest?.cohort ?? 'held-out';
-  const pinned = pinnedCohorts[cohort];
+  const pinned = selectDurableCatalog(manifest);
   if (
+    !pinned ||
     !profile.success ||
     !inputs.success ||
     inputs.data.cohort !== cohort ||

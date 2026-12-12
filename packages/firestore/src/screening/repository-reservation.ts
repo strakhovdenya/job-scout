@@ -156,10 +156,13 @@ export function createReservationOperations(
         const command = await getCommand(tx, lease.logicalCommandId);
         const debit = reserveCommandDebit(command, charge, utc);
         const balance = await quota(tx, scopeId);
-        if (balance.allowance.generation !== ledgerGeneration) {
-          refuse('quota_unavailable');
-        }
-        if (config.providerMode === 'live_integration' && !input.meterPolicy) {
+        if (
+          balance.allowance.generation !== ledgerGeneration ||
+          balance.allowance.meters.some(
+            ({ localAuthorizationId }) => localAuthorizationId !== undefined,
+          ) ||
+          (config.providerMode === 'live_integration' && !input.meterPolicy)
+        ) {
           refuse('quota_unavailable');
         }
         const reserved = reserveQuota(balance, charge, utc, input.meterPolicy);
@@ -300,9 +303,14 @@ export function createReservationOperations(
         const command = await getCommand(tx, lease.logicalCommandId);
         const debit = reserveCommandDebit(command, charge, utc);
         const balance = await quota(tx, scopeId);
+        const live = config.providerMode === 'live_integration';
         if (
           balance.allowance.generation !== ledgerGeneration ||
-          (config.providerMode === 'live_integration' && !input.meterPolicy)
+          (live && !input.meterPolicy) ||
+          (!live &&
+            balance.allowance.meters.some(
+              ({ localAuthorizationId }) => localAuthorizationId !== undefined,
+            ))
         ) {
           refuse('quota_unavailable');
         }

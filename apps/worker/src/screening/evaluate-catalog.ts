@@ -148,8 +148,11 @@ export async function loadHeldOutScreeningInputs(
   return loadDurableScreeningInputs('held-out', time, root);
 }
 
+export type DurableInputCatalog =
+  'held-out' | 'tuning' | 'tuning.b2-anchors-v1';
+
 export async function loadDurableScreeningInputs(
-  cohort: 'held-out' | 'tuning',
+  catalog: DurableInputCatalog,
   time: CatalogWindow,
   root = fixedCheckout,
 ) {
@@ -158,7 +161,7 @@ export async function loadDurableScreeningInputs(
   const read = openCatalog(root, time);
   const profile = await read('profile.json', 64 * KiB, candidateProfileSchema);
   const inputs = await read(
-    cohort + '.inputs.json',
+    catalog + '.inputs.json',
     4 * MiB,
     evaluationInputsSchema,
   );
