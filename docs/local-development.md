@@ -224,6 +224,16 @@ For grouped offline execution, add `schemaVersion: 3`, `cohort: "held-out"` or
 cohort's full pinned input and label digests. Held-out always uses all 60 cases in
 catalog order. Tuning may supply `orderedCaseIds` with unique IDs from the fixed
 tuning catalog. The exact ordered selection and group size are part of the approval.
+
+For the B2 anchor catalog, use `cohort: "tuning"` and the full pinned digests
+of `tuning.b2-anchors-v1.inputs.json` and `tuning.b2-anchors-v1.labels.json` in
+`fixtures/screening`. Set `orderedCaseIds` to one or two distinct IDs from
+`tune-b2-a`, `tune-b2-b`, and `tune-b2-c` in the desired order. Set
+`groupSize` to the selection length. The input digest is
+`55acc3518095fa482de7333ee2c1ce97851e40aa1a90204f38179a52e788858f` and the label digest is
+`c3aaa4240aa2c43c4b4d239bf2ec5a30a55ec390cf795388f61091eb34ecfd16`.
+The historical tuning catalog keeps its original digests and selection rules.
+
 Add `schemaVersion: 3` and `campaignDigest` to the controlled permit. Compute that
 digest with the repository's canonical `hashIngestionJson` over the ordered array
 `["b1-controlled-evaluation-v1", manifest, "early-m3-screening-v3.2"]`. Here `manifest`
@@ -243,7 +253,9 @@ and attempt remain the proof for each accepted result.
 The execution path reads the fixed synthetic profile and cohort inputs. Use
 `scoreDurableScreeningEvaluationV3` separately with the API trace, the complete
 pinned cohort labels and adjudication bound to the campaign, case, basis, attempt
-and participant position. Synthetic scoring establishes no real-provider qualification.
+and participant position. For B2 anchors, supply all three rows from
+`tuning.b2-anchors-v1.labels.json` to the scorer, even for a singleton or pair.
+Synthetic scoring establishes no real-provider qualification.
 The controlled integration suites use disposable emulators and HTTPS listeners.
 If the owner-managed evaluation Emulator occupies port 8082, use the existing
 hosted integration job for evaluation-role cases and keep the registered local
@@ -266,19 +278,21 @@ successive logical command IDs within that exact scope and validity period.
 The capability records `role` (`evaluation`), `mode` (`live_integration`),
 the dataset, campaign, model profile, exact Groq origin and path, owner approval
 reference, issuance and validity dates in UTC milliseconds, and the independent
-free-only, exclusive scope and metering evidence references. It also identifies
-the quota scope, ledger generation, clock and token policy, meter IDs, units,
-windows and safety margins, and the `GROQ_API_KEY` reference and approved
-credential fingerprint. Use independently verified values for all of these
-fields. Enroll the ledger separately with verified headroom and the same
-account and model meters. Cover requests and the full token bound through
-combined or split meters.
+free-only, exclusive scope and metering evidence references. The capability also identifies the scope, ledger generation, clock and input token policy, meter IDs, units, validity intervals and safety margins, and the credential reference and approved fingerprint. Verified provider meters carry independently supported headroom and windows. A local authorization is available only with an approved prospective v3 live permit and carries a stable owner authorization identity and immutable ceilings for its complete local meter set. It may coexist with verified provider meters and can be used until its original expiry or exhaustion. Enroll or recover through the existing verified operation. Keep remaining local authorization distinct from provider capacity and preserve original grant authority, liabilities and cooldown. Never infer provider reset credit.
 
-The CLI reads the credential after reservation and checks it against the
-approved fingerprint. The physical byte ceiling and the independently
-established input and completion token ceilings are separate. B2 supplies
-current evidence that the token bounds cover the full input, schema and
-provider framing, including counted reasoning in the completion bound.
+The CLI reads the credential after reservation and checks it against the approved fingerprint. The byte ceiling, input reservation, generation cap and allowance basis are distinct. An explicitly approved conservative input estimate with documented headroom may be used with verified provider headroom or a finite local authorization. Reserve the full counted generation cap, including reasoning, and reconcile actual usage separately.
+
+In the v3 live permit, set `tokenPolicy` to `prompt_plus_counted_generation`
+for a verified input bound or `estimated_prompt_plus_counted_generation` for
+a conservative estimate. Both reserve `profile.maxInputTokens` and the full
+configured generation cap. On each local meter, set `localAuthorizationId`
+to the same explicit owner-assigned grant ID and `localAuthorizationCeiling`
+to that meter's positive immutable ceiling. Use the same ID, ceiling, unit and
+original UTC interval in the permit and the allowance. Keep request and token
+meter coverage and include applicable provider meters. A recovery proposal for
+the same grant carries its original local meter set and conservatively verified
+remaining balances. Verify any prior or possible debits through the existing
+`recoverAllowance` callback before recovering a lost ledger.
 
 ## Verification and troubleshooting
 

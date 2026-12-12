@@ -4,6 +4,7 @@ import {
   screeningBoundSchema,
   screeningQuotaIdSchema,
 } from '@job-scout/core';
+import { preservesLocalAuthorization } from './allowance.ts';
 import type { ScreeningRepository } from './contracts.ts';
 import {
   acquisitionSchema,
@@ -200,6 +201,7 @@ export function createCommandOperations(
             (value.data.datasetId !== datasetId ||
               value.data.lastUtc > utc ||
               value.data.allowance.generation === allowance.generation ||
+              !preservesLocalAuthorization(value.data.allowance, allowance) ||
               Math.max(utc, allowance.nextEligibleAtMs) <
                 value.data.allowance.nextEligibleAtMs)) ||
           allowance.meters.some(

@@ -6,6 +6,7 @@ import type {
   ScreeningBasisIdentityV1,
   ScreeningCharge,
   ScreeningMeterUnit,
+  ScreeningMeterWindow,
   ScreeningOutcome,
 } from '@job-scout/core';
 import type {
@@ -24,7 +25,6 @@ import type {
   EvaluationScoreV3,
 } from '../evaluation-contracts-v3.ts';
 import type { scoreDurableProjection } from '../evaluation-scoring.ts';
-import type { ScreeningMeterWindow } from '@job-scout/core';
 
 export type DurableOutcome =
   'accepted' | 'pending' | 'deferred' | 'refused' | 'unresolved' | 'missing';
@@ -58,6 +58,7 @@ export interface DurableScreeningCapability {
   readonly exclusiveScopeEvidence?: string;
   readonly meteringEvidence?: string;
   readonly clockPolicy?: string;
+  // Admission validates the input reservation basis for the capability version.
   readonly tokenPolicy?: string;
   readonly schemaVersion?: 3;
   readonly campaignDigest?: string;

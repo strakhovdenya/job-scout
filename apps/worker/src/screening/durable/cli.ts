@@ -27,6 +27,7 @@ import {
   liveCapabilityV3Schema,
   offlineCapabilitySchema,
   offlineCapabilityV3Schema,
+  selectDurableCatalog,
 } from './admission.ts';
 import { executeDurableScreening } from './execute.ts';
 import type {
@@ -289,6 +290,10 @@ export async function runEvaluationCli(
   ) {
     return { kind: 'refused', reason: 'invalid_manifest' };
   }
+  const catalog = selectDurableCatalog(commandV3.data?.manifest);
+  if (!catalog) {
+    return { kind: 'refused', reason: 'invalid_manifest' };
+  }
   const live = env.JOBSCOUT_PROVIDER_MODE === 'live_integration';
   if (live === 'capability' in manifest) {
     return { kind: 'refused', reason: 'invalid_manifest' };
@@ -328,7 +333,7 @@ export async function runEvaluationCli(
     verifyCapability,
     readInputs: (deadlineMs) =>
       loadDurableScreeningInputs(
-        commandV3.data?.manifest.cohort ?? 'held-out',
+        catalog.inputCatalog,
         {
           signal,
           monotonicNow: now,

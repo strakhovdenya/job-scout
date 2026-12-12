@@ -1,7 +1,9 @@
 import {
   fitsScreeningCharge,
   hashIngestionJson,
+  sameScreeningMeterIdentity,
   screeningMeterUnits,
+  type ScreeningAllowance,
   type ScreeningCharge,
   type ScreeningMeterUnit,
   type ScreeningMeterWindow,
@@ -14,13 +16,56 @@ export function meterFingerprint(quota: Quota): string {
   return hashIngestionJson([
     scopeId,
     generation,
-    meters.map(({ id, unit, startsAtMs, endsAtMs }) => [
-      id,
-      unit,
-      startsAtMs,
-      endsAtMs,
-    ]),
+    meters.map((meter) => {
+      const {
+        id,
+        unit,
+        startsAtMs,
+        endsAtMs,
+        localAuthorizationId,
+        localAuthorizationCeiling,
+      } = meter;
+      const identity = [id, unit, startsAtMs, endsAtMs];
+      if (localAuthorizationId === undefined) {
+        return identity;
+      }
+      return [...identity, localAuthorizationId, localAuthorizationCeiling];
+    }),
   ]);
+}
+
+export function preservesLocalAuthorization(
+  current: ScreeningAllowance,
+  proposed: ScreeningAllowance,
+): boolean {
+  const currentLocal = current.meters.filter(
+    ({ localAuthorizationId }) => localAuthorizationId !== undefined,
+  );
+  const currentGrant = currentLocal[0]?.localAuthorizationId;
+  if (currentGrant === undefined) {
+    return true;
+  }
+  const proposedLocal = proposed.meters.filter(
+    ({ localAuthorizationId }) => localAuthorizationId !== undefined,
+  );
+  const proposedGrant = proposedLocal[0]?.localAuthorizationId;
+  if (proposedGrant === undefined) {
+    return false;
+  }
+  if (proposedGrant !== currentGrant) {
+    // The verified operation is responsible for a distinct grant and prior liabilities.
+    return true;
+  }
+  return (
+    currentLocal.length === proposedLocal.length &&
+    proposedLocal.every((meter) =>
+      currentLocal.some(
+        (prior) =>
+          sameScreeningMeterIdentity(prior, meter) &&
+          meter.remaining <= prior.remaining,
+      ),
+    )
+  );
 }
 
 export function windowCutoff(quota: Quota, utc: number): number {
@@ -63,9 +108,8 @@ export function reserveQuota(
     const required = policy?.find(({ id }) => id === meter.id);
     if (
       policy &&
-      (required?.unit !== meter.unit ||
-        required.startsAtMs !== meter.startsAtMs ||
-        required.endsAtMs !== meter.endsAtMs ||
+      (!required ||
+        !sameScreeningMeterIdentity(meter, required) ||
         !Number.isSafeInteger(required.safetyMargin) ||
         required.safetyMargin < 0)
     ) {
@@ -99,7 +143,7 @@ export function reconcileQuota(
   close = false,
 ): Quota {
   const overBound = !fitsScreeningCharge(actual, reserved);
-  let overflow = false;
+  let invalidBalance = false;
   const meters = quota.allowance.meters.map((meter) => {
     if (unrepresentable.includes(meter.unit)) {
       return { ...meter, remaining: 0 };
@@ -107,8 +151,12 @@ export function reconcileQuota(
     const difference = reserved[meter.unit] - actual[meter.unit];
     const delta = eligibleToCredit ? difference : Math.min(0, difference);
     const remaining = meter.remaining + delta;
-    if (!Number.isSafeInteger(remaining)) {
-      overflow = true;
+    if (
+      !Number.isSafeInteger(remaining) ||
+      (meter.localAuthorizationCeiling !== undefined &&
+        remaining > meter.localAuthorizationCeiling)
+    ) {
+      invalidBalance = true;
       return { ...meter, remaining: 0 };
     }
     return { ...meter, remaining: Math.max(0, remaining) };
@@ -120,7 +168,7 @@ export function reconcileQuota(
       quota.closed ||
       overBound ||
       close ||
-      overflow ||
+      invalidBalance ||
       unrepresentable.length > 0,
     allowance: {
       ...quota.allowance,
