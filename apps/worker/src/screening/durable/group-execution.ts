@@ -1,84 +1,25 @@
-import { randomUUID } from 'node:crypto';
-import {
-  prepareGroqScreeningAttemptV3,
-  runGroqScreeningAttemptV3,
-} from '@job-scout/agent';
-import {
-  hashIngestionJson,
-  prepareScreeningBasis,
-  prepareScreeningContextV3,
-  type CandidateProfileV1,
-  type ScreeningBasisV1,
-} from '@job-scout/core';
-import type {
-  ScreeningAttemptIdentityV3,
-  ScreeningAttemptV3,
-  ScreeningGroupV3,
-  ScreeningLease,
-  ScreeningRepository,
-  ScreeningWorkIdentityV3,
-  ScreeningWorkRowV3,
-} from '@job-scout/firestore';
-import {
-  admittedInputs,
-  boundedEffect,
-  dispatchWindow,
-  matchesAllowance,
-  type getAdmissionV3,
-} from './admission.ts';
+import { hashIngestionJson } from '@job-scout/core';
+import type { ScreeningLease, ScreeningRepository } from '@job-scout/firestore';
+import { admittedInputs, boundedEffect, dispatchWindow } from './admission.ts';
 import type {
   DurableOutcome,
   DurableScreeningEffects,
-  DurableScreeningManifestV3,
   DurableScreeningRunV3,
 } from './contracts.ts';
+import {
+  readSettledGroup,
+  recoverHistory,
+  registerCampaignWork,
+} from './group-history.ts';
+import {
+  executeGroupOpportunity,
+  type GroupAdmission,
+  type GroupWork,
+} from './group-opportunity.ts';
 
-type Admission = NonNullable<Awaited<ReturnType<typeof getAdmissionV3>>>;
 const version = { schemaVersion: 3 } as const;
 
-interface Work {
-  readonly identity: ScreeningWorkIdentityV3;
-  readonly basis: ScreeningBasisV1;
-  row: ScreeningWorkRowV3 | null;
-  readonly commandEligibleAtMs: number | null;
-  deferred?: true;
-}
-
-function prepareGroup(
-  cases: readonly Work[],
-  profile: CandidateProfileV1,
-  manifest: DurableScreeningManifestV3,
-) {
-  const context = prepareScreeningContextV3(
-    profile,
-    cases.map(({ basis }) => basis),
-  );
-  if (context.kind !== 'ok') {
-    return null;
-  }
-  const prepared = prepareGroqScreeningAttemptV3(
-    context.value,
-    manifest.profile,
-  );
-  if (prepared.kind !== 'ok') {
-    return null;
-  }
-  const { capture } = prepared.value;
-  const group: ScreeningGroupV3 = {
-    members: cases.map(({ identity }, position) => ({
-      identity,
-      position,
-      localId: 'p' + String(position + 1),
-    })),
-    requestDigest: capture.requestHash,
-    bodyDigest: capture.bodyHash,
-    captureDigest: capture.captureHash,
-    descriptorDigest: prepared.value.request.identitySha256,
-  };
-  return { prepared: prepared.value, group };
-}
-
-function caseDisposition(work: Work): DurableOutcome {
+function caseDisposition(work: GroupWork): DurableOutcome {
   const { row } = work;
   if (!row) {
     return 'missing';
@@ -95,63 +36,8 @@ function caseDisposition(work: Work): DurableOutcome {
   return row.participations.length ? 'unresolved' : 'pending';
 }
 
-async function recoverHistory(
-  repository: ScreeningRepository,
-  cases: readonly Work[],
-  profile: CandidateProfileV1,
-  manifest: DurableScreeningManifestV3,
-) {
-  const references = new Map<string, { work: Work; position: number }[]>();
-  for (const work of cases) {
-    for (const { attemptId, position } of work.row?.participations ?? []) {
-      const members = references.get(attemptId) ?? [];
-      members.push({ work, position });
-      references.set(attemptId, members);
-    }
-  }
-  const attempts: ScreeningAttemptV3[] = [];
-  const unavailable = new Set<string>();
-  for (const [attemptId, members] of references) {
-    const ordered = members
-      .toSorted((a, b) => a.position - b.position)
-      .map(({ work }) => work);
-    const physical = prepareGroup(ordered, profile, manifest);
-    if (!physical) {
-      unavailable.add(attemptId);
-      continue;
-    }
-    const { descriptorDigest, ...group } = physical.group;
-    const record = await repository.readAttempt({
-      ...version,
-      attemptId,
-      group,
-    });
-    if (
-      record &&
-      hashIngestionJson(record.charge) ===
-        hashIngestionJson(physical.prepared.charge) &&
-      (!record.identity.group.descriptorDigest ||
-        record.identity.group.descriptorDigest === descriptorDigest)
-    ) {
-      attempts.push(record);
-    } else {
-      unavailable.add(attemptId);
-    }
-  }
-  for (const work of cases) {
-    if (
-      work.row?.participations.some(({ attemptId }) =>
-        unavailable.has(attemptId),
-      )
-    ) {
-      work.row = null;
-    }
-  }
-  return attempts;
-}
-
 export async function executeGroupCampaign(
-  admission: Admission,
+  admission: GroupAdmission,
   repository: ScreeningRepository,
   lease: ScreeningLease,
   effects: DurableScreeningEffects,
@@ -159,8 +45,8 @@ export async function executeGroupCampaign(
   const { manifest, logicalCommandId } = admission.command;
   const { capability, target } = admission;
   const { signal, now, utcNow } = effects;
-  const { commandCutoff, getCredential, isCurrent, recheck, pace } =
-    dispatchWindow(admission, lease, effects);
+  const window = dispatchWindow(admission, lease, effects);
+  const { commandCutoff, isCurrent, recheck } = window;
   const targetDigest = hashIngestionJson(target);
   const catalog = await admittedInputs(
     effects,
@@ -189,61 +75,15 @@ export async function executeGroupCampaign(
     }
   }
 
-  const cases: Work[] = [];
-  for (const { caseId, vacancy } of catalog.inputs.cases) {
-    const basis = prepareScreeningBasis(catalog.profile, vacancy);
-    if (basis.kind !== 'ok' || !isCurrent()) {
-      return { kind: 'refused', reason: 'campaign_refused' };
-    }
-    const identity: ScreeningWorkIdentityV3 = {
-      ...version,
-      caseId,
-      campaignId: manifest.campaignId,
-      campaignDigest: capability.campaignDigest,
-      caseDigest: hashIngestionJson([
-        'b1-screening-case-v3',
-        basis.value.input,
-        basis.value.identity,
-      ]),
-      basis: basis.value.identity,
-    };
-    const query = { ...identity, forLogicalCommand: logicalCommandId };
-    let current = await repository.readCase(query);
-    if (
-      target.store.continuity === 'current' &&
-      (!current ||
-        hashIngestionJson(current.identity) !== hashIngestionJson(identity))
-    ) {
-      const result = await repository.registerWork({
-        ...version,
-        operationId: randomUUID(),
-        identity,
-        lease,
-      });
-      if (result.kind !== 'confirmed') {
-        return { kind: 'refused', reason: 'campaign_refused' };
-      }
-      current = await repository.readCase(query);
-    }
-    if (
-      current &&
-      hashIngestionJson(current.identity) === hashIngestionJson(identity)
-    ) {
-      const { commandEligibleAtMs, ...row } = current;
-      cases.push({
-        identity,
-        basis: basis.value,
-        row,
-        commandEligibleAtMs: commandEligibleAtMs ?? null,
-      });
-    } else {
-      cases.push({
-        identity,
-        basis: basis.value,
-        row: null,
-        commandEligibleAtMs: null,
-      });
-    }
+  const cases = await registerCampaignWork(
+    admission,
+    repository,
+    lease,
+    catalog,
+    isCurrent,
+  );
+  if (!cases) {
+    return { kind: 'refused', reason: 'campaign_refused' };
   }
 
   const processed = new Set<string>();
@@ -256,7 +96,7 @@ export async function executeGroupCampaign(
   const attemptById = new Map(
     knownAttempts.map((attempt) => [attempt.identity.attemptId, attempt]),
   );
-  let retryGroup: Work[] = [];
+  let retryGroup: GroupWork[] = [];
   while (isCurrent()) {
     const selected = retryGroup.length
       ? retryGroup
@@ -277,159 +117,24 @@ export async function executeGroupCampaign(
     for (const work of selected) {
       processed.add(work.identity.caseId);
     }
-    const physical = prepareGroup(selected, catalog.profile, manifest);
-    if (!physical) {
-      for (const work of selected) {
-        work.deferred = true;
-      }
+    const result = await executeGroupOpportunity({
+      selected,
+      profile: catalog.profile,
+      admission,
+      repository,
+      lease,
+      effects,
+      window,
+      sameStore,
+    });
+    if (result.kind === 'refused') {
+      return result;
+    }
+    if (result.kind === 'stop') {
+      break;
+    }
+    if (result.kind === 'continue') {
       continue;
-    }
-    const balance = await repository.readAllowance(capability.scopeId);
-    if (!balance || !matchesAllowance(capability, balance)) {
-      break;
-    }
-    const nextEligibleAtMs = Math.max(
-      balance.nextEligibleAtMs,
-      ...selected.map(({ row }) => row?.nextEligibleAtMs ?? 0),
-    );
-    const delay = Math.max(0, nextEligibleAtMs - utcNow());
-    if (!(await pace(delay))) {
-      break;
-    }
-    const utc = utcNow();
-    const deadline = Math.min(
-      commandCutoff,
-      now() + 30_000,
-      now() + capability.expiresAtMs - utc,
-      ...balance.meters.map(({ endsAtMs }) => now() + endsAtMs - utc),
-    );
-    if (deadline <= now() || !isCurrent()) {
-      break;
-    }
-    const op = randomUUID();
-    const authority = {
-      ...version,
-      lease,
-      group: physical.group,
-      scopeId: capability.scopeId,
-      ledgerGeneration: capability.ledgerGeneration,
-    };
-    const claim = await repository.claimAndReserve({
-      ...authority,
-      operationId: op,
-      charge: physical.prepared.charge,
-      ...(capability.mode === 'live_integration'
-        ? { meterPolicy: capability.meters }
-        : {}),
-    });
-    if (claim.kind !== 'confirmed' || !claim.value.attemptId) {
-      if (claim.kind === 'refused' && claim.reason === 'quota_exhausted') {
-        for (const work of selected) {
-          work.row = await repository.readCase(work.identity);
-        }
-      } else {
-        for (const work of selected) {
-          work.deferred = true;
-        }
-      }
-      if (
-        claim.kind === 'refused' &&
-        ['work_unavailable', 'retry_deferred'].includes(claim.reason)
-      ) {
-        continue;
-      }
-      break;
-    }
-    const binding: ScreeningAttemptIdentityV3 = {
-      ...version,
-      group: physical.group,
-      attemptId: claim.value.attemptId,
-    };
-    if (!(await recheck(deadline)) || !(await sameStore(deadline))) {
-      break;
-    }
-    const credential = await getCredential(deadline);
-    if (credential === null) {
-      return { kind: 'refused', reason: 'credential_refused' };
-    }
-    const permission: { kind?: 'confirmed' | 'refused' | 'uncertain' } = {};
-    const response = await runGroqScreeningAttemptV3(physical.prepared, {
-      signal,
-      now,
-      credential,
-      executionDeadlineMs: deadline,
-      cleanupDeadlineMs: Math.min(commandCutoff, deadline + 500),
-      ...(effects.offlineTransport
-        ? { offlineTransport: effects.offlineTransport }
-        : {}),
-      async authorizeAndStart(start) {
-        if (!(await recheck(deadline)) || !(await sameStore(deadline))) {
-          return;
-        }
-        const authorized = await repository.markDispatchAuthorized({
-          ...binding,
-          lease,
-          expectedCharge: physical.prepared.charge,
-          deadlineMs: deadline,
-          operationId: op + '-authorize',
-        });
-        permission.kind = authorized.kind;
-        if (
-          authorized.kind !== 'confirmed' ||
-          !(await repository.confirmDispatch({
-            ...authority,
-            ...binding,
-            expectedCharge: physical.prepared.charge,
-            deadlineMs: deadline,
-          })) ||
-          !(await recheck(deadline))
-        ) {
-          return;
-        }
-        start({
-          signal,
-          expiresAtMs: Math.min(
-            deadline,
-            authorized.value.authorizationUntilMs ?? 0,
-          ),
-          isCurrent: () => {
-            const utc = utcNow();
-            return (
-              isCurrent() &&
-              utc < (authorized.value.authorizationUntilUtcMs ?? 0) &&
-              utc >= balance.nextEligibleAtMs &&
-              balance.meters.every(
-                ({ startsAtMs, endsAtMs }) =>
-                  startsAtMs <= utc && utc < endsAtMs,
-              )
-            );
-          },
-        });
-      },
-    });
-    if (permission.kind === 'uncertain') {
-      return { kind: 'refused', reason: 'dispatch_uncertain' };
-    }
-    if (permission.kind !== 'confirmed') {
-      break;
-    }
-    let publish = false;
-    if (
-      response.observations.some(({ validation }) => validation?.kind === 'ok')
-    ) {
-      publish =
-        (await recheck(commandCutoff)) && (await sameStore(commandCutoff));
-    }
-    const settled = await repository.settleAttempt({
-      ...binding,
-      lease,
-      operationId: op + '-settle',
-      receipt: response.receipt,
-      observations: response.observations,
-      publicationAllowed: () => publish && isCurrent(),
-    });
-    if (settled.kind !== 'confirmed') {
-      return { kind: 'refused', reason: 'settlement_unconfirmed' };
     }
     if (!isCurrent()) {
       for (const work of selected) {
@@ -437,30 +142,16 @@ export async function executeGroupCampaign(
       }
       break;
     }
-    const attempt = await repository.readAttempt(binding);
-    if (attempt) {
-      attemptById.set(binding.attemptId, attempt);
-    }
-    for (const work of selected) {
-      const current =
-        attempt &&
-        (await repository.readCase({
-          ...work.identity,
-          forLogicalCommand: logicalCommandId,
-        }));
-      if (!current) {
-        work.row = null;
-        continue;
-      }
-      const { commandEligibleAtMs, ...row } = current;
-      work.row = row;
-      if (typeof commandEligibleAtMs === 'number') {
-        retryGroup.push(work);
-      }
-    }
+    retryGroup = await readSettledGroup(
+      repository,
+      selected,
+      logicalCommandId,
+      result.binding,
+      attemptById,
+    );
     if (
-      response.receipt.status === 429 ||
-      response.receipt.metering.kind === 'contradictory'
+      result.receipt.status === 429 ||
+      result.receipt.metering.kind === 'contradictory'
     ) {
       break;
     }
