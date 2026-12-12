@@ -168,14 +168,23 @@ async function observeCleanup(
   }
 }
 
-function withholdDecisions(
+export function withholdDecisions(
   decoded: DecodedScreeningResponseV3,
   disposition: Disposition,
 ): DecodedScreeningResponseV3 {
-  const code =
-    disposition === 'cleanup_failed'
-      ? 'runner_cleanup_failed'
-      : 'runner_cleanup_timeout';
+  let code:
+    | 'runner_cleanup_failed'
+    | 'runner_cleanup_timeout'
+    | 'timeout'
+    | 'cancelled'
+    | 'unexpected_output' = 'unexpected_output';
+  if (disposition === 'cleanup_failed') {
+    code = 'runner_cleanup_failed';
+  } else if (disposition === 'cleanup_unconfirmed') {
+    code = 'runner_cleanup_timeout';
+  } else if (disposition === 'timeout' || disposition === 'cancelled') {
+    code = disposition;
+  }
   return {
     envelope: decoded.envelope,
     observations: decoded.observations.map((observation) => {

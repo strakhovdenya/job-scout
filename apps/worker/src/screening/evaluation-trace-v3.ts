@@ -122,7 +122,7 @@ const decisionFields = z.object({
     )
     .max(12),
 });
-const participantSchema = z.strictObject({
+export const checkedParticipantV3Schema = z.strictObject({
   caseId: screeningId,
   id: localId,
   admittedBasis: screeningBasisIdentitySchema,
@@ -155,7 +155,7 @@ const attemptSchema = z.strictObject({
   completion: z.enum(['evidenced', 'unproven']),
   envelope: z.enum(['attributable', 'unsafe']).nullable(),
   generationEvidence: generationEvidenceSchemaV3.optional(),
-  participants: caseRows(participantSchema).min(1).max(2),
+  participants: caseRows(checkedParticipantV3Schema).min(1).max(2),
 });
 const traceSchema = plainDocument(
   z.strictObject({
@@ -171,6 +171,7 @@ const traceSchema = plainDocument(
 );
 
 type CheckedTrace = z.infer<typeof traceSchema>;
+export type CheckedScoringTraceV3 = Pick<CheckedTrace, 'cases' | 'attempts'>;
 export type CheckedAttemptV3 = CheckedTrace['attempts'][number];
 export type CheckedParticipantV3 = CheckedAttemptV3['participants'][number];
 
@@ -224,7 +225,7 @@ function sameBasis(first: Basis, second: Basis): boolean {
   );
 }
 
-function participantIsConsistent(
+export function participantIsConsistent(
   row: CheckedParticipantV3,
   attempt: CheckedAttemptV3,
   index: number,

@@ -17,16 +17,23 @@ import {
   type ScreeningTarget,
 } from '@job-scout/firestore';
 import { z } from 'zod';
-import { loadHeldOutScreeningInputs } from '../evaluate-catalog.ts';
+import { loadDurableScreeningInputs } from '../evaluate-catalog.ts';
 import {
   boundedEffect,
   commandSchema,
+  commandV3Schema,
   frozenLabels,
   liveCapabilitySchema,
+  liveCapabilityV3Schema,
   offlineCapabilitySchema,
+  offlineCapabilityV3Schema,
 } from './admission.ts';
 import { executeDurableScreening } from './execute.ts';
-import type { DurableScreeningRun } from './contracts.ts';
+import type {
+  DurableScreeningEffects,
+  DurableScreeningRun,
+  DurableScreeningRunV3,
+} from './contracts.ts';
 
 const firestoreHost = '127.0.0.1:8082';
 const projectId = 'demo-job-scout-eval';
@@ -34,7 +41,7 @@ const emulatorImage = 'job-scout-firestore-emulator:local';
 const execute = promisify(execFile);
 const port = z.int().min(1).max(65535);
 const commonManifest = z.strictObject({
-  command: commandSchema,
+  command: z.union([commandSchema, commandV3Schema]),
   store: z.strictObject({
     processId: z.string().regex(/^[1-9]\d{0,15}$/),
     volumeId: screeningRequestDigestSchema,
@@ -44,15 +51,18 @@ const commonManifest = z.strictObject({
   catalogRoot: z.string().min(1).max(4096).optional(),
 });
 const offlineManifest = commonManifest.extend({
-  capability: offlineCapabilitySchema,
+  capability: z.union([offlineCapabilitySchema, offlineCapabilityV3Schema]),
   transport: z.strictObject({
     port,
     ca: z.string().max(16 * 1024),
   }),
 });
 const approvalSchema = commonManifest.extend({
-  command: commandSchema.omit({ logicalCommandId: true }),
-  capability: liveCapabilitySchema,
+  command: z.union([
+    commandSchema.omit({ logicalCommandId: true }),
+    commandV3Schema.omit({ logicalCommandId: true }),
+  ]),
+  capability: z.union([liveCapabilitySchema, liveCapabilityV3Schema]),
 });
 const manifestSchema = z.union([offlineManifest, commonManifest]);
 const binding = z.object({
@@ -130,7 +140,10 @@ export function createLocalApprovalVerifier(
   const { logicalCommandId: _, ...command } = manifest.command;
   const execution = canonicalIngestionJson({ ...manifest, command });
   let approved:
-    | { contents: string; capability: z.output<typeof liveCapabilitySchema> }
+    | {
+        contents: string;
+        capability: z.output<typeof approvalSchema>['capability'];
+      }
     | undefined;
 
   return async () => {
@@ -254,7 +267,7 @@ export async function runEvaluationCli(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
   signal: AbortSignal,
-): Promise<DurableScreeningRun> {
+): Promise<DurableScreeningRun | DurableScreeningRunV3> {
   if (
     args.length !== 4 ||
     args[0] !== '--target' ||
@@ -269,7 +282,11 @@ export async function runEvaluationCli(
   }
   const path = args[3];
   const manifest = await boundedEffect(() => privateManifest(path), signal);
-  if (manifest.command.manifest.labelManifestDigest !== frozenLabels) {
+  const commandV3 = commandV3Schema.safeParse(manifest.command);
+  if (
+    !commandV3.success &&
+    manifest.command.manifest.labelManifestDigest !== frozenLabels
+  ) {
     return { kind: 'refused', reason: 'invalid_manifest' };
   }
   const live = env.JOBSCOUT_PROVIDER_MODE === 'live_integration';
@@ -303,14 +320,15 @@ export async function runEvaluationCli(
     };
   }
   const now = () => performance.now();
-  return executeDurableScreening(manifest.command, {
+  const effects: DurableScreeningEffects = {
     now,
     utcNow: () => Date.now(),
     signal,
     verifyTarget: () => verifyStore(manifest, env, signal),
     verifyCapability,
     readInputs: (deadlineMs) =>
-      loadHeldOutScreeningInputs(
+      loadDurableScreeningInputs(
+        commandV3.data?.manifest.cohort ?? 'held-out',
         {
           signal,
           monotonicNow: now,
@@ -324,5 +342,9 @@ export async function runEvaluationCli(
       ),
     wait: (delayMs, abort) => wait(delayMs, undefined, { signal: abort }),
     ...(transport ? { offlineTransport: transport } : {}),
-  });
+  };
+  if (commandV3.success) {
+    return executeDurableScreening(commandV3.data, effects);
+  }
+  return executeDurableScreening(manifest.command, effects);
 }

@@ -17,12 +17,8 @@ import {
   controlCutoff,
   terminalText,
 } from '../screening-request.ts';
-import {
-  groqModel,
-  resolveGroqAddress,
-  startGroqHttps,
-  type GroqHttpResponse,
-} from './groq-https.ts';
+import { groqModel } from './groq-https.ts';
+import { dispatchGroq, type GroqDispatchState } from './groq-dispatch.ts';
 import {
   readGroqCandidate,
   readGroqResponse,
@@ -39,11 +35,8 @@ interface Capture {
   readonly body: Buffer;
   readonly canonicalCapture: string;
 }
-interface State {
-  reason: string;
-  observedStart: boolean;
+interface State extends GroqDispatchState {
   response?: GroqResponse;
-  delivery: 'unsent' | 'possible' | 'responded';
 }
 
 interface Iteration {
@@ -128,7 +121,7 @@ export async function runGroqAdk(
   binding: ReturnType<typeof screeningBindingV2>,
   controls: GroqScreeningControls,
 ): Promise<GroqScreeningResult> {
-  const { now, offlineTransport } = controls;
+  const { now } = controls;
   const cancelled = () => controls.signal.aborted;
   const startedAt = now();
   const deadline = Math.min(controls.executionDeadlineMs, startedAt + 30_000);
@@ -151,6 +144,7 @@ export async function runGroqAdk(
     ...(state.response?.partialUsage
       ? { partialUsage: state.response.partialUsage }
       : {}),
+    ...(state.response?.metering ? { metering: state.response.metering } : {}),
     rawOutcome,
     observedStart: state.observedStart,
     ...(state.response?.digest ? { receiptDigest: state.response.digest } : {}),
@@ -191,57 +185,16 @@ export async function runGroqAdk(
     ) {
       return;
     }
-    state.reason = 'resolution_failed';
-    const address = await Promise.race([
-      cutoff.promise,
-      resolveGroqAddress(signal, offlineTransport),
-    ]);
-    if (!address || !isOpen()) {
-      return;
-    }
-    let response: Promise<GroqHttpResponse | null> | undefined;
-    let allowed = true;
-    state.reason = 'authorization_refused';
-    try {
-      await Promise.race([
-        cutoff.promise,
-        controls.authorizeAndStart((permit) => {
-          if (
-            !allowed ||
-            !permit.isCurrent() ||
-            !isOpen() ||
-            permit.signal.aborted ||
-            !Number.isFinite(permit.expiresAtMs) ||
-            now() >= permit.expiresAtMs
-          ) {
-            return false;
-          }
-          allowed = false;
-          state.delivery = 'possible';
-          response = startGroqHttps(
-            prepared,
-            capture.body,
-            address,
-            controls.credential,
-            AbortSignal.any([signal, permit.signal]),
-            offlineTransport,
-          );
-          state.observedStart = true;
-          return true;
-        }),
-      ]);
-    } finally {
-      allowed = false;
-    }
-    if (!response) {
-      return;
-    }
-    state.reason = 'connection_lost';
-    const received = await response;
+    const received = await dispatchGroq(
+      prepared.request,
+      capture.body,
+      controls,
+      state,
+      signal,
+      isOpen,
+      false,
+    );
     if (received) {
-      if (received.status !== 0) {
-        state.delivery = 'responded';
-      }
       state.response = readGroqResponse(received);
     }
     return state.response?.kind === 'text' && isOpen()

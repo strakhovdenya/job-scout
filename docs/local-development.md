@@ -155,12 +155,12 @@ wording remains part of independent semantic review and later B2 evaluation.
 
 This verification uses synthetic data and runs with the Emulator stopped. The commands in
 the previous section exercise the historical scripted cohorts. The durable commands below
-exercise the historical B1 path. V3-B owns grouped execution and persistence. B2 owns
-real-provider qualification and the peer and position comparisons.
+support both the historical B1 path and v3 grouped execution. B2 owns real-provider
+qualification and the peer and position comparisons.
 
 ### Durable synthetic evaluation
 
-The durable evaluator uses the held-out synthetic catalog and an isolated Firestore
+The durable evaluator uses a fixed synthetic catalog and an isolated Firestore
 Emulator with project `demo-job-scout-eval` and host `127.0.0.1:8082`. Set
 `JOBSCOUT_ENV=test`, `JOBSCOUT_PROVIDER_MODE=offline`,
 `GOOGLE_CLOUD_PROJECT=demo-job-scout-eval`, and
@@ -215,6 +215,39 @@ CLI accepts only the evaluation target and refuses reset arguments.
 The command emits aggregate outcomes, observed and possible starts, and known
 and conservative charges. Exit `0` means all cases have accepted decisions,
 `2` means the campaign is incomplete, and `1` means the command was refused.
+
+#### Version 3 grouped evaluation
+
+The unversioned manifest continues to use the B1 command, held-out catalog and report.
+For grouped offline execution, add `schemaVersion: 3`, `cohort: "held-out"` or
+`"tuning"`, and `groupSize: 1` or `2` inside `command.manifest`. Use the selected
+cohort's full pinned input and label digests. Held-out always uses all 60 cases in
+catalog order. Tuning may supply `orderedCaseIds` with unique IDs from the fixed
+tuning catalog. The exact ordered selection and group size are part of the approval.
+Add `schemaVersion: 3` and `campaignDigest` to the controlled permit. Compute that
+digest with the repository's canonical `hashIngestionJson` over the ordered array
+`["b1-controlled-evaluation-v1", manifest, "early-m3-screening-v3.2"]`. Here `manifest`
+means the value of `command.manifest`. Use the same enrolled scope and generation
+as the permit.
+
+Run either command shown above against the same controlled v3 manifest. Run
+`pnpm build` first for the emitted entry. The v3 CLI adds the schema version,
+physical completion counts and independently reported reservation, exact usage,
+lower bounds, effective debit and uncertain liability. It keeps the same exit codes
+and emits only aggregate data. The API trace identifies each physical attempt once
+and records actual participant positions, per-case results and the exact generating
+receipt. A later command can reuse accepted results from the intact store while
+processing eligible unresolved cases in a different composition. The original slot
+and attempt remain the proof for each accepted result.
+
+The execution path reads the fixed synthetic profile and cohort inputs. Use
+`scoreDurableScreeningEvaluationV3` separately with the API trace, the complete
+pinned cohort labels and adjudication bound to the campaign, case, basis, attempt
+and participant position. Synthetic scoring establishes no real-provider qualification.
+The controlled integration suites use disposable emulators and HTTPS listeners.
+If the owner-managed evaluation Emulator occupies port 8082, use the existing
+hosted integration job for evaluation-role cases and keep the registered local
+process and data intact.
 
 The separately authorized B2 run can use the same command with
 `JOBSCOUT_ENV=local`, `JOBSCOUT_PROVIDER_MODE=live_integration`, positive

@@ -4,7 +4,7 @@ import { BlockList, isIPv4 } from 'node:net';
 import type { IncomingMessage } from 'node:http';
 import type {
   GroqOfflineTransport,
-  PreparedGroqScreeningAttempt,
+  GroqRequestDescriptor,
 } from './groq-contracts.ts';
 
 export const groqAuthority = 'api.groq.com';
@@ -74,7 +74,10 @@ export interface GroqHttpResponse {
   readonly interrupted?: boolean;
 }
 
-async function boundedResponse(response: IncomingMessage) {
+async function boundedResponse(
+  response: IncomingMessage,
+  inspectGenerationErrors: boolean,
+) {
   const status = response.statusCode ?? 0;
   const retryAfter = response.headers['retry-after'];
   const framing = response.headers['transfer-encoding'];
@@ -82,7 +85,7 @@ async function boundedResponse(response: IncomingMessage) {
   const length = response.headers['content-length'];
   const rejected = { status, retryAfter, body: null };
   if (
-    status !== 200 ||
+    (status !== 200 && !(inspectGenerationErrors && status === 400)) ||
     (encoding !== undefined && encoding !== 'identity') ||
     (framing !== undefined && framing !== 'chunked') ||
     (length !== undefined &&
@@ -116,12 +119,13 @@ async function boundedResponse(response: IncomingMessage) {
 
 /** Call only from the synchronous, one-use authorization boundary. */
 export function startGroqHttps(
-  prepared: PreparedGroqScreeningAttempt,
+  descriptor: GroqRequestDescriptor,
   body: Buffer,
   address: string,
   credential: string,
   signal: AbortSignal,
   offline?: GroqOfflineTransport,
+  inspectGenerationErrors = false,
 ): Promise<GroqHttpResponse | null> {
   const result = Promise.withResolvers<GroqHttpResponse | null>();
   const outgoing = request({
@@ -143,7 +147,7 @@ export function startGroqHttps(
   let responseReceived = false;
   outgoing.once('response', (response) => {
     responseReceived = true;
-    void boundedResponse(response).then(
+    void boundedResponse(response, inspectGenerationErrors).then(
       (value) => {
         outgoing.destroy();
         result.resolve(value);
@@ -180,7 +184,7 @@ export function startGroqHttps(
     }
   });
   try {
-    offline?.observeStart({ ...prepared.request, address });
+    offline?.observeStart({ ...descriptor, address });
     outgoing.end(body);
   } catch {
     outgoing.destroy();

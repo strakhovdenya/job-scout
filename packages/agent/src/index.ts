@@ -53,3 +53,11 @@ export {
   type ScreeningReplyV3,
   type ScreeningRequestV3,
 } from './screening-v3.ts';
+export {
+  prepareGroqScreeningAttemptV3,
+  runGroqScreeningAttemptV3,
+  type GroqScreeningControlsV3,
+  type GroqScreeningResultV3,
+  type PreparedGroqScreeningAttemptV3,
+} from './groq-model-v3.ts';
+export { screeningInstructionVersionV3 } from './screening-request-v3.ts';

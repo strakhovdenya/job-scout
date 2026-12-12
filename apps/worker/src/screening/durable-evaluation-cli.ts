@@ -1,4 +1,5 @@
 import { runEvaluationCli } from './durable/cli.ts';
+import { aggregateDurableV3 } from './durable/trace.ts';
 
 const cancellation = new AbortController();
 let interrupted: number | undefined;
@@ -21,18 +22,25 @@ try {
     process.env,
     cancellation.signal,
   );
-  diagnostic =
-    result.kind === 'completed'
-      ? {
-          status: result.kind,
-          campaignId: result.trace.campaignId,
-          ...result.trace.metrics,
-        }
-      : { status: result.kind, reason: result.reason };
-  code =
-    result.kind === 'completed'
-      ? Number(result.trace.metrics.incomplete > 0) * 2
-      : 1;
+  if (result.kind === 'refused') {
+    diagnostic = { status: result.kind, reason: result.reason };
+  } else if ('schemaVersion' in result.trace) {
+    const metrics = aggregateDurableV3(result.trace);
+    diagnostic = {
+      status: result.kind,
+      schemaVersion: result.trace.schemaVersion,
+      campaignId: result.trace.manifest.campaignId,
+      ...metrics,
+    };
+    code = metrics.incomplete > 0 ? 2 : 0;
+  } else {
+    diagnostic = {
+      status: result.kind,
+      campaignId: result.trace.campaignId,
+      ...result.trace.metrics,
+    };
+    code = result.trace.metrics.incomplete > 0 ? 2 : 0;
+  }
 } catch {
   diagnostic = { status: 'refused', reason: 'evaluation_failed' };
 } finally {

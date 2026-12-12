@@ -32,6 +32,7 @@ import type {
 } from './decision-contracts-v3.ts';
 
 const maxClaims = 16;
+export const screeningVerifierVersionV3 = 'screening-v3-facts-2';
 const sourceRef = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/u);
 const profileRef = z.string().regex(/^[a-z][a-z0-9._:-]{0,79}$/u);
 const wireLevel = z.union([
@@ -410,7 +411,7 @@ export function validateScreeningDecisionV3(
     id: vacancy.id,
     basis: vacancy.basis,
     contractVersion: 3,
-    verifierVersion: 'screening-v3-facts-2',
+    verifierVersion: screeningVerifierVersionV3,
     outcome: wire.outcome,
     links,
     sourceFacts: vacancy.facts,

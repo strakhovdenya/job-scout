@@ -1,6 +1,5 @@
 import { screeningInstructionVersionV2 } from '@job-scout/agent';
 import {
-  addScreeningCharge,
   completeScreeningCharge,
   emptyScreeningCharge,
   hashIngestionJson,
@@ -8,10 +7,13 @@ import {
   screeningAttemptSchema,
   screeningChargeSchema,
   screeningDecisionV2Schema,
+  screeningMeterUnits,
+  screeningMeterUnitSchema,
   screeningQuotaIdSchema,
   screeningQuotaTimeSchema,
   screeningRequestDigestSchema,
   screeningWorkIdentitySchema,
+  type ScreeningMeterUnit,
 } from '@job-scout/core';
 import type { ScreeningAttempt, ScreeningWorkRow } from '@job-scout/firestore';
 import { z } from 'zod';
@@ -33,6 +35,7 @@ import type {
   DurableScreeningManifest,
   DurableScreeningScore,
   DurableScreeningTrace,
+  DurableScreeningTraceV3,
 } from './contracts.ts';
 
 const rowSchema = z.strictObject({
@@ -67,6 +70,12 @@ const traceSchema = z.strictObject({
     incomplete: count,
     known: screeningChargeSchema,
     conservative: screeningChargeSchema,
+    unrepresentableUsage: z
+      .strictObject({
+        known: screeningMeterUnitSchema.array().max(4),
+        conservative: screeningMeterUnitSchema.array().max(4),
+      })
+      .optional(),
     firstRaw: rawSchema,
     outcomes: z.strictObject({
       accepted: count,
@@ -103,6 +112,27 @@ function outcome(row: ScreeningWorkRow): Exclude<DurableOutcome, 'missing'> {
   return row.attempts.length > 0 ? 'unresolved' : 'pending';
 }
 
+function addMeterTotals(
+  total: Record<ScreeningMeterUnit, number>,
+  unrepresentable: Set<ScreeningMeterUnit>,
+  source:
+    | Readonly<Partial<Record<ScreeningMeterUnit, number | undefined>>>
+    | undefined,
+  unknown: readonly ScreeningMeterUnit[] = [],
+) {
+  for (const unit of screeningMeterUnits) {
+    if (unrepresentable.has(unit)) {
+      continue;
+    }
+    const sum = total[unit] + (source?.[unit] ?? 0);
+    if (!Number.isSafeInteger(sum) || unknown.includes(unit)) {
+      unrepresentable.add(unit);
+    } else {
+      total[unit] = sum;
+    }
+  }
+}
+
 function aggregate(
   cases: readonly ScreeningWorkRow[],
 ): DurableScreeningTrace['metrics'] {
@@ -115,8 +145,10 @@ function aggregate(
     unresolved: 0,
     missing: 60 - cases.length,
   };
-  let known = emptyScreeningCharge;
-  let conservative = emptyScreeningCharge;
+  const known = { ...emptyScreeningCharge };
+  const conservative = { ...emptyScreeningCharge };
+  const unknownKnown = new Set<ScreeningMeterUnit>();
+  const unknownConservative = new Set<ScreeningMeterUnit>();
   let observedStarts = 0;
   let possibleStarts = 0;
   let additionalAttempts = 0;
@@ -137,9 +169,10 @@ function aggregate(
           evidence,
           emptyScreeningCharge,
         );
-        known = addScreeningCharge(known, verified);
-        conservative = addScreeningCharge(
+        addMeterTotals(known, unknownKnown, verified);
+        addMeterTotals(
           conservative,
+          unknownConservative,
           attempt.settlement?.conservativeCharge ??
             retainedScreeningCharge(
               completeScreeningCharge(evidence, attempt.charge),
@@ -147,7 +180,12 @@ function aggregate(
             ),
         );
       } else {
-        conservative = addScreeningCharge(conservative, attempt.charge);
+        addMeterTotals(
+          conservative,
+          unknownConservative,
+          attempt.settlement?.conservativeCharge ?? attempt.charge,
+          attempt.settlement?.metering?.unrepresentable,
+        );
       }
     }
   }
@@ -160,6 +198,14 @@ function aggregate(
     incomplete: 60 - outcomes.accepted,
     known,
     conservative,
+    ...(unknownKnown.size || unknownConservative.size
+      ? {
+          unrepresentableUsage: {
+            known: [...unknownKnown],
+            conservative: [...unknownConservative],
+          },
+        }
+      : {}),
     outcomes,
     firstRaw,
   };
@@ -180,6 +226,81 @@ export function buildDurableTrace(
     revision,
     cases,
     metrics: aggregate(cases),
+  };
+}
+
+export function aggregateDurableV3(trace: DurableScreeningTraceV3) {
+  const outcomes: Record<DurableOutcome, number> = {
+    accepted: 0,
+    pending: 0,
+    deferred: 0,
+    refused: 0,
+    unresolved: 0,
+    missing: 0,
+  };
+  for (const { disposition } of trace.cases) {
+    outcomes[disposition] += 1;
+  }
+  const fields = [
+    'reservation',
+    'exact',
+    'lowerBound',
+    'effectiveDebit',
+    'uncertainLiability',
+  ] as const;
+  const totals = fields.map((field) => ({
+    field,
+    amounts: { ...emptyScreeningCharge },
+    unknown: new Set<ScreeningMeterUnit>(),
+  }));
+  const seen = new Set<string>();
+  let observedStarts = 0;
+  let possibleStarts = 0;
+  let completedResponses = 0;
+  for (const attempt of trace.attempts) {
+    if (seen.has(attempt.identity.attemptId)) {
+      continue;
+    }
+    seen.add(attempt.identity.attemptId);
+    const { receipt } = attempt;
+    observedStarts += Number(receipt?.observedStart === true);
+    possibleStarts += Number(
+      attempt.state === 'authorized' ||
+        (receipt !== undefined && receipt.delivery !== 'unsent'),
+    );
+    completedResponses += Number(receipt?.completion === 'evidenced');
+    const settlement = attempt.metering;
+    for (const { field, amounts, unknown } of totals) {
+      const source =
+        field === 'reservation' ? attempt.charge : settlement?.[field];
+      addMeterTotals(
+        amounts,
+        unknown,
+        source,
+        field === 'reservation' ? [] : settlement?.unrepresentable,
+      );
+    }
+  }
+  const amounts = Object.fromEntries(
+    totals.map(({ field, amounts, unknown }) => [
+      field,
+      Object.fromEntries(
+        screeningMeterUnits.map((unit) => [
+          unit,
+          unknown.has(unit) ? null : amounts[unit],
+        ]),
+      ),
+    ]),
+  );
+  return {
+    logicalCases: trace.cases.length,
+    observedStarts,
+    possibleStarts,
+    completedResponses,
+    accepted: outcomes.accepted,
+    incomplete: trace.cases.length - outcomes.accepted,
+    outcomes,
+    metering: amounts,
   };
 }
 

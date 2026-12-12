@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { screeningInstructionVersionV3 } from '@job-scout/agent';
 import {
   hasScreeningMeterCoverage,
   candidateProfileSchema,
@@ -9,14 +11,16 @@ import {
   screeningRequestDigestSchema,
   type ScreeningAllowance,
 } from '@job-scout/core';
+import type { ScreeningLease } from '@job-scout/firestore';
 import { z } from 'zod';
 import { evaluationInputsSchema } from '../evaluation-catalog-contracts.ts';
 import type {
   DurableScreeningCommand,
   DurableScreeningEffects,
+  DurableScreeningManifestV3,
 } from './contracts.ts';
 
-const frozenProfile =
+export const frozenProfile =
   '1e63e2a1eea26f35e19f0517c348427d7eee42c6691c1ee9775fe73a1bc02eca';
 const frozenInputs =
   '9f1a85f995c29daa7da75318a6b2674e76c89df32e892ff7fa7bd08f8f207380';
@@ -24,6 +28,14 @@ export const frozenLabels =
   'bed9458a2dd454e589e94e0d5016ad9d2703b6bc680e48a056db277535d2a3c5';
 export const frozenAdjudication =
   '31a64696af4b8d3d44982975e7695e4a4bc9688a194a9875954b716e3df81583';
+export const pinnedCohorts = {
+  'held-out': { inputs: frozenInputs, labels: frozenLabels, size: 60 },
+  tuning: {
+    inputs: '8a65d7593b63a3ccbbc80f656835859b65cee14e4ddd9e93a788fab4d28f28a2',
+    labels: 'c3887f09abdc57582310c0680fa882a1eff4a698609bb89eaed591295f938220',
+    size: 4,
+  },
+} as const;
 export const groqProfileSchema = z.strictObject({
   model: z.literal('openai/gpt-oss-20b'),
   maxInputTokens: z.int().positive(),
@@ -41,6 +53,35 @@ export const commandSchema = z.strictObject({
   manifest: durableManifestSchema,
   logicalCommandId: screeningQuotaIdSchema,
   commandLimit: screeningBoundSchema,
+});
+export const durableManifestV3Schema = durableManifestSchema
+  .extend({
+    schemaVersion: z.literal(3),
+    cohort: z.enum(['held-out', 'tuning']),
+    inputDigest: screeningRequestDigestSchema,
+    groupSize: z.literal([1, 2]),
+    orderedCaseIds: screeningQuotaIdSchema
+      .array()
+      .min(1)
+      .max(pinnedCohorts.tuning.size)
+      .optional(),
+  })
+  .refine((manifest) => {
+    const catalog = pinnedCohorts[manifest.cohort];
+    if (
+      manifest.inputDigest !== catalog.inputs ||
+      manifest.labelManifestDigest !== catalog.labels
+    ) {
+      return false;
+    }
+    const ids = manifest.orderedCaseIds;
+    return (
+      ids === undefined ||
+      (manifest.cohort === 'tuning' && new Set(ids).size === ids.length)
+    );
+  });
+export const commandV3Schema = commandSchema.extend({
+  manifest: durableManifestV3Schema,
 });
 export const offlineCapabilitySchema = z.strictObject({
   role: z.literal('evaluation'),
@@ -92,6 +133,20 @@ export const capabilitySchema = z.discriminatedUnion('mode', [
   offlineCapabilitySchema,
   liveCapabilitySchema,
 ]);
+const versionedCapabilityFields = {
+  schemaVersion: z.literal(3),
+  campaignDigest: screeningRequestDigestSchema,
+};
+export const offlineCapabilityV3Schema = offlineCapabilitySchema.extend(
+  versionedCapabilityFields,
+);
+export const liveCapabilityV3Schema = liveCapabilitySchema.safeExtend(
+  versionedCapabilityFields,
+);
+export const capabilityV3Schema = z.discriminatedUnion('mode', [
+  offlineCapabilityV3Schema,
+  liveCapabilityV3Schema,
+]);
 
 export function matchesAllowance(
   capability: z.output<typeof capabilitySchema>,
@@ -121,7 +176,7 @@ export function matchesAllowance(
 }
 
 export function durableCampaignDigest(
-  manifest: z.output<typeof durableManifestSchema>,
+  manifest: DurableScreeningCommand['manifest'],
   instructionVersion: string,
 ) {
   return hashIngestionJson([
@@ -129,6 +184,9 @@ export function durableCampaignDigest(
     manifest,
     instructionVersion,
   ]);
+}
+export function durableCampaignDigestV3(manifest: DurableScreeningManifestV3) {
+  return durableCampaignDigest(manifest, screeningInstructionVersionV3);
 }
 
 export async function boundedEffect<T>(
@@ -153,6 +211,90 @@ export async function boundedEffect<T>(
   }
 }
 
+export const workCutoff = (lease: ScreeningLease) =>
+  Math.min(lease.expiresAtMs, lease.commandDeadlineMs - 5_000);
+
+export function dispatchWindow(
+  admission: {
+    capability:
+      z.output<typeof capabilitySchema> | z.output<typeof capabilityV3Schema>;
+    isCurrent: () => boolean;
+  },
+  lease: ScreeningLease,
+  effects: DurableScreeningEffects,
+) {
+  const { capability } = admission;
+  const { now, signal } = effects;
+  const commandCutoff = workCutoff(lease);
+  const digest = hashIngestionJson(capability);
+  const schema =
+    'schemaVersion' in capability ? capabilityV3Schema : capabilitySchema;
+  let credential: string | undefined;
+  const isCurrent = () => admission.isCurrent() && now() < commandCutoff;
+  return {
+    isCurrent,
+    commandCutoff,
+    recheck: async (deadline = commandCutoff) => {
+      if (!isCurrent()) {
+        return false;
+      }
+      try {
+        const current = schema.safeParse(
+          await boundedEffect(
+            effects.verifyCapability,
+            signal,
+            Math.min(5_000, deadline - now()),
+          ),
+        );
+        return (
+          current.success &&
+          hashIngestionJson(current.data) === digest &&
+          now() < deadline &&
+          isCurrent()
+        );
+      } catch {
+        return false;
+      }
+    },
+    pace: async (delay: number) => {
+      if (
+        delay < 0 ||
+        delay > 1_000 ||
+        now() + delay >= commandCutoff ||
+        !isCurrent()
+      ) {
+        return false;
+      }
+      if (delay > 0) {
+        await boundedEffect(
+          () => effects.wait(delay, signal),
+          signal,
+          Math.min(5_000, commandCutoff - now()),
+        );
+      }
+      return isCurrent();
+    },
+    getCredential: async (deadline: number) => {
+      if (credential === undefined) {
+        const candidate = await boundedEffect(
+          effects.loadCredential,
+          signal,
+          Math.min(5_000, deadline - now()),
+        );
+        if (
+          capability.mode === 'live_integration' &&
+          createHash('sha256').update(candidate, 'utf8').digest('hex') !==
+            capability.credentialSha256
+        ) {
+          return null;
+        }
+        credential = candidate;
+      }
+      return credential;
+    },
+  };
+}
+
 export async function getAdmission(
   input: DurableScreeningCommand,
   effects: DurableScreeningEffects,
@@ -161,15 +303,44 @@ export async function getAdmission(
   if (!command.success || effects.signal.aborted) {
     return null;
   }
-  const { manifest } = command.data;
   const capability = capabilitySchema.safeParse(
+    await boundedEffect(effects.verifyCapability, effects.signal),
+  );
+  return capability.success
+    ? checkAdmission(command.data, capability.data, effects)
+    : null;
+}
+
+export async function getAdmissionV3(
+  input: unknown,
+  effects: DurableScreeningEffects,
+) {
+  const command = commandV3Schema.safeParse(input);
+  if (!command.success || effects.signal.aborted) {
+    return null;
+  }
+  const capability = capabilityV3Schema.safeParse(
     await boundedEffect(effects.verifyCapability, effects.signal),
   );
   if (
     !capability.success ||
-    capability.data.datasetId !== manifest.datasetId ||
-    capability.data.campaignId !== manifest.campaignId ||
-    hashIngestionJson(capability.data.profile) !==
+    capability.data.campaignDigest !==
+      durableCampaignDigestV3(command.data.manifest)
+  ) {
+    return null;
+  }
+  return checkAdmission(command.data, capability.data, effects);
+}
+
+async function checkAdmission<
+  C extends z.output<typeof commandSchema> | z.output<typeof commandV3Schema>,
+  A extends z.output<typeof capabilitySchema>,
+>(command: C, capability: A, effects: DurableScreeningEffects) {
+  const { manifest } = command;
+  if (
+    capability.datasetId !== manifest.datasetId ||
+    capability.campaignId !== manifest.campaignId ||
+    hashIngestionJson(capability.profile) !==
       hashIngestionJson(manifest.profile)
   ) {
     return null;
@@ -180,8 +351,8 @@ export async function getAdmission(
     return (
       Number.isSafeInteger(utc) &&
       utc >= admittedAt &&
-      utc >= capability.data.validFromMs &&
-      utc < capability.data.expiresAtMs &&
+      utc >= capability.validFromMs &&
+      utc < capability.expiresAtMs &&
       !effects.signal.aborted
     );
   };
@@ -197,7 +368,7 @@ export async function getAdmission(
     return null;
   }
   const { config } = target;
-  if (capability.data.mode === 'controlled_offline') {
+  if (capability.mode === 'controlled_offline') {
     if (config.providerMode !== 'offline' || !effects.offlineTransport) {
       return null;
     }
@@ -206,14 +377,14 @@ export async function getAdmission(
     config.environment !== 'local' ||
     config.providerMode !== 'live_integration' ||
     !config.aiBudget ||
-    command.data.commandLimit.requests > config.aiBudget.maxRequestsPerRun ||
-    command.data.commandLimit.combinedTokens > config.aiBudget.maxTokensPerRun
+    command.commandLimit.requests > config.aiBudget.maxRequestsPerRun ||
+    command.commandLimit.combinedTokens > config.aiBudget.maxTokensPerRun
   ) {
     return null;
   }
   return {
-    command: command.data,
-    capability: capability.data,
+    command,
+    capability,
     target,
     isCurrent,
   };
@@ -222,6 +393,7 @@ export async function getAdmission(
 export async function admittedInputs(
   effects: DurableScreeningEffects,
   deadlineMs: number,
+  manifest?: DurableScreeningManifestV3,
 ) {
   const input = await boundedEffect(
     () => effects.readInputs(deadlineMs),
@@ -233,15 +405,29 @@ export async function admittedInputs(
   }
   const profile = candidateProfileSchema.safeParse(input.profile);
   const inputs = evaluationInputsSchema.safeParse(input.inputs);
+  const cohort = manifest?.cohort ?? 'held-out';
+  const pinned = pinnedCohorts[cohort];
   if (
     !profile.success ||
     !inputs.success ||
-    inputs.data.cohort !== 'held-out' ||
-    inputs.data.cases.length !== 60 ||
+    inputs.data.cohort !== cohort ||
+    inputs.data.cases.length !== pinned.size ||
     hashIngestionJson(profile.data) !== frozenProfile ||
-    hashIngestionJson(inputs.data) !== frozenInputs
+    hashIngestionJson(inputs.data) !== pinned.inputs
   ) {
     return null;
   }
-  return { profile: profile.data, inputs: inputs.data };
+  const { orderedCaseIds } = manifest ?? {};
+  if (!orderedCaseIds) {
+    return { profile: profile.data, inputs: inputs.data };
+  }
+  const cases = [];
+  for (const id of orderedCaseIds) {
+    const entry = inputs.data.cases.find(({ caseId }) => caseId === id);
+    if (!entry) {
+      return null;
+    }
+    cases.push(entry);
+  }
+  return { profile: profile.data, inputs: { ...inputs.data, cases } };
 }
