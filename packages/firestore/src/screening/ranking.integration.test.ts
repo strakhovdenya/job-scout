@@ -450,8 +450,6 @@ it('preserves and reconstructs one bounded immutable input at terminal size limi
   ).toBe(40_961);
   const env = await setup();
   const subject = work(maximum);
-  const reason = '"é'.repeat(170) + 'ab';
-  expect(Buffer.byteLength(reason)).toBe(512);
   let lease = await env.acquire(1);
   const workKey = confirmedKey(
     await register(env.repo, lease, subject, maximumId('register-work')),
@@ -473,6 +471,7 @@ it('preserves and reconstructs one bounded immutable input at terminal size limi
       'replace-exact-input',
     ),
   ).toMatchObject({ kind: 'refused' });
+  const history = [];
   for (const ordinal of [1, 2, 3, 4]) {
     if (ordinal > 1) {
       confirmed(
@@ -485,28 +484,81 @@ it('preserves and reconstructs one bounded immutable input at terminal size limi
       lease = await env.acquire(ordinal);
     }
     const attempt = await authorize(env.repo, lease, subject, String(ordinal));
-    const valid = ordinal === 4;
+    const final = ordinal === 4;
+    const reason = String(ordinal) + '"é'.repeat(170) + 'a';
+    const score = 78 + ordinal;
+    expect(Buffer.byteLength(reason)).toBe(512);
+    // The reply arrived, but local terminal confirmation timed out on the
+    // first three attempts. A later command can resume after the cooldown.
+    const physicalReceipt = {
+      ...receipt(attempt.attemptId),
+      status: 200,
+      finishReason: 'stop',
+      disposition: final ? 'completed' : 'cleanup_failed',
+      terminal: final ? 'verified' : 'unproven',
+    } as const;
+    const retainedObservation = {
+      expectedId: 'p1',
+      attributable: true,
+      rawScore: score,
+      disposition: 'valid',
+      reason,
+    } as const;
     expect(
       await ranking(env.repo, 'settleAttempt', {
         ...attempt,
         operationId: maximumId('settle-' + String(ordinal)),
-        receipt: receipt(attempt.attemptId),
-        observation: { ...observation(reason, valid), reason },
+        receipt: physicalReceipt,
+        observation: {
+          ...retainedObservation,
+          result: final ? { id: 'p1', score, reason } : null,
+        },
         publicationAllowed: () => true,
       }),
     ).toMatchObject({
       kind: 'confirmed',
       value: { transition: 'settled', attemptId: attempt.attemptId },
     });
+    if (!final) {
+      expect(
+        await ranking(env.repo, 'readCase', {
+          schemaVersion,
+          identity: subject.identity,
+        }),
+      ).toMatchObject({ accepted: null });
+    }
+    history.push({
+      receipt: physicalReceipt,
+      participation: {
+        ordinal,
+        attemptId: attempt.attemptId,
+        logicalCommandId: lease.logicalCommandId,
+        localId: 'p1',
+        disposition: final ? 'accepted' : 'unresolved',
+        observation: retainedObservation,
+      },
+    });
   }
+  const participations = history.map(({ participation }) => participation);
+  const terminal = participations.at(-1);
+  if (!terminal) {
+    throw new Error('Expected the accepted terminal participation');
+  }
+  const accepted = { attemptId: terminal.attemptId, score: 82 };
   const rowRef = env.db.collection('screeningWork').doc(workKey);
-  const row = (await rowRef.get()).data();
-  expect(row).toMatchObject({ schemaVersion, rankingInputText: maximum });
-  const safeRow = record(row);
-  expect(safeRow.participations).toHaveLength(4);
-  expect(safeRow.participations).toEqual(
-    expect.arrayContaining([expect.objectContaining({ ordinal: 4 })]),
-  );
+  const safeRow = record((await rowRef.get()).data());
+  expect(safeRow).toMatchObject({
+    schemaVersion,
+    rankingInputText: maximum,
+    accepted,
+    participations,
+  });
+  const serializedRow = JSON.stringify(safeRow);
+  for (const { participation } of history) {
+    expect(
+      serializedRow.split(JSON.stringify(participation.observation.reason)),
+    ).toHaveLength(2);
+  }
   const { rankingInputText, ...metadata } = safeRow;
   if (typeof rankingInputText !== 'string') {
     throw new Error('Expected the immutable ranking message');
@@ -517,12 +569,15 @@ it('preserves and reconstructs one bounded immutable input at terminal size limi
   const reconstructed = oracleRequest(rankingInputText);
   const attempts = await env.db.collection('screeningAttempts').get();
   expect(attempts.size).toBe(4);
-  for (const document of attempts.docs) {
-    const attempt = document.data();
+  for (const { participation, receipt: retainedReceipt } of history) {
+    const attempt = attempts.docs
+      .find(({ id }) => id === participation.attemptId)
+      ?.data();
     expect(attempt).toMatchObject({
       schemaVersion,
       state: 'settled',
       request: reconstructed,
+      receipt: retainedReceipt,
     });
     expect(bytes(attempt)).toBeLessThanOrEqual(4_096);
     expect(JSON.stringify(attempt)).not.toContain('Łódź in every example');
@@ -540,7 +595,8 @@ it('preserves and reconstructs one bounded immutable input at terminal size limi
     }),
   ).toMatchObject({
     rankingInputText: maximum,
-    accepted: { score: 82 },
+    accepted,
+    participations,
   });
   await rowRef.update({ rankingInputText: FieldValue.delete() });
   expect(
