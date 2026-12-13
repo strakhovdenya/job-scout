@@ -4,6 +4,7 @@ import {
   BaseLlm,
   InMemoryRunner,
   LlmAgent,
+  Runner,
   StreamingMode,
   zodObjectToSchema,
   type LlmRequest,
@@ -495,13 +496,11 @@ it.each([
 );
 
 it('rejects a changed actual ADK user part before reserving a send', async () => {
-  const spy = vi.spyOn(InMemoryRunner.prototype, 'runAsync');
-  const runAsync = spy.getMockImplementation();
-  if (!runAsync) {
-    throw new Error('Expected the stock ADK runner');
-  }
-  spy.mockImplementation(function (this: InMemoryRunner, request) {
-    return runAsync.call(this, {
+  vi.spyOn(InMemoryRunner.prototype, 'runAsync').mockImplementation(function (
+    this: InMemoryRunner,
+    request,
+  ) {
+    return Runner.prototype.runAsync.call(this, {
       ...request,
       newMessage: {
         role: 'user',
@@ -523,15 +522,12 @@ it('rejects a changed actual ADK user part before reserving a send', async () =>
 });
 
 it('withholds a valid completion when the stock runner cannot close cleanly', async () => {
-  const spy = vi.spyOn(InMemoryRunner.prototype, 'runAsync');
-  const runAsync = spy.getMockImplementation();
-  if (!runAsync) {
-    throw new Error('Expected the stock ADK runner');
-  }
-  spy.mockImplementation(async function* (this: InMemoryRunner, request) {
-    yield* runAsync.call(this, request);
-    throw new Error('Synthetic ADK cleanup interruption');
-  });
+  vi.spyOn(InMemoryRunner.prototype, 'runAsync').mockImplementation(
+    async function* (this: InMemoryRunner, request) {
+      yield* Runner.prototype.runAsync.call(this, request);
+      throw new Error('Synthetic ADK cleanup interruption');
+    },
+  );
   const server = await listenForGroq(({ response }) =>
     response.end(reply(JSON.stringify(approved))),
   );

@@ -250,9 +250,10 @@ export async function rankingFixture(
       ]),
     };
     function effects() {
+      const signal: AbortSignal = new AbortController().signal;
       return {
         ...time,
-        signal: new AbortController().signal,
+        signal,
         offlineTransport: server.transport,
         readInputs:
           profile === example.profile && catalog === inputs

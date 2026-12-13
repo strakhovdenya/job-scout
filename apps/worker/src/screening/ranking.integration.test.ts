@@ -40,6 +40,7 @@ const referenceSentinel = 'SYNTHETIC_REFERENCE_READ';
 const secretSentinel = 'SYNTHETIC_DO_NOT_DISCLOSE';
 const cliDiagnostic = z.object({
   status: z.string(),
+  reason: z.string().optional(),
   schemaVersion: z.union([z.number(), z.string()]).optional(),
   observedStarts: z.number().optional(),
   accepted: z.number().optional(),

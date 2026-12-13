@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { FieldValue } from '@google-cloud/firestore';
 import {
   candidateProfileSchema,
   getCandidateProfileIdentity,
@@ -498,9 +499,8 @@ it('preserves and reconstructs one bounded immutable input at terminal size limi
       value: { transition: 'settled', attemptId: attempt.attemptId },
     });
   }
-  const row = (
-    await env.db.collection('screeningWork').doc(workKey).get()
-  ).data();
+  const rowRef = env.db.collection('screeningWork').doc(workKey);
+  const row = (await rowRef.get()).data();
   expect(row).toMatchObject({ schemaVersion, rankingInputText: maximum });
   const safeRow = record(row);
   expect(safeRow.participations).toHaveLength(4);
@@ -514,12 +514,16 @@ it('preserves and reconstructs one bounded immutable input at terminal size limi
   expect(bytes(safeRow) - bytes(metadata)).toBe(40_960);
   expect(bytes(metadata)).toBeLessThanOrEqual(10_240);
   expect(bytes(safeRow)).toBeLessThanOrEqual(51_200);
-  expect(oracleRequest(rankingInputText)).toEqual(subject.request);
+  const reconstructed = oracleRequest(rankingInputText);
   const attempts = await env.db.collection('screeningAttempts').get();
   expect(attempts.size).toBe(4);
   for (const document of attempts.docs) {
     const attempt = document.data();
-    expect(attempt).toMatchObject({ schemaVersion, state: 'settled' });
+    expect(attempt).toMatchObject({
+      schemaVersion,
+      state: 'settled',
+      request: reconstructed,
+    });
     expect(bytes(attempt)).toBeLessThanOrEqual(4_096);
     expect(JSON.stringify(attempt)).not.toContain('Łódź in every example');
   }
@@ -538,6 +542,13 @@ it('preserves and reconstructs one bounded immutable input at terminal size limi
     rankingInputText: maximum,
     accepted: { score: 82 },
   });
+  await rowRef.update({ rankingInputText: FieldValue.delete() });
+  expect(
+    await ranking(env.open(), 'readCase', {
+      schemaVersion,
+      identity: subject.identity,
+    }),
+  ).toBeNull();
 }, 90_000);
 
 it('reserves confirms and settles one attempted charge without unsupported credit', async () => {
@@ -584,9 +595,13 @@ it('reserves confirms and settles one attempted charge without unsupported credi
     observation: observation('Backend work is relevant.', true),
     publicationAllowed: () => true,
   };
+  env.faults.enable('lose_ack');
   expect(await ranking(env.repo, 'settleAttempt', settlement)).toMatchObject({
     kind: 'confirmed',
   });
+  expect(env.faults.readPaths).toEqual(
+    expect.arrayContaining([expect.stringMatching(/^screeningOperations\//u)]),
+  );
   expect(await ranking(env.repo, 'settleAttempt', settlement)).toMatchObject({
     kind: 'confirmed',
   });
