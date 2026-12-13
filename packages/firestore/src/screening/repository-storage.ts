@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { DocumentSnapshot } from '@google-cloud/firestore';
-import { hashIngestionJson, screeningQuotaTimeSchema } from '@job-scout/core';
+import {
+  addScreeningCharge,
+  fitsScreeningCharge,
+  hashIngestionJson,
+  screeningQuotaTimeSchema,
+} from '@job-scout/core';
 import { createFirestore } from '../client.ts';
 import type {
   ScreeningLease,
@@ -10,11 +15,13 @@ import type {
   ScreeningTarget,
   ScreeningWorkIdentity,
 } from './contracts.ts';
+import { meterFingerprint, windowCutoff } from './allowance.ts';
 import { witnessBytesV3 } from './documents-v3.ts';
 import {
   commandSchema,
   ownerSchema,
   quotaSchema,
+  type Command,
   type Owner,
   type Quota,
 } from './documents.ts';
@@ -199,3 +206,37 @@ export function createScreeningStorage(
 }
 
 export type ScreeningStorage = ReturnType<typeof createScreeningStorage>;
+
+export function reserveCommandDebit(
+  command: Command,
+  charge: Command['debit'],
+  utc: number,
+) {
+  const debit = addScreeningCharge(command.debit, charge);
+  if (
+    !beforeProtectedCutoff(utc, command.deadline) ||
+    command.unrepresentableDebit ||
+    !fitsScreeningCharge(debit, command.limit)
+  ) {
+    refuse('command_allowance');
+  }
+  return debit;
+}
+
+export function dispatchWindowEnd(
+  balance: Quota,
+  command: Command,
+  fingerprint: string,
+  utc: number,
+) {
+  const end = windowCutoff(balance, utc);
+  if (
+    !beforeProtectedCutoff(utc, command.deadline) ||
+    command.unrepresentableDebit ||
+    utc < balance.allowance.nextEligibleAtMs ||
+    meterFingerprint(balance) !== fingerprint
+  ) {
+    refuse('quota_unavailable');
+  }
+  return Math.min(end, command.deadline - finalizationMs);
+}

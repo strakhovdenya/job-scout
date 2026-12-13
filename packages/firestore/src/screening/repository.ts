@@ -16,8 +16,10 @@ import { createReservationOperations } from './repository-reservation.ts';
 import { createSettlementOperations } from './repository-settlement.ts';
 import { createScreeningStorage } from './repository-storage.ts';
 import { createWorkOperations } from './repository-work.ts';
+import { createRankingOperations } from './ranking-repository.ts';
 
 export type * from './contracts.ts';
+export type { RankingRequestWitness } from '@job-scout/core';
 
 export function createScreeningRepository(
   target: ScreeningTarget,
@@ -68,15 +70,20 @@ export function createScreeningRepository(
   ]);
   const storage = createScreeningStorage(target, controls, namespace, snapshot);
   const records = createScreeningRecords(storage);
+  const ranking = createRankingOperations(
+    storage,
+    config.providerMode === 'offline',
+  );
   const { settleAttempt, abandon } = createSettlementOperations(
     storage,
     records,
+    ranking,
   );
   return {
     ...createCommandOperations(storage, abandon),
-    ...createWorkOperations(storage, records),
-    ...createReservationOperations(storage, records, config),
-    ...createDispatchOperations(storage, records),
+    ...createWorkOperations(storage, records, ranking),
+    ...createReservationOperations(storage, records, config, ranking),
+    ...createDispatchOperations(storage, records, ranking),
     settleAttempt,
     dispose: async () => {
       await storage.operations.dispose();

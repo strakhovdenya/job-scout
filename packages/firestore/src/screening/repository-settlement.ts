@@ -43,6 +43,9 @@ import {
 } from './transactions.ts';
 
 import { groupRetryScope } from './repository-eligibility.ts';
+import type { RankingSettle } from './contracts.ts';
+import type { RankingProof } from '@job-scout/core';
+import type { RankingOperations } from './ranking-repository.ts';
 import {
   attemptDocument,
   workView,
@@ -61,6 +64,7 @@ import {
 export function createSettlementOperations(
   storage: ScreeningStorage,
   records: ScreeningRecords,
+  ranking: RankingOperations,
 ) {
   const { controls, operations, utcNow, getCommand, documents, fence, ledger } =
     storage;
@@ -78,6 +82,9 @@ export function createSettlementOperations(
   } = records;
 
   function settleAttempt(
+    input: RankingSettle,
+  ): Promise<ScreeningMutation<RankingProof>>;
+  function settleAttempt(
     input: ScreeningSettleV3,
   ): Promise<ScreeningMutation<ScreeningProofV3>>;
   function settleAttempt(
@@ -85,8 +92,15 @@ export function createSettlementOperations(
   ): Promise<ScreeningMutation<ScreeningWorkRow>>;
   async function settleAttempt(
     input:
-      Parameters<ScreeningRepository['settleAttempt']>[0] | ScreeningSettleV3,
-  ): Promise<ScreeningMutation<ScreeningWorkRow | ScreeningProofV3>> {
+      | Parameters<ScreeningRepository['settleAttempt']>[0]
+      | ScreeningSettleV3
+      | RankingSettle,
+  ): Promise<
+    ScreeningMutation<ScreeningWorkRow | ScreeningProofV3 | RankingProof>
+  > {
+    if (input.schemaVersion === 'ranking-v1') {
+      return ranking.settle(input);
+    }
     if (input.schemaVersion === 3) {
       return settleGroup(input);
     }
@@ -339,6 +353,9 @@ export function createSettlementOperations(
     const active = owner.active;
     if (!claim || !active) {
       return command;
+    }
+    if (claim.schemaVersion === 'ranking-v1') {
+      return ranking.abandon(tx, owner, claim.attemptId, utc, command);
     }
     if (claim.schemaVersion === 3) {
       return abandonGroup(tx, owner, claim.attemptId, utc, command);

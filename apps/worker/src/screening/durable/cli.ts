@@ -17,7 +17,16 @@ import {
   type ScreeningTarget,
 } from '@job-scout/firestore';
 import { z } from 'zod';
-import { loadDurableScreeningInputs } from '../evaluate-catalog.ts';
+import {
+  loadDurableScreeningInputs,
+  loadRankingEvaluationInputs,
+} from '../evaluate-catalog.ts';
+import { runDurableScreeningEvaluation } from '../durable-evaluation.ts';
+import {
+  rankingCapabilitySchema,
+  rankingCommandSchema,
+} from '../ranking-evaluation-contracts.ts';
+import type { RankingRun } from '../ranking-evaluation.ts';
 import {
   boundedEffect,
   commandSchema,
@@ -51,12 +60,15 @@ const commonManifest = z.strictObject({
   }),
   catalogRoot: z.string().min(1).max(4096).optional(),
 });
+const transportSchema = z.strictObject({ port, ca: z.string().max(16 * 1024) });
 const offlineManifest = commonManifest.extend({
   capability: z.union([offlineCapabilitySchema, offlineCapabilityV3Schema]),
-  transport: z.strictObject({
-    port,
-    ca: z.string().max(16 * 1024),
-  }),
+  transport: transportSchema,
+});
+const rankingCliManifest = commonManifest.extend({
+  command: rankingCommandSchema,
+  capability: rankingCapabilitySchema,
+  transport: transportSchema,
 });
 const approvalSchema = commonManifest.extend({
   command: z.union([
@@ -65,7 +77,21 @@ const approvalSchema = commonManifest.extend({
   ]),
   capability: z.union([liveCapabilitySchema, liveCapabilityV3Schema]),
 });
-const manifestSchema = z.union([offlineManifest, commonManifest]);
+const manifestSchema = z.union([
+  rankingCliManifest,
+  offlineManifest,
+  commonManifest,
+]);
+type CliManifest = z.output<typeof manifestSchema>;
+
+function isRankingManifest(
+  manifest: CliManifest,
+): manifest is z.output<typeof rankingCliManifest> {
+  return (
+    'schemaVersion' in manifest.command.manifest &&
+    manifest.command.manifest.schemaVersion === 'ranking-v1'
+  );
+}
 const binding = z.object({
   HostIp: z.literal('127.0.0.1'),
   HostPort: z.string(),
@@ -268,7 +294,7 @@ export async function runEvaluationCli(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
   signal: AbortSignal,
-): Promise<DurableScreeningRun | DurableScreeningRunV3> {
+): Promise<DurableScreeningRun | DurableScreeningRunV3 | RankingRun> {
   if (
     args.length !== 4 ||
     args[0] !== '--target' ||
@@ -283,6 +309,38 @@ export async function runEvaluationCli(
   }
   const path = args[3];
   const manifest = await boundedEffect(() => privateManifest(path), signal);
+  if (isRankingManifest(manifest)) {
+    if (env.JOBSCOUT_PROVIDER_MODE !== 'offline') {
+      return { kind: 'refused', reason: 'invalid_manifest' };
+    }
+    const now = () => performance.now();
+    return runDurableScreeningEvaluation(manifest.command, {
+      now,
+      utcNow: () => Date.now(),
+      signal,
+      verifyTarget: () => verifyStore(manifest, env, signal),
+      verifyCapability: () => Promise.resolve(manifest.capability),
+      verifyApplicability: () => Promise.resolve(true),
+      readInputs: (deadlineMs) =>
+        loadRankingEvaluationInputs(
+          {
+            monotonicNow: now,
+            executionDeadlineMs: deadlineMs,
+            signal,
+          },
+          manifest.catalogRoot,
+        ),
+      loadCredential: () => Promise.resolve('synthetic-controlled-credential'),
+      wait: (delayMs, abort) => wait(delayMs, undefined, { signal: abort }),
+      offlineTransport: {
+        ...manifest.transport,
+        resolve: () => Promise.resolve('127.0.0.1'),
+        observeStart() {
+          // The attempt journal records physical starts.
+        },
+      },
+    });
+  }
   const commandV3 = commandV3Schema.safeParse(manifest.command);
   if (
     !commandV3.success &&

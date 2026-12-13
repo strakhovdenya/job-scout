@@ -31,6 +31,7 @@ import {
 } from './admission.ts';
 import { executeGroupCampaign } from './group-execution.ts';
 import { buildDurableTrace } from './trace.ts';
+import type { admitRanking, RankingRun } from '../ranking-evaluation.ts';
 import type {
   DurableScreeningCommand,
   DurableScreeningCommandV3,
@@ -433,12 +434,15 @@ export async function executeDurableScreening(
   );
 }
 
-async function withEvaluationRepository<
-  A extends Admission | NonNullable<Awaited<ReturnType<typeof getAdmissionV3>>>,
-  R extends DurableScreeningRun | DurableScreeningRunV3,
+export async function withEvaluationRepository<
+  A extends
+    | Admission
+    | NonNullable<Awaited<ReturnType<typeof getAdmissionV3>>>
+    | NonNullable<Awaited<ReturnType<typeof admitRanking>>>,
+  R extends DurableScreeningRun | DurableScreeningRunV3 | RankingRun,
 >(
   getAuthorized: () => Promise<A | null>,
-  effects: DurableScreeningEffects,
+  effects: Pick<DurableScreeningEffects, 'now' | 'utcNow' | 'signal' | 'io'>,
   run: (
     admission: A,
     repository: ScreeningRepository,
@@ -457,7 +461,15 @@ async function withEvaluationRepository<
     const allowance = await repository.readAllowance(
       admission.capability.scopeId,
     );
-    if (!allowance || !matchesAllowance(admission.capability, allowance)) {
+    const capability = admission.capability;
+    if (
+      !allowance ||
+      ('schemaVersion' in capability &&
+      capability.schemaVersion === 'ranking-v1'
+        ? allowance.generation !== capability.ledgerGeneration ||
+          allowance.scopeId !== capability.scopeId
+        : !matchesAllowance(capability, allowance))
+    ) {
       return { kind: 'refused', reason: 'quota_unavailable' };
     }
     const acquired = await repository.acquire({

@@ -165,7 +165,7 @@ function modelText(limit: number) {
 const compactTelephone =
   /\b(?:(?:contact|mobile|whatsapp)\s*:\s*|(?:phone|tel(?:ephone)?)(?:\s*[:.]\s*|\s+))\+?\d{7,15}\b/iu;
 
-function containsPrivateText(text: string): boolean {
+export function containsPrivateText(text: string): boolean {
   return (
     /(?:\b(?:https?|ftp):\/\/|\bwww\.|<\/?[a-z][^>]*>)/iu.test(text) ||
     /@[\w.-]+\.[a-z]{2,}/iu.test(text) ||

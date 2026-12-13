@@ -79,15 +79,24 @@ export const emptySchema = decoder((value) => {
 });
 
 const claimFields = ['workKey', 'scopeId', 'attemptId'];
-function readClaim(value: unknown) {
+type Claim = { scopeId: string; attemptId: string } & (
+  | { schemaVersion: 3; workKey?: never }
+  | { schemaVersion: 'ranking-v1'; workKey?: never }
+  | { schemaVersion?: never; workKey: string }
+);
+function readClaim(value: unknown): Claim {
   if (value !== null && typeof value === 'object' && 'schemaVersion' in value) {
     const claim = exactFields(value, ['schemaVersion', 'scopeId', 'attemptId']);
-    requireStorage(claim.schemaVersion === 3);
-    return {
-      schemaVersion: 3 as const,
+    requireStorage(
+      claim.schemaVersion === 3 || claim.schemaVersion === 'ranking-v1',
+    );
+    const binding = {
       scopeId: parseStored(id, claim.scopeId),
       attemptId: parseStored(digest, claim.attemptId),
     };
+    return claim.schemaVersion === 3
+      ? { ...binding, schemaVersion: 3 as const }
+      : { ...binding, schemaVersion: 'ranking-v1' as const };
   }
   const claim = exactFields(value, claimFields);
   return {

@@ -294,9 +294,19 @@ the same grant carries its original local meter set and conservatively verified
 remaining balances. Verify any prior or possible debits through the existing
 `recoverAllowance` callback before recovering a lost ledger.
 
-## Planned Early M3 singleton ranking
+## Controlled-offline Early M3 singleton ranking
 
-The [approved ranking plan](m3-early-ranking-technical-plan.md) specifies a future controlled-offline ranking branch of the durable evaluation command. It uses a verified isolated synthetic Emulator and loopback TLS. The [normative request example](m3-early-ranking-technical-plan.md#321-normative-synthetic-byte-example) supplies expected request bytes for independent tests. The commands above describe the current categorical paths. Ranking execution, separate Free qualification and initial Jobicy activation are pending.
+Run the durable CLI with a private `ranking-v1` manifest in the offline evaluation environment described above.
+
+```sh
+pnpm screening:evaluate --target evaluation --manifest /absolute/private/ranking-manifest.json
+```
+
+Use the isolated `demo-job-scout-eval` Emulator on `127.0.0.1:8082` and a controlled loopback HTTPS fixture with a test CA. The manifest contains the command, offline capability, disposable store identity, catalog root and TLS port/CA. The root supplies `fixtures/screening/profile.json` and `fixtures/screening/ranking-v1.inputs.json`. Use a validated synthetic profile, the `synthetic` cohort, unique case IDs and normalized synthetic vacancies. Bind the manifest to the exact profile and input catalog digests, the ranking pins and `openai/gpt-oss-120b` with a 1,200-token generation reservation. Enroll the synthetic allowance in the verified store before execution. The integration fixture supplies an executable example of these inputs. [Ranking fixture](../apps/worker/src/screening/test-fixtures/ranking/evaluation.ts) · [Approved byte example](m3-early-ranking-technical-plan.md#321-normative-synthetic-byte-example)
+
+The runner admits one vacancy per request and checks the stock ADK capture before authorizing a POST to the TLS fixture. It stores one immutable, index-exempt input per analysis, settles the exact attempt and reuses a compatible accepted result without another POST. The CLI reports aggregate counts and usage. Independent scoring consumes registered references and adjudication in a separate process. The controlled-offline ranking branch has no live or held-out dispatch authority.
+
+If the owner-managed B2 Emulator occupies port 8082, use the existing hosted integration job for evaluation-role cases. The disposable test role on port 8080 covers repository-level ranking checks.
 
 ## Verification and troubleshooting
 

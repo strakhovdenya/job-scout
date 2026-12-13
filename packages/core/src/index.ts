@@ -189,3 +189,4 @@ export {
   screeningResultV3Schema,
   screeningStoredObservationV3Schema,
 } from './screening/decision-storage-v3.ts';
+export * from './ranking-evidence.ts';

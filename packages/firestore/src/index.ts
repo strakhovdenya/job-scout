@@ -9,6 +9,9 @@ export * from './ingestion/repository.ts';
 export * from './seed.ts';
 export {
   createScreeningRepository,
+  type RankingAttemptRef,
+  type RankingCaseReadback,
+  type RankingRequestWitness,
   type ScreeningAttempt,
   type ScreeningLease,
   type ScreeningMutation,

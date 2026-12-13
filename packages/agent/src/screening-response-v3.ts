@@ -15,7 +15,7 @@ export const modelTextLimitV3 = 64 * 1024;
 const rootSchema = z.strictObject({ results: z.array(z.unknown()).max(2) });
 const attributionSchema = z.object({ id: z.string(), outcome: z.unknown() });
 
-function hasUnsafeKeys(text: string): boolean {
+export function hasUnsafeKeys(text: string): boolean {
   // Tokenize only strings and delimiters. JSON.parse still owns syntax validation.
   const scopes: (Set<string> | null)[] = [];
   for (const token of text.matchAll(/"(?:\\[\s\S]|[^"\\])*"|[{}[\]:,]/gu)) {

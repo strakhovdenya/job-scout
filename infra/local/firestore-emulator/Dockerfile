@@ -22,6 +22,6 @@ USER node
 WORKDIR /home/node/emulator
 # Download emulator binaries at build time so container start needs no network access.
 RUN firebase setup:emulators:firestore && firebase setup:emulators:ui
-COPY --chown=node:node firebase.json entrypoint.sh ./
+COPY --chown=node:node firebase.json firestore.indexes.json entrypoint.sh ./
 RUN mkdir -p /home/node/emulator/data
 ENTRYPOINT ["sh", "./entrypoint.sh"]
