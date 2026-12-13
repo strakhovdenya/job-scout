@@ -34,3 +34,4 @@ export {
   groupV3Schema,
   workIdentityV3Schema,
 } from './screening/documents-v3.ts';
+export * from './screening/source-ranking.ts';
