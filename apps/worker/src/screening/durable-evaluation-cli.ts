@@ -24,6 +24,16 @@ try {
   );
   if (result.kind === 'refused') {
     diagnostic = { status: result.kind, reason: result.reason };
+  } else if (
+    'schemaVersion' in result.trace &&
+    result.trace.schemaVersion === 'ranking-v1'
+  ) {
+    diagnostic = {
+      status: result.kind,
+      schemaVersion: result.trace.schemaVersion,
+      ...result.trace.metrics,
+    };
+    code = result.trace.metrics.incomplete > 0 ? 2 : 0;
   } else if ('schemaVersion' in result.trace) {
     const metrics = aggregateDurableV3(result.trace);
     diagnostic = {

@@ -168,6 +168,22 @@ export async function loadDurableScreeningInputs(
   return { profile, inputs };
 }
 
+export async function loadRankingEvaluationInputs(
+  time: CatalogWindow,
+  root = fixedCheckout,
+) {
+  const { rankingEvaluationInputsSchema } =
+    await import('./evaluation-catalog-contracts.ts');
+  const read = openCatalog(root, time);
+  const profile = await read('profile.json', 64 * KiB, candidateProfileSchema);
+  const inputs = await read(
+    'ranking-v1.inputs.json',
+    4 * MiB,
+    rankingEvaluationInputsSchema,
+  );
+  return { profile, inputs };
+}
+
 export async function loadScreeningCatalog(
   cohort: unknown,
   time: CatalogWindow,

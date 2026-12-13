@@ -29,6 +29,13 @@ import {
   type Work,
 } from './documents.ts';
 import { documentValue, refuse } from './transactions.ts';
+import type { RankingProof } from '@job-scout/core';
+import type {
+  RankingRead,
+  RankingRegister,
+  RankingCaseReadback,
+} from './contracts.ts';
+import type { RankingOperations } from './ranking-repository.ts';
 
 import { groupEligibility } from './repository-eligibility.ts';
 import { workView, type ScreeningRecords } from './repository-records.ts';
@@ -43,6 +50,7 @@ import {
 export function createWorkOperations(
   storage: ScreeningStorage,
   records: ScreeningRecords,
+  ranking: RankingOperations,
 ) {
   const { operations, utcNow, documents, fence } = storage;
   const { commandRef, workKey, campaignRef, workRef, attemptRef } = documents;
@@ -56,6 +64,9 @@ export function createWorkOperations(
   } = records;
 
   function registerWork(
+    input: RankingRegister,
+  ): Promise<ScreeningMutation<RankingProof>>;
+  function registerWork(
     input: ScreeningRegisterV3,
   ): Promise<ScreeningMutation<ScreeningProofV3>>;
   function registerWork(
@@ -63,8 +74,15 @@ export function createWorkOperations(
   ): Promise<ScreeningMutation<ScreeningWorkRow>>;
   async function registerWork(
     input:
-      Parameters<ScreeningRepository['registerWork']>[0] | ScreeningRegisterV3,
-  ): Promise<ScreeningMutation<ScreeningWorkRow | ScreeningProofV3>> {
+      | Parameters<ScreeningRepository['registerWork']>[0]
+      | ScreeningRegisterV3
+      | RankingRegister,
+  ): Promise<
+    ScreeningMutation<ScreeningWorkRow | ScreeningProofV3 | RankingProof>
+  > {
+    if (input.schemaVersion === 'ranking-v1') {
+      return ranking.register(input);
+    }
     if (input.schemaVersion === 3) {
       return registerGroupMember(input);
     }
@@ -114,6 +132,7 @@ export function createWorkOperations(
     return result;
   }
 
+  function readCase(identity: RankingRead): Promise<RankingCaseReadback | null>;
   function readCase(
     identity: ScreeningReadCaseV3,
   ): Promise<ScreeningWorkRowV3 | null>;
@@ -122,8 +141,15 @@ export function createWorkOperations(
   ): Promise<ScreeningWorkRow | null>;
   async function readCase(
     identity:
-      Parameters<ScreeningRepository['readCase']>[0] | ScreeningReadCaseV3,
-  ): Promise<ScreeningWorkRow | ScreeningWorkRowV3 | null> {
+      | Parameters<ScreeningRepository['readCase']>[0]
+      | ScreeningReadCaseV3
+      | RankingRead,
+  ): Promise<
+    ScreeningWorkRow | ScreeningWorkRowV3 | RankingCaseReadback | null
+  > {
+    if (identity.schemaVersion === 'ranking-v1') {
+      return ranking.readCase(identity);
+    }
     if (identity.schemaVersion === 3) {
       return readGroupMember(identity);
     }

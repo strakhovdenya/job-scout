@@ -1,13 +1,14 @@
 import {
-  addScreeningCharge,
   screeningAttemptSchema as attemptSchema,
-  fitsScreeningCharge,
   hashIngestionJson,
   screeningBoundSchema,
   screeningQuotaIdSchema,
 } from '@job-scout/core';
 import { parseStored } from '../ingestion/documents.ts';
 import { meterFingerprint, reserveQuota } from './allowance.ts';
+import type { RankingReserve } from './contracts.ts';
+import type { RankingProof } from '@job-scout/core';
+import type { RankingOperations } from './ranking-repository.ts';
 import type {
   ScreeningAttempt,
   ScreeningClaimV3,
@@ -43,29 +44,13 @@ import {
   type ScreeningRecords,
 } from './repository-records.ts';
 import {
-  beforeProtectedCutoff,
   confirmedGroup,
   groupOptions,
+  reserveCommandDebit,
   same,
   workDeadline,
   type ScreeningStorage,
 } from './repository-storage.ts';
-function reserveCommandDebit(
-  command: Command,
-  charge: Command['debit'],
-  utc: number,
-) {
-  const debit = addScreeningCharge(command.debit, charge);
-  if (
-    !beforeProtectedCutoff(utc, command.deadline) ||
-    command.unrepresentableDebit ||
-    !fitsScreeningCharge(debit, command.limit)
-  ) {
-    refuse('command_allowance');
-  }
-  return debit;
-}
-
 const reservationSchema = decoder((value) =>
   value === null ? null : parseStored(attemptSchema, value),
 );
@@ -74,6 +59,7 @@ export function createReservationOperations(
   storage: ScreeningStorage,
   records: ScreeningRecords,
   config: Pick<ScreeningTarget['config'], 'providerMode'>,
+  ranking: RankingOperations,
 ) {
   const {
     namespace,
@@ -97,6 +83,9 @@ export function createReservationOperations(
   } = records;
 
   function claimAndReserve(
+    input: RankingReserve,
+  ): Promise<ScreeningMutation<RankingProof>>;
+  function claimAndReserve(
     input: ScreeningClaimV3,
   ): Promise<ScreeningMutation<ScreeningProofV3>>;
   function claimAndReserve(
@@ -104,8 +93,15 @@ export function createReservationOperations(
   ): Promise<ScreeningMutation<ScreeningAttempt>>;
   async function claimAndReserve(
     input:
-      Parameters<ScreeningRepository['claimAndReserve']>[0] | ScreeningClaimV3,
-  ): Promise<ScreeningMutation<ScreeningAttempt | ScreeningProofV3>> {
+      | Parameters<ScreeningRepository['claimAndReserve']>[0]
+      | ScreeningClaimV3
+      | RankingReserve,
+  ): Promise<
+    ScreeningMutation<ScreeningAttempt | ScreeningProofV3 | RankingProof>
+  > {
+    if (input.schemaVersion === 'ranking-v1') {
+      return ranking.reserve(input);
+    }
     if (input.schemaVersion === 3) {
       return reserveGroup(input);
     }

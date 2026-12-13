@@ -26,7 +26,7 @@ const accountingKeys = {
   details: new Set(Object.keys(completionDetailsSchema.shape)),
 };
 const responseSchema = z.object({
-  model: z.literal(groqModel),
+  model: z.string(),
   object: z.literal('chat.completion'),
   choices: z.unknown(),
   usage: z.unknown(),
@@ -268,7 +268,10 @@ const failedGenerationSchema = z.object({
   }),
 });
 
-export function readGroqResponse(response: GroqHttpResponse): GroqResponse {
+export function readGroqResponse(
+  response: GroqHttpResponse,
+  model = groqModel,
+): GroqResponse {
   const { status, body, retryAfter } = response;
   if (status === 429) {
     const delay =
@@ -324,7 +327,7 @@ export function readGroqResponse(response: GroqHttpResponse): GroqResponse {
     };
   }
   const parsed = responseSchema.safeParse(value);
-  if (!parsed.success) {
+  if (!parsed.success || parsed.data.model !== model) {
     return {
       kind: 'unresolved',
       reason: 'invalid_completion',

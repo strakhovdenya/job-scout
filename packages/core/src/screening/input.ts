@@ -165,7 +165,7 @@ function modelText(limit: number) {
 const compactTelephone =
   /\b(?:(?:contact|mobile|whatsapp)\s*:\s*|(?:phone|tel(?:ephone)?)(?:\s*[:.]\s*|\s+))\+?\d{7,15}\b/iu;
 
-function containsPrivateText(text: string): boolean {
+export function containsPrivateText(text: string): boolean {
   return (
     /(?:\b(?:https?|ftp):\/\/|\bwww\.|<\/?[a-z][^>]*>)/iu.test(text) ||
     /@[\w.-]+\.[a-z]{2,}/iu.test(text) ||
@@ -321,7 +321,7 @@ const descriptionSegmentSchema = z.strictObject({
   segmentId,
   text: modelText(65_536),
 });
-const compactVacancySchema = z
+export const screeningProjectedVacancySchema = z
   .strictObject({
     coverage: coverageSchema,
     segments: z
@@ -364,7 +364,7 @@ export const screeningInputSchema = z
     z.strictObject({
       contractVersion: z.literal(1),
       profile: compactProfileSchema,
-      vacancy: compactVacancySchema,
+      vacancy: screeningProjectedVacancySchema,
     }),
   );
 export const screeningBasisIdentitySchema = z.strictObject({

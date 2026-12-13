@@ -1,4 +1,14 @@
 import type {
+  RankingAttempt,
+  RankingIdentity,
+  RankingProof,
+  RankingReceipt,
+  RankingRequestWitness,
+  RankingSettlementObservation,
+  RankingWorkRow,
+  rankingVersion,
+} from '@job-scout/core';
+import type {
   ScreeningAllowance,
   ScreeningBasisIdentityV1,
   ScreeningCharge,
@@ -96,7 +106,7 @@ export interface ScreeningWorkRow {
   readonly quotaDeferred?: true | undefined;
 }
 
-interface ScreeningMutationInput {
+export interface ScreeningMutationInput {
   readonly operationId: string;
   readonly lease: ScreeningLease;
 }
@@ -214,6 +224,54 @@ export type ScreeningReadCaseV3 = Pick<
   'schemaVersion' | 'campaignId' | 'caseId'
 > & { readonly forLogicalCommand?: string };
 
+export interface RankingRead {
+  readonly schemaVersion: typeof rankingVersion;
+  readonly identity: RankingIdentity;
+  readonly forLogicalCommand?: string;
+}
+export type RankingRegister = ScreeningMutationInput &
+  Omit<RankingRead, 'forLogicalCommand'> & {
+    readonly rankingInputText: string;
+  };
+export interface RankingBinding {
+  readonly schemaVersion: typeof rankingVersion;
+  readonly participant: {
+    readonly identity: RankingIdentity;
+    readonly localId: 'p1';
+  };
+  readonly request: RankingRequestWitness;
+}
+export type RankingReserve = ScreeningMutationInput &
+  RankingBinding & {
+    readonly scopeId: string;
+    readonly ledgerGeneration: string;
+    readonly charge: ScreeningCharge;
+  };
+export type RankingAttemptRef = RankingBinding & { readonly attemptId: string };
+export type RankingAuthorize = ScreeningMutationInput &
+  RankingAttemptRef & {
+    readonly deadlineMs?: number;
+    readonly expectedCharge: ScreeningCharge;
+  };
+export type RankingConfirm = RankingAttemptRef & {
+  readonly lease: ScreeningLease;
+  readonly scopeId: string;
+  readonly ledgerGeneration: string;
+  readonly deadlineMs?: number;
+  readonly expectedCharge: ScreeningCharge;
+};
+export type RankingSettle = ScreeningMutationInput &
+  RankingAttemptRef & {
+    readonly receipt: RankingReceipt;
+    readonly observation: RankingSettlementObservation | null;
+    readonly publicationAllowed?: () => boolean;
+  };
+
+export type RankingCaseReadback = RankingWorkRow & {
+  readonly attempts: readonly RankingAttempt[];
+  readonly eligibleAtMs: number | null;
+};
+
 export interface ScreeningRepository {
   acquire(input: {
     readonly operationId: string;
@@ -229,6 +287,9 @@ export interface ScreeningRepository {
   }): Promise<ScreeningMutation>;
   readAllowance(scopeId: string): Promise<ScreeningAllowance | null>;
   registerWork(
+    input: RankingRegister,
+  ): Promise<ScreeningMutation<RankingProof>>;
+  registerWork(
     input: ScreeningRegisterV3,
   ): Promise<ScreeningMutation<ScreeningProofV3>>;
   registerWork(
@@ -236,6 +297,7 @@ export interface ScreeningRepository {
       readonly identity: ScreeningWorkIdentity;
     },
   ): Promise<ScreeningMutation<ScreeningWorkRow>>;
+  readCase(identity: RankingRead): Promise<RankingCaseReadback | null>;
   readCase(identity: ScreeningReadCaseV3): Promise<ScreeningWorkRowV3 | null>;
   readCase(
     identity: Pick<ScreeningWorkIdentity, 'campaignId' | 'caseId'> & {
@@ -245,6 +307,9 @@ export interface ScreeningRepository {
   readAttempt(
     identity: ScreeningAttemptIdentityV3,
   ): Promise<ScreeningAttemptV3 | null>;
+  claimAndReserve(
+    input: RankingReserve,
+  ): Promise<ScreeningMutation<RankingProof>>;
   claimAndReserve(
     input: ScreeningClaimV3,
   ): Promise<ScreeningMutation<ScreeningProofV3>>;
@@ -261,6 +326,9 @@ export interface ScreeningRepository {
     },
   ): Promise<ScreeningMutation<ScreeningAttempt>>;
   markDispatchAuthorized(
+    input: RankingAuthorize,
+  ): Promise<ScreeningMutation<RankingProof>>;
+  markDispatchAuthorized(
     input: ScreeningAuthorizeV3,
   ): Promise<ScreeningMutation<ScreeningProofV3>>;
   markDispatchAuthorized(
@@ -273,6 +341,7 @@ export interface ScreeningRepository {
   confirmDispatch(
     input:
       | ScreeningConfirmV3
+      | RankingConfirm
       | {
           readonly schemaVersion?: never;
           readonly lease: ScreeningLease;
@@ -283,6 +352,7 @@ export interface ScreeningRepository {
           readonly deadlineMs?: number;
         },
   ): Promise<boolean>;
+  settleAttempt(input: RankingSettle): Promise<ScreeningMutation<RankingProof>>;
   settleAttempt(
     input: ScreeningSettleV3,
   ): Promise<ScreeningMutation<ScreeningProofV3>>;

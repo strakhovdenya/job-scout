@@ -133,6 +133,37 @@ export function screeningTransactions(
     );
   }
 
+  async function readSnapshot<T>(
+    apply: (reader: Pick<ScreeningTransaction, 'get'>) => Promise<T>,
+  ): Promise<T> {
+    const deadline = Math.min(
+      controls.now() + 5_000,
+      active?.workDeadline ?? Infinity,
+    );
+    const check = () => {
+      if (
+        active?.closing ||
+        controls.signal.aborted ||
+        controls.now() >= deadline ||
+        isDisposed()
+      ) {
+        refuse('time_limit');
+      }
+    };
+    check();
+    return bounded(deadline, () =>
+      io.runTransaction(1, async (tx) =>
+        apply({
+          async get(ref) {
+            check();
+            charge(true, false);
+            return tx.get(ref);
+          },
+        }),
+      ),
+    );
+  }
+
   async function mutate<T>(
     kind: string,
     operationId: string,
@@ -273,6 +304,7 @@ export function screeningTransactions(
   return {
     mutate,
     read,
+    readSnapshot,
     hasLease,
     canFinalizeGroup(lease: ScreeningLease) {
       return (

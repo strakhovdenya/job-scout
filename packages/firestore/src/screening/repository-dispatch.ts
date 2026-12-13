@@ -4,6 +4,9 @@ import {
   screeningRequestDigestSchema,
 } from '@job-scout/core';
 import { meterFingerprint, windowCutoff } from './allowance.ts';
+import type { RankingAuthorize } from './contracts.ts';
+import type { RankingProof } from '@job-scout/core';
+import type { RankingOperations } from './ranking-repository.ts';
 import type {
   ScreeningAttempt,
   ScreeningAuthorizeV3,
@@ -20,8 +23,6 @@ import {
 import {
   attemptDocumentSchema,
   ownerSchema,
-  type Command,
-  type Quota,
   type StoredAttempt,
 } from './documents.ts';
 import { documentValue, refuse } from './transactions.ts';
@@ -34,34 +35,17 @@ import {
 import {
   beforeProtectedCutoff,
   confirmedGroup,
-  finalizationMs,
+  dispatchWindowEnd,
   groupOptions,
   retryMs,
   same,
   workDeadline,
   type ScreeningStorage,
 } from './repository-storage.ts';
-function dispatchWindowEnd(
-  balance: Quota,
-  command: Command,
-  fingerprint: string,
-  utc: number,
-) {
-  const end = windowCutoff(balance, utc);
-  if (
-    !beforeProtectedCutoff(utc, command.deadline) ||
-    command.unrepresentableDebit ||
-    utc < balance.allowance.nextEligibleAtMs ||
-    meterFingerprint(balance) !== fingerprint
-  ) {
-    refuse('quota_unavailable');
-  }
-  return Math.min(end, command.deadline - finalizationMs);
-}
-
 export function createDispatchOperations(
   storage: ScreeningStorage,
   records: ScreeningRecords,
+  ranking: RankingOperations,
 ) {
   const { controls, operations, utcNow, getCommand, documents, fence, ledger } =
     storage;
@@ -79,6 +63,9 @@ export function createDispatchOperations(
   } = records;
 
   function markDispatchAuthorized(
+    input: RankingAuthorize,
+  ): Promise<ScreeningMutation<RankingProof>>;
+  function markDispatchAuthorized(
     input: ScreeningAuthorizeV3,
   ): Promise<ScreeningMutation<ScreeningProofV3>>;
   function markDispatchAuthorized(
@@ -87,8 +74,14 @@ export function createDispatchOperations(
   async function markDispatchAuthorized(
     input:
       | Parameters<ScreeningRepository['markDispatchAuthorized']>[0]
-      | ScreeningAuthorizeV3,
-  ): Promise<ScreeningMutation<ScreeningAttempt | ScreeningProofV3>> {
+      | ScreeningAuthorizeV3
+      | RankingAuthorize,
+  ): Promise<
+    ScreeningMutation<ScreeningAttempt | ScreeningProofV3 | RankingProof>
+  > {
+    if (input.schemaVersion === 'ranking-v1') {
+      return ranking.authorize(input);
+    }
     if (input.schemaVersion === 3) {
       return authorizeGroup(input);
     }
@@ -161,6 +154,9 @@ export function createDispatchOperations(
   async function confirmDispatch(
     input: Parameters<ScreeningRepository['confirmDispatch']>[0],
   ) {
+    if (input.schemaVersion === 'ranking-v1') {
+      return ranking.confirm(input);
+    }
     if (input.schemaVersion === 3) {
       return confirmGroup(input);
     }

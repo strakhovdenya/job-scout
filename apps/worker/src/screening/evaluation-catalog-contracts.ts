@@ -121,7 +121,10 @@ function cohortCount(cohort: CatalogCohort, count: number): boolean {
   }
 }
 
-function synthetic({ observation }: ScreeningVacancyInputV1): boolean {
+function synthetic(
+  { observation }: ScreeningVacancyInputV1,
+  testDomain = false,
+): boolean {
   const { identity, origin, content } = observation;
   const { destination, applicationEmail, generalContactEmail } =
     content.application;
@@ -130,15 +133,22 @@ function synthetic({ observation }: ScreeningVacancyInputV1): boolean {
     applicationEmail === null &&
     generalContactEmail === null &&
     [origin.listingUrl, origin.attributionUrl, destination?.url].every(
-      (link) =>
-        !link || URL.parse(link)?.hostname.endsWith('.example') === true,
+      (link) => {
+        const host = link ? URL.parse(link)?.hostname : undefined;
+        return (
+          !link ||
+          (!!host &&
+            (host.endsWith('.example') ||
+              (testDomain && host.endsWith('.example.invalid'))))
+        );
+      },
     )
   );
 }
 
 const caseSchema = z.strictObject({
   caseId: screeningId,
-  vacancy: screeningVacancyInputSchema.refine(synthetic),
+  vacancy: screeningVacancyInputSchema.refine((value) => synthetic(value)),
   statusEligible: z.boolean(),
   dueAt: ingestionInstantSchema,
   eligibleAt: ingestionInstantSchema,
@@ -166,6 +176,23 @@ export const evaluationInputsSchema = plainDocument(
         unique(cases.map(({ vacancy }) => significantIdentity(vacancy)))
       );
     }),
+);
+
+export const rankingEvaluationInputsSchema = plainDocument(
+  z.strictObject({
+    schemaVersion: z.literal('ranking-v1'),
+    cohort: z.literal('synthetic'),
+    revision: screeningId,
+    asOf: ingestionInstantSchema,
+    cases: caseRows(
+      z.strictObject({
+        caseId: screeningId,
+        vacancy: screeningVacancyInputSchema.refine((value) =>
+          synthetic(value, true),
+        ),
+      }),
+    ).min(1),
+  }),
 );
 
 export const evaluationScriptsSchema = plainDocument(

@@ -24,7 +24,6 @@ import {
   screeningInstructionV3,
   screeningModelV3,
   screeningSchemaV3,
-  type ScreeningBindingV3,
 } from './screening-request-v3.ts';
 import {
   decodeScreeningResponseV3,
@@ -62,13 +61,13 @@ type InvokeModel = (
   stream?: boolean,
 ) => Promise<string | undefined>;
 
-class ScreeningModelV3 extends BaseLlm {
+export class SingleInvocationScreeningModel extends BaseLlm {
   readonly #invoke: InvokeModel;
   readonly #isOpen: () => boolean;
   #used = false;
 
-  constructor(invoke: InvokeModel, isOpen: () => boolean) {
-    super({ model: screeningModelV3 });
+  constructor(model: string, invoke: InvokeModel, isOpen: () => boolean) {
+    super({ model });
     this.#invoke = invoke;
     this.#isOpen = isOpen;
   }
@@ -150,7 +149,7 @@ function captureIfExpected(
   return undefined;
 }
 
-async function observeCleanup(
+export async function observeScreeningCleanup(
   execution: Promise<Cleanup>,
   milliseconds: number,
 ): Promise<Cleanup> {
@@ -207,27 +206,32 @@ export function withholdDecisions(
   };
 }
 
-async function executeAdk(
-  binding: ScreeningBindingV3,
-  model: ScreeningModelV3,
+export async function executeScreeningAdk(
+  binding: {
+    agentName: string;
+    instruction: string;
+    outputSchema: typeof screeningSchemaV3;
+    userText: string;
+  },
+  model: BaseLlm,
   signal: AbortSignal,
   isOpen: () => boolean,
   onTerminal: (text: string | undefined) => void,
 ): Promise<Cleanup> {
   try {
     const agent = new LlmAgent({
-      name: screeningAgentV3,
+      name: binding.agentName,
       model,
-      instruction: screeningInstructionV3,
-      outputSchema: structuredClone(screeningSchemaV3),
+      instruction: binding.instruction,
+      outputSchema: structuredClone(binding.outputSchema),
       includeContents: 'none',
       disallowTransferToParent: true,
       disallowTransferToPeers: true,
     });
-    const runner = new InMemoryRunner({ agent, appName: screeningAgentV3 });
+    const runner = new InMemoryRunner({ agent, appName: binding.agentName });
     const userId = 'synthetic-user';
     const session = await runner.sessionService.createSession({
-      appName: screeningAgentV3,
+      appName: binding.agentName,
       userId,
     });
     if (!isOpen()) {
@@ -256,7 +260,7 @@ async function executeAdk(
         const returned = await events.return(undefined);
         return returned.done ? 'closed' : 'failed';
       }
-      onTerminal(terminalText(step.value, screeningAgentV3));
+      onTerminal(terminalText(step.value, binding.agentName));
     }
     return 'closed';
   } catch {
@@ -315,52 +319,67 @@ export async function runScreeningV3Offline(
     captureHash: null,
     terminal: 'waiting',
   };
-  const model = new ScreeningModelV3(async (llmRequest, stream) => {
-    if (!isOpen()) {
-      return undefined;
-    }
-    const canonicalCapture = captureIfExpected(
-      llmRequest,
-      stream,
-      binding.canonicalCapture,
-    );
-    if (!canonicalCapture) {
-      state.disposition = 'capture_mismatch';
-      return undefined;
-    }
-    if (!isOpen()) {
-      return undefined;
-    }
-    state.captureHash = request.captureHash;
-    try {
-      const responder = invoke({
-        canonicalCapture,
-        strictBody: binding.strictBody,
-        signal: combined,
-      });
-      const reply = await Promise.race([responder, cutoff.promise]);
-      if (isOpen()) {
-        return observeReply(state, reply);
+  const model = new SingleInvocationScreeningModel(
+    screeningModelV3,
+    async (llmRequest, stream) => {
+      if (!isOpen()) {
+        return undefined;
       }
-    } catch {
-      if (isOpen()) {
-        state.disposition = 'responder_failed';
+      const canonicalCapture = captureIfExpected(
+        llmRequest,
+        stream,
+        binding.canonicalCapture,
+      );
+      if (!canonicalCapture) {
+        state.disposition = 'capture_mismatch';
+        return undefined;
       }
-    }
-    return undefined;
-  }, isOpen);
+      if (!isOpen()) {
+        return undefined;
+      }
+      state.captureHash = request.captureHash;
+      try {
+        const responder = invoke({
+          canonicalCapture,
+          strictBody: binding.strictBody,
+          signal: combined,
+        });
+        const reply = await Promise.race([responder, cutoff.promise]);
+        if (isOpen()) {
+          return observeReply(state, reply);
+        }
+      } catch {
+        if (isOpen()) {
+          state.disposition = 'responder_failed';
+        }
+      }
+      return undefined;
+    },
+    isOpen,
+  );
 
-  const execution = executeAdk(binding, model, combined, isOpen, (text) => {
-    if (
-      state.terminal !== 'waiting' ||
-      text === undefined ||
-      state.text !== text
-    ) {
-      state.terminal = 'invalid';
-      return;
-    }
-    state.terminal = 'verified';
-  }).then((result) => {
+  const execution = executeScreeningAdk(
+    {
+      agentName: screeningAgentV3,
+      instruction: screeningInstructionV3,
+      outputSchema: screeningSchemaV3,
+      userText: binding.userText,
+    },
+    model,
+    combined,
+    isOpen,
+    (text) => {
+      if (
+        state.terminal !== 'waiting' ||
+        text === undefined ||
+        state.text !== text
+      ) {
+        state.terminal = 'invalid';
+        return;
+      }
+      state.terminal = 'verified';
+    },
+  ).then((result) => {
     const finishedAt = now();
     if (finishedAt >= start && finishedAt <= cleanupDeadlineMs) {
       return result;
@@ -373,7 +392,10 @@ export async function runScreeningV3Offline(
   if (expiredBeforeTerminal || cancelled()) {
     controller.abort();
   }
-  const cleanup = await observeCleanup(execution, cleanupDeadlineMs - now());
+  const cleanup = await observeScreeningCleanup(
+    execution,
+    cleanupDeadlineMs - now(),
+  );
   cutoff.dispose();
   controller.abort();
 
