@@ -294,6 +294,10 @@ the same grant carries its original local meter set and conservatively verified
 remaining balances. Verify any prior or possible debits through the existing
 `recoverAllowance` callback before recovering a lost ledger.
 
+## Planned Early M3 singleton ranking
+
+The [approved ranking plan](m3-early-ranking-technical-plan.md) specifies a future controlled-offline ranking branch of the durable evaluation command. It uses a verified isolated synthetic Emulator and loopback TLS. The [normative request example](m3-early-ranking-technical-plan.md#321-normative-synthetic-byte-example) supplies expected request bytes for independent tests. The commands above describe the current categorical paths. Ranking execution, separate Free qualification and initial Jobicy activation are pending.
+
 ## Verification and troubleshooting
 
 ```sh

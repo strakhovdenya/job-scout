@@ -30,4 +30,4 @@ Run `pnpm check` for formatting, lint, architecture and skill checks, type check
 
 Start Codex work from [AGENTS.md](AGENTS.md) and the [development workflow](docs/development.md). Significant features need owner approval of both the PRD and technical plan before issues and implementation. See the [skill inventory](docs/skills-inventory.md), [engineering standards](docs/engineering-standards.md), [architecture](docs/architecture.md), [decisions](docs/decisions/README.md), [product vision](docs/product-vision.md), [UI plan](docs/ui-ux.md) and [roadmap](docs/roadmap.md).
 
-See the [approved Early M3 PRD](docs/m3-early-screening-prd.md) and [technical plan](docs/m3-early-screening-technical-plan.md) for the planned offline screening slice, gated manual daily flow and remaining M2 work.
+See the approved [Early M3 ranking PRD](docs/m3-early-ranking-prd.md) and [technical plan](docs/m3-early-ranking-technical-plan.md) for the planned offline singleton ranking slice, independent qualification and gated manual Jobicy workflow.
