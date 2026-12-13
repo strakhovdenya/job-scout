@@ -301,9 +301,7 @@ function pairMetrics(
 
 function score(trace: Trace, reference: Reference, adjudication: Adjudication) {
   const cases = unique(trace.cases, ({ caseId }) => caseId);
-  const attempts = [
-    ...unique(trace.attempts, ({ attemptId }) => attemptId).values(),
-  ].filter(({ receipt, state }) => {
+  const attempts = trace.attempts.filter(({ receipt, state }) => {
     if (receipt) {
       return receipt.observedStart || receipt.delivery !== 'unsent';
     }
@@ -484,6 +482,8 @@ export function scoreRankingEvaluationV1(
     !actual.success ||
     !design.success ||
     !reviews.success ||
+    new Set(actual.data.attempts.map(({ attemptId }) => attemptId)).size !==
+      actual.data.attempts.length ||
     [design.data, reviews.data].some(
       ({ campaignDigest, configurationDigest }) =>
         actual.data.campaignDigest !== campaignDigest ||
