@@ -4,10 +4,7 @@ import {
   reconstructRankingRequestV1,
 } from '@job-scout/agent';
 import {
-  addScreeningCharge,
   candidateProfileSchema,
-  completeScreeningCharge,
-  emptyScreeningCharge,
   getCandidateProfileIdentity,
   hashIngestionJson,
   prepareRankingInputV1,
@@ -33,6 +30,14 @@ import {
   type RankingWindow,
   type UnrankedReason,
 } from './ranking-opportunity.ts';
+
+import {
+  projectAttempts,
+  statusOf,
+  summarize,
+  unconfirmedAttempt,
+  type TraceAttempt,
+} from './ranking-trace.ts';
 
 const inputBundle = z.strictObject({
   profile: candidateProfileSchema,
@@ -174,121 +179,6 @@ function verifiedJournal(row: RankingCaseReadback | null) {
     : null;
 }
 
-function projectAttempts(row: RankingCaseReadback, caseId: string) {
-  return row.attempts.map(
-    ({
-      id,
-      ordinal,
-      state,
-      charge,
-      logicalCommandId,
-      request,
-      receipt,
-      metering,
-    }) => {
-      const observed = row.participations[ordinal - 1]?.observation;
-      const accepted = row.accepted?.attemptId === id;
-      const result =
-        accepted && observed?.reason !== undefined && observed.rawScore !== null
-          ? {
-              id: 'p1' as const,
-              score: observed.rawScore,
-              reason: observed.reason,
-            }
-          : null;
-      return {
-        caseId,
-        attemptId: id,
-        ordinal,
-        state,
-        charge,
-        logicalCommandId,
-        request,
-        responseSha256: receipt?.receiptDigest ?? null,
-        receipt: receipt ?? null,
-        metering: metering ?? null,
-        observation: observed ? { ...observed, result } : null,
-      };
-    },
-  );
-}
-
-type TraceAttempt = ReturnType<typeof projectAttempts>[number];
-
-function summarize(
-  attempts: readonly TraceAttempt[],
-  sent: ReadonlySet<string>,
-  accepted: number,
-  caseCount: number,
-) {
-  let observedStarts = 0;
-  let possibleStarts = 0;
-  let additionalAttempts = 0;
-  let known = emptyScreeningCharge;
-  let conservative = emptyScreeningCharge;
-  for (const attempt of attempts) {
-    if (
-      !sent.has(attempt.attemptId) ||
-      attempt.receipt?.delivery === 'unsent'
-    ) {
-      continue;
-    }
-    possibleStarts += 1;
-    if (attempt.receipt?.observedStart) {
-      observedStarts += 1;
-    }
-    if (attempt.ordinal > 1) {
-      additionalAttempts += 1;
-    }
-    known = addScreeningCharge(
-      known,
-      completeScreeningCharge(
-        attempt.receipt?.metering.exact ?? null,
-        emptyScreeningCharge,
-      ),
-    );
-    conservative = addScreeningCharge(
-      conservative,
-      completeScreeningCharge(
-        attempt.metering?.effectiveDebit ?? null,
-        attempt.charge,
-      ),
-    );
-  }
-  return {
-    observedStarts,
-    possibleStarts,
-    additionalAttempts,
-    accepted,
-    incomplete: caseCount - accepted,
-    known,
-    conservative,
-  };
-}
-
-function statusOf(attempt: TraceAttempt | undefined): UnrankedReason {
-  if (!attempt?.receipt) {
-    return 'pending';
-  }
-  if (attempt.receipt.status === 429) {
-    return 'deferred';
-  }
-  if (attempt.receipt.disposition === 'refused') {
-    return 'refused';
-  }
-  if (attempt.receipt.disposition === 'timeout') {
-    return 'timeout';
-  }
-  if (
-    attempt.observation?.disposition === 'invalid_response' ||
-    attempt.receipt.disposition === 'completed' ||
-    attempt.receipt.disposition === 'generation_failed'
-  ) {
-    return 'invalid_response';
-  }
-  return 'unavailable_ai';
-}
-
 export async function executeRankingCampaign(
   admission: Admission,
   repository: ScreeningRepository,
@@ -404,10 +294,14 @@ export async function executeRankingCampaign(
     const reused = !!row.accepted;
     let reason: UnrankedReason | undefined;
     let nextEligibleAtMs: number | undefined;
+    let unresolvedAttempt: TraceAttempt | undefined;
+    const unexpired = () =>
+      expiresAt === null || Date.parse(expiresAt) > effects.utcNow();
     const applicableWindow = {
       ...window,
+      current: () => window.current() && unexpired(),
       verify: (subject: RankingAnalysisIdentityV1, deadline: number) => {
-        if (expiresAt !== null && Date.parse(expiresAt) <= effects.utcNow()) {
+        if (!unexpired()) {
           return Promise.resolve(false);
         }
         return window.verify(subject, deadline);
@@ -423,18 +317,43 @@ export async function executeRankingCampaign(
         effects,
         applicableWindow,
       );
+      const evidence = {
+        caseId,
+        ordinal: row.participations.length + 1,
+        logicalCommandId: lease.logicalCommandId,
+        request,
+        charge: currentPreparation.charge,
+      };
       if ('reason' in outcome) {
         reason = outcome.reason;
         nextEligibleAtMs = outcome.nextEligibleAtMs;
+        if (outcome.attemptId) {
+          sent.add(outcome.attemptId);
+          unresolvedAttempt = unconfirmedAttempt(
+            { ...evidence, attemptId: outcome.attemptId },
+            outcome.response ?? null,
+          );
+        }
         break;
       }
       sent.add(outcome.attemptId);
       const verified = verifiedJournal(await repository.readCase(read));
       if (!verified) {
         reason = 'ambiguous_write';
+        unresolvedAttempt = unconfirmedAttempt(
+          { ...evidence, attemptId: outcome.attemptId },
+          outcome,
+        );
         break;
       }
       row = verified;
+      if (
+        outcome.receipt.status === 429 &&
+        row.nextEligibleAtMs !== null &&
+        row.nextEligibleAtMs < outcome.allowanceUntilMs
+      ) {
+        nextEligibleAtMs = row.nextEligibleAtMs;
+      }
       if (
         row.accepted ||
         row.eligibleAtMs === null ||
@@ -456,9 +375,14 @@ export async function executeRankingCampaign(
       currentPreparation = retry.value;
     }
     const history = projectAttempts(row, caseId);
+    if (unresolvedAttempt) {
+      history.push(unresolvedAttempt);
+    }
     attempts.push(...history);
     const first = history.find(
-      ({ receipt }) => receipt !== null && receipt.delivery !== 'unsent',
+      ({ receipt, state }) =>
+        (receipt !== null && receipt.delivery !== 'unsent') ||
+        state === 'uncertain',
     );
     const final = history.find(
       ({ attemptId }) => attemptId === row.accepted?.attemptId,
@@ -484,16 +408,11 @@ export async function executeRankingCampaign(
       });
     } else {
       const latest = history.at(-1);
-      const due =
-        nextEligibleAtMs ??
-        (latest?.receipt?.status === 429
-          ? (row.nextEligibleAtMs ?? undefined)
-          : undefined);
       cases.push({
         ...evidence,
         ...unranked(final ? 'stale_analysis' : (reason ?? statusOf(latest))),
         acceptedAttemptId: null,
-        ...(due === undefined ? {} : { nextEligibleAtMs: due }),
+        ...(nextEligibleAtMs === undefined ? {} : { nextEligibleAtMs }),
       });
     }
   }

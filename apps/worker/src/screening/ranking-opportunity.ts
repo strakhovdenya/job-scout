@@ -61,9 +61,16 @@ export async function executeRankingOpportunity(
   if (balance?.generation !== ledgerGeneration || row.eligibleAtMs === null) {
     return { reason: 'deferred' } as const;
   }
+  const allowanceUntilMs = Math.min(
+    capability.expiresAtMs,
+    ...balance.meters.map(({ endsAtMs }) => endsAtMs),
+  );
   const due = Math.max(row.eligibleAtMs, balance.nextEligibleAtMs);
   const delay = Math.max(0, due - utcNow());
-  if (!window.current() || delay > 1_000 || now() + delay >= window.cutoff) {
+  if (!window.current() || due >= allowanceUntilMs) {
+    return { reason: 'deferred' } as const;
+  }
+  if (delay > 1_000 || now() + delay >= window.cutoff) {
     return { reason: 'deferred', nextEligibleAtMs: due } as const;
   }
   if (delay > 0) {
@@ -77,8 +84,7 @@ export async function executeRankingOpportunity(
   const deadline = Math.min(
     window.cutoff,
     now() + 30_000,
-    now() + capability.expiresAtMs - utc,
-    ...balance.meters.map(({ endsAtMs }) => now() + endsAtMs - utc),
+    now() + allowanceUntilMs - utc,
   );
   if (deadline <= now() || !(await window.verify(identity, deadline))) {
     return { reason: 'stale_analysis' } as const;
@@ -164,13 +170,15 @@ export async function executeRankingOpportunity(
       });
     },
   });
-  if (authorization.outcome !== 'confirmed') {
+  if (authorization.outcome === 'uncertain') {
     return {
-      reason:
-        authorization.outcome === 'uncertain'
-          ? 'ambiguous_write'
-          : 'unavailable_ai',
+      reason: 'ambiguous_write',
+      attemptId: attempt.attemptId,
+      response: null,
     } as const;
+  }
+  if (authorization.outcome !== 'confirmed') {
+    return { reason: 'unavailable_ai' } as const;
   }
   const mayPublish =
     !!response.observation?.result &&
@@ -190,11 +198,16 @@ export async function executeRankingOpportunity(
     publicationAllowed: () => mayPublish && window.current(),
   });
   if (settled.kind !== 'confirmed') {
-    return { reason: 'ambiguous_write' } as const;
+    return {
+      reason: 'ambiguous_write',
+      attemptId: attempt.attemptId,
+      response,
+    } as const;
   }
   return {
     attemptId: attempt.attemptId,
     receipt: response.receipt,
     observation: response.observation,
+    allowanceUntilMs,
   } as const;
 }

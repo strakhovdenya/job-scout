@@ -19,24 +19,29 @@ const witness = {
 };
 const attemptSchema = z.object({
   ...witness,
-  receipt: z.object({
-    observedStart: z.boolean(),
-    delivery: z.enum(['unsent', 'possible', 'responded']),
-    completion: z.enum(['evidenced', 'unproven']),
-    disposition: z.enum([
-      'completed',
-      'generation_failed',
-      'unproven_completion',
-      'cleanup_failed',
-      'refused',
-      'timeout',
-      'transport_failure',
-      'unsent',
-    ]),
-    terminal: z.enum(['verified', 'unproven']).optional(),
-    status: z.int().optional(),
-    code: z.literal('json_validate_failed').optional(),
-  }),
+  state: z
+    .enum(['reserved', 'authorized', 'settled', 'abandoned', 'uncertain'])
+    .optional(),
+  receipt: z
+    .object({
+      observedStart: z.boolean(),
+      delivery: z.enum(['unsent', 'possible', 'responded']),
+      completion: z.enum(['evidenced', 'unproven']),
+      disposition: z.enum([
+        'completed',
+        'generation_failed',
+        'unproven_completion',
+        'cleanup_failed',
+        'refused',
+        'timeout',
+        'transport_failure',
+        'unsent',
+      ]),
+      terminal: z.enum(['verified', 'unproven']).optional(),
+      status: z.int().optional(),
+      code: z.literal('json_validate_failed').optional(),
+    })
+    .nullable(),
   observation: z
     .object({
       expectedId: z.literal('p1'),
@@ -147,7 +152,7 @@ function structurallyValid(attempt: Attempt) {
 }
 
 function acceptedScore(attempt: Attempt | undefined) {
-  if (!attempt?.observation?.result) {
+  if (!attempt?.observation?.result || !attempt.receipt) {
     return null;
   }
   const { result } = attempt.observation;
@@ -215,6 +220,11 @@ function physicalMetrics(attempts: readonly Attempt[]) {
   let transportFailure = 0;
   for (const attempt of attempts) {
     const { receipt } = attempt;
+    if (!receipt) {
+      uncertain += 1;
+      unproven += 1;
+      continue;
+    }
     if (receipt.disposition === 'refused') {
       refused += 1;
       continue;
@@ -293,9 +303,14 @@ function score(trace: Trace, reference: Reference, adjudication: Adjudication) {
   const cases = unique(trace.cases, ({ caseId }) => caseId);
   const attempts = [
     ...unique(trace.attempts, ({ attemptId }) => attemptId).values(),
-  ].filter(
-    ({ receipt }) => receipt.observedStart || receipt.delivery !== 'unsent',
-  );
+  ].filter(({ receipt, state }) => {
+    if (receipt) {
+      return receipt.observedStart || receipt.delivery !== 'unsent';
+    }
+    return (
+      state === 'authorized' || state === 'uncertain' || state === 'settled'
+    );
+  });
   const attemptsByCase = new Map<string, Attempt[]>();
   for (const attempt of attempts) {
     const existing = attemptsByCase.get(attempt.caseId) ?? [];

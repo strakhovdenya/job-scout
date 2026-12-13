@@ -321,7 +321,7 @@ const descriptionSegmentSchema = z.strictObject({
   segmentId,
   text: modelText(65_536),
 });
-const compactVacancySchema = z
+export const screeningProjectedVacancySchema = z
   .strictObject({
     coverage: coverageSchema,
     segments: z
@@ -364,7 +364,7 @@ export const screeningInputSchema = z
     z.strictObject({
       contractVersion: z.literal(1),
       profile: compactProfileSchema,
-      vacancy: compactVacancySchema,
+      vacancy: screeningProjectedVacancySchema,
     }),
   );
 export const screeningBasisIdentitySchema = z.strictObject({

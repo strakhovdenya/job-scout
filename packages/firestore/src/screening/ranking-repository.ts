@@ -11,7 +11,6 @@ import type {
 import {
   emptyScreeningCharge,
   hashIngestionJson,
-  rankingAnalysisIdentitySchema,
   rankingVersion,
   screeningBoundSchema,
   screeningHash,
@@ -35,7 +34,7 @@ import {
 } from './documents.ts';
 import { witnessBytesV3 } from './documents-v3.ts';
 import {
-  rankingAttemptSchema,
+  rankingRecordAccess,
   rankingParticipantSchema,
   rankingProofSchema,
   rankingReceiptSchema,
@@ -158,21 +157,19 @@ export function createRankingOperations(
     documents,
     fence,
     ledger,
-    storeIdentity,
   } = storage;
-  const { ownerRef, workRef, attemptRef, quotaRef, commandRef } = documents;
+  const { ownerRef, workRef, quotaRef, commandRef } = documents;
   const { own, currentOwner } = fence;
   const { quota, readQuota } = ledger;
-  const keyOf = (identity: RankingRead['identity']) =>
-    hashIngestionJson([namespace, rankingVersion, identity]);
-
-  function validIdentity(identity: RankingRead['identity']) {
-    return (
-      enabled &&
-      rankingAnalysisIdentitySchema.safeParse(identity).success &&
-      identity.datasetId === storeIdentity.datasetId
-    );
-  }
+  const {
+    keyOf,
+    validIdentity,
+    readWork,
+    readAttempt,
+    saveWork,
+    saveAttempt,
+    matchesRow,
+  } = rankingRecordAccess(storage, enabled);
 
   function validBinding(input: RankingBinding) {
     return (
@@ -184,71 +181,7 @@ export function createRankingOperations(
     );
   }
 
-  function saveWork(
-    tx: ScreeningTransaction,
-    key: string,
-    row: RankingWorkRow,
-  ) {
-    if (!rankingWorkSchema.safeParse(row).success) {
-      refuse('invalid_ranking_work');
-    }
-    tx.put(workRef(key), row);
-  }
-
-  function saveAttempt(tx: ScreeningTransaction, attempt: RankingAttempt) {
-    if (!rankingAttemptSchema.safeParse(attempt).success) {
-      refuse('invalid_ranking_attempt');
-    }
-    tx.put(attemptRef(attempt.id), attempt);
-  }
-
   type Reader = Pick<ScreeningTransaction, 'get'>;
-  async function readWork(tx: Reader, key: string) {
-    const row = documentValue(await tx.get(workRef(key)), rankingWorkSchema);
-    if (!row || keyOf(row.identity) !== key || !validIdentity(row.identity)) {
-      refuse('work_unavailable');
-    }
-    return row;
-  }
-
-  async function readAttempt(tx: Reader, id: string) {
-    const attempt = documentValue(
-      await tx.get(attemptRef(id)),
-      rankingAttemptSchema,
-    );
-    if (attempt?.id !== id) {
-      refuse('attempt_unavailable');
-    }
-    return attempt;
-  }
-
-  function matchesRow(
-    row: RankingWorkRow,
-    attempt: RankingAttempt,
-    index = attempt.ordinal - 1,
-  ) {
-    const entry = row.participations[index];
-    return (
-      attempt.workKey === keyOf(row.identity) &&
-      attempt.identityDigest === hashIngestionJson(row.identity) &&
-      attempt.request.descriptorSha256 === row.identity.descriptorSha256 &&
-      entry?.attemptId === attempt.id &&
-      entry.ordinal === attempt.ordinal &&
-      entry.logicalCommandId === attempt.logicalCommandId &&
-      (attempt.state === 'settled') === (entry.disposition !== undefined) &&
-      (entry.observation ? hashIngestionJson(entry.observation) : undefined) ===
-        attempt.observationDigest &&
-      (entry.disposition !== 'accepted' ||
-        (attempt.receipt?.terminal === 'verified' &&
-          attempt.receipt.completion === 'evidenced' &&
-          attempt.receipt.disposition === 'completed' &&
-          attempt.receipt.delivery === 'responded' &&
-          attempt.receipt.envelope === 'attributable' &&
-          !!attempt.receipt.receiptDigest &&
-          attempt.metering?.kind === 'reliable'))
-    );
-  }
-
   async function owned(
     tx: Reader,
     owner: Owner,

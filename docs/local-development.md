@@ -306,6 +306,8 @@ Use the isolated `demo-job-scout-eval` Emulator on `127.0.0.1:8082` and a contro
 
 The runner admits one vacancy per request and checks the stock ADK capture before authorizing a POST to the TLS fixture. It stores one immutable, index-exempt input per analysis, settles the exact attempt and reuses a compatible accepted result without another POST. The CLI reports aggregate counts and usage. Independent scoring consumes registered references and adjudication in a separate process. The controlled-offline ranking branch has no live or held-out dispatch authority.
 
+For controlled-offline admission, the input token floor is the greater of the POST byte length and the UTF-8 bytes of the instruction, user text and full response-format object plus 512 bytes for tool-free Harmony framing. This applies the framing allowance to prompt material and avoids charging it again on top of HTTP JSON escaping and request settings. The documented tool-free envelope, including system metadata, roles, delimiters and assistant prefix, fits within that allowance. One UTF-8 byte per token upper-bounds byte-level BPE before merges. The runner reserves the full authorized input cap, plus 1,200 counted generation tokens, and reconciles usage separately. A live provider's private template or account metering requires separate evidence. [OpenAI Harmony format](https://developers.openai.com/cookbook/articles/openai-harmony) · [Byte-pair encoding](https://github.com/openai/tiktoken/blob/main/README.md#what-is-bpe-anyway)
+
 If the owner-managed B2 Emulator occupies port 8082, use the existing hosted integration job for evaluation-role cases. The disposable test role on port 8080 covers repository-level ranking checks.
 
 ## Verification and troubleshooting

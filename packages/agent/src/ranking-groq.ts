@@ -114,12 +114,11 @@ export function prepareGroqRankingAttemptV1(
   const wire = materializeRankingWireV1(input.rankingInputText);
   const inputTokens = profile.maxInputTokens;
   const combinedTokens = inputTokens + rankingGenerationLimitV1;
-  // The full POST includes the message text, schema and framing. Reserve the
-  // entire configured input upper bound for this controlled synthetic route.
+  // Reserve the entire configured cap for this controlled synthetic route.
   if (
     wire.captureBytes > 48 * 1024 ||
     wire.request.bodyBytes > 64 * 1024 ||
-    wire.request.bodyBytes > inputTokens ||
+    wire.inputTokenBound > inputTokens ||
     !Number.isSafeInteger(combinedTokens)
   ) {
     return {

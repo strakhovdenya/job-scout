@@ -13,6 +13,8 @@ import type { GroqRequestDescriptor } from './screening-transport/groq-contracts
 export const rankingAgentNameV1 = 'vacancy_ranker_v1';
 export const rankingModelV1 = 'openai/gpt-oss-120b';
 export const rankingGenerationLimitV1 = 1_200;
+// Headroom for the tool-free Harmony roles, delimiters and system metadata.
+const harmonyFramingBytes = 512;
 export const rankingAdkSchemaV1: ReturnType<typeof zodObjectToSchema> =
   zodObjectToSchema(
     z.object({
@@ -75,6 +77,15 @@ export function materializeRankingWireV1(userText: string) {
   const captureBytes = Buffer.byteLength(capture, 'utf8');
   const bodySha256 = digest(body);
   const bodyBytes = Buffer.byteLength(body, 'utf8');
+  const promptBytes =
+    Buffer.byteLength(rankingInstructionV1, 'utf8') +
+    Buffer.byteLength(userText, 'utf8') +
+    Buffer.byteLength(JSON.stringify(responseFormat), 'utf8');
+  // Byte-level BPE can only merge the bytes of this bounded synthetic prompt.
+  const inputTokenBound = Math.max(
+    bodyBytes,
+    promptBytes + harmonyFramingBytes,
+  );
   const origin = 'https://' + groqAuthority;
   const request: GroqRequestDescriptor = {
     method: 'POST',
@@ -93,7 +104,14 @@ export function materializeRankingWireV1(userText: string) {
       bodySha256,
     ]),
   };
-  return { capture, body, request, captureSha256, captureBytes };
+  return {
+    capture,
+    body,
+    request,
+    captureSha256,
+    captureBytes,
+    inputTokenBound,
+  };
 }
 
 export function reconstructRankingRequestV1(userText: string) {

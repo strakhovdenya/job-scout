@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { canonicalIngestionJson } from './ingestion/canonical-json.ts';
-import { screeningHash } from './screening/candidate-profile.ts';
+import {
+  safeScreeningText,
+  screeningHash,
+} from './screening/candidate-profile.ts';
 import { screeningPhysicalReceiptV3Schema } from './screening/decision-storage-v3.ts';
+import { screeningProjectedVacancySchema } from './screening/input.ts';
 import {
   screeningBoundSchema,
   screeningMeterSettlementSchema,
@@ -17,11 +21,33 @@ import {
   rankingResultSchema,
   rankingScoreSchema,
   rankingVersion,
+  safeRankingContent,
 } from './ranking.ts';
 
 const version = z.literal(rankingVersion);
 const id = screeningQuotaIdSchema;
 const localId = z.literal('p1');
+const rankingWireInputSchema = z.strictObject({
+  profile: z
+    .string()
+    .min(1)
+    .refine(
+      (text) =>
+        safeScreeningText(text, true) &&
+        !/[\r\ufeff]/u.test(text) &&
+        safeRankingContent(text),
+    ),
+  profileRefs: z
+    .string()
+    .regex(
+      /^(?:(?:direction|experience|rule):[a-z0-9][a-z0-9._-]{0,63}|skill:(?:[1-9]|[12][0-9]|3[0-2]))$/u,
+    )
+    .array()
+    .max(144),
+  vacancies: z.tuple([
+    screeningProjectedVacancySchema.safeExtend({ id: localId }),
+  ]),
+});
 
 export const rankingParticipantSchema = z.strictObject({
   identity: rankingAnalysisIdentitySchema,
@@ -131,28 +157,11 @@ export function validRankingInput(text: string, inputSha256: string): boolean {
   }
   try {
     const value: unknown = JSON.parse(text);
-    const wire = z.strictObject({
-      profile: z.string().min(1),
-      profileRefs: z.string().array().max(144),
-      vacancies: z.tuple([
-        z.strictObject({
-          id: localId,
-          coverage: z.enum(['full_as_supplied', 'excerpt_only', 'missing']),
-          segments: z
-            .object({
-              field: z.enum(['title', 'description']),
-              segmentId: z.string(),
-              text: z.string(),
-            })
-            .array()
-            .min(1)
-            .max(257),
-          facts: z.unknown().array().length(7),
-        }),
-      ]),
-    });
+    const parsed = rankingWireInputSchema.safeParse(value);
     return (
-      wire.safeParse(value).success && canonicalIngestionJson(value) === text
+      parsed.success &&
+      canonicalIngestionJson(value) === text &&
+      safeRankingContent(canonicalIngestionJson(parsed.data.vacancies))
     );
   } catch {
     return false;
