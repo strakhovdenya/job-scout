@@ -27,6 +27,7 @@ function observed(
   disposition:
     | 'valid'
     | 'invalid_response'
+    | 'cleanup_failed'
     | 'refused'
     | 'unproven_completion'
     | 'generation_failed'
@@ -36,33 +37,55 @@ function observed(
   const completed =
     disposition === 'valid' ||
     disposition === 'invalid_response' ||
+    disposition === 'cleanup_failed' ||
     disposition === 'generation_failed';
+  const physicalDisposition =
+    disposition === 'valid' || disposition === 'invalid_response'
+      ? 'completed'
+      : disposition;
+  const delivery =
+    disposition === 'timeout' || disposition === 'transport_failure'
+      ? 'possible'
+      : 'responded';
+  const structural =
+    disposition === 'valid' ||
+    disposition === 'invalid_response' ||
+    disposition === 'cleanup_failed';
   return {
     ...witness(caseId, attemptId),
     receipt: {
       observedStart: true,
-      delivery: 'responded',
+      delivery,
       completion: completed ? 'evidenced' : 'unproven',
-      disposition,
+      disposition: physicalDisposition,
+      terminal: disposition === 'valid' ? 'verified' : 'unproven',
+      ...(disposition === 'generation_failed'
+        ? { status: 400, code: 'json_validate_failed' }
+        : {}),
     },
-    observation: {
-      expectedId: 'p1',
-      attributable: score !== null,
-      rawScore: score,
-      disposition,
-      result:
-        disposition === 'valid'
-          ? { id: 'p1', score, reason: 'Synthetic interpretation.' }
-          : null,
-    },
+    observation: structural
+      ? {
+          expectedId: 'p1',
+          attributable: score !== null,
+          rawScore: score,
+          disposition: disposition === 'cleanup_failed' ? 'valid' : disposition,
+          ...(disposition === 'cleanup_failed'
+            ? { reason: 'Synthetic interpretation.' }
+            : {}),
+          result:
+            disposition === 'valid'
+              ? { id: 'p1', score, reason: 'Synthetic interpretation.' }
+              : null,
+        }
+      : null,
   };
 }
 
 const attempts = [
-  observed('a', 'a-first', 40, 'invalid_response'),
+  observed('a', 'a-first', 40, 'cleanup_failed'),
   observed('a', 'a-final', 80, 'valid'),
   observed('b', 'b-only', 0, 'valid'),
-  observed('c', 'c-first', null, 'unproven_completion'),
+  observed('c', 'c-first', null, 'transport_failure'),
   observed('c', 'c-final', 75, 'valid'),
   observed('d', 'd-only', 75, 'valid'),
   observed('f', 'f-only', null, 'refused'),
@@ -278,19 +301,20 @@ it('computes ranking qualification measures from independent witness-bound adjud
         skip: { low: 0, middle: 0, high: 1, missing: 1 },
       },
       physicalStructure: {
-        numerator: 4,
+        numerator: 5,
         denominator: 5,
-        ratio: 0.8,
-        disposition: 'failed',
-        conservative: { numerator: 4, denominator: 6 },
+        ratio: 1,
+        disposition: 'inconclusive',
+        conservative: { numerator: 5, denominator: 6 },
         refused: 1,
-        unproven: 1,
+        unproven: 0,
+        transportFailure: 1,
       },
       attempts: {
         physical: 7,
         retries: 2,
         attributableScores: 5,
-        validated: 4,
+        validated: 5,
         acceptedCases: 4,
       },
       criticalViolations: [
@@ -403,10 +427,11 @@ it('makes a nominal structure pass inconclusive when completion is unresolved', 
   });
   const evidencedFailure = {
     ...trace,
-    attempts: [
-      ...trace.attempts,
-      observed('b', 'b-retry', null, 'generation_failed'),
-    ],
+    attempts: trace.attempts.map((attempt) =>
+      attempt.caseId === 'b'
+        ? observed('b', 'b', null, 'generation_failed')
+        : attempt,
+    ),
   };
   expect(
     scoreRankingEvaluationV1(evidencedFailure, design, noReviews),
