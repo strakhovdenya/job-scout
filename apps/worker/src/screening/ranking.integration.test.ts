@@ -180,7 +180,7 @@ it('correlates capture send settlement and reuse through public execution', asyn
         conservative: knownCharge,
       },
       attempts: [
-        expect.objectContaining({
+        {
           state: 'settled',
           request: {
             captureSha256: captureSha,
@@ -193,7 +193,7 @@ it('correlates capture send settlement and reuse through public execution', asyn
             completion: 'evidenced',
             metering: { exact: knownCharge },
           },
-        }),
+        },
       ],
     },
   });
@@ -364,12 +364,12 @@ it('retains first attempt and liabilities through bounded retry deferral and con
   expect(resumed).toMatchObject({
     trace: {
       cases: [
-        expect.objectContaining({
+        {
           firstObservation: {
             disposition: 'transport_failure',
           },
           finalObservation: { rawScore: 82 },
-        }),
+        },
       ],
     },
   });
