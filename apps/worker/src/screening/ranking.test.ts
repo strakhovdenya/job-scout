@@ -51,6 +51,10 @@ function observed(
     disposition === 'valid' ||
     disposition === 'invalid_response' ||
     disposition === 'cleanup_failed';
+  const reason = 'Synthetic interpretation.';
+  const result = disposition === 'valid' ? { id: 'p1', score, reason } : null;
+  const structure = disposition === 'cleanup_failed' ? 'valid' : disposition;
+  const retainedReason = disposition === 'cleanup_failed' ? { reason } : {};
   return {
     ...witness(caseId, attemptId),
     receipt: {
@@ -68,14 +72,9 @@ function observed(
           expectedId: 'p1',
           attributable: score !== null,
           rawScore: score,
-          disposition: disposition === 'cleanup_failed' ? 'valid' : disposition,
-          ...(disposition === 'cleanup_failed'
-            ? { reason: 'Synthetic interpretation.' }
-            : {}),
-          result:
-            disposition === 'valid'
-              ? { id: 'p1', score, reason: 'Synthetic interpretation.' }
-              : null,
+          disposition: structure,
+          ...retainedReason,
+          result,
         }
       : null,
   };
