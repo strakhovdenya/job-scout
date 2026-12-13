@@ -124,7 +124,7 @@ it('renders the approved profile bytes and preserves evidence semantics', () => 
 it('uses the fixed empty labels and retains independent geographic rules', () => {
   const empty = prepared({
     ...example.profile,
-    directions: { primary: [], additional: [] },
+    directions: { primary: example.profile.directions.primary, additional: [] },
     experience: [],
     transferableSkills: [],
     work: {
@@ -149,6 +149,7 @@ it('uses the fixed empty labels and retains independent geographic rules', () =>
       '- No transferable skills supplied.',
       '',
       'Professional interests',
+      '- Primary direction backend: Build APIs, Maintain integrations. Associated technologies: Node.js, TypeScript. Context: HTTP services.',
       '',
       'Acceptable work locations',
       "- The profile's recorded work country is PL.",
@@ -168,7 +169,7 @@ it('uses the fixed empty labels and retains independent geographic rules', () =>
       '- No language preferences supplied.',
       '- No other soft preferences supplied.',
     ].join('\n'),
-    profileRefs: [],
+    profileRefs: ['direction:backend'],
   });
   const multiple = prepared({
     ...example.profile,
