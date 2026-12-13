@@ -647,7 +647,7 @@ it('reserves confirms and settles one attempted charge without unsupported credi
   const settlement = {
     ...attempt,
     operationId: 'settle-exact',
-    receipt: receipt(attempt.attemptId),
+    receipt: { ...receipt(attempt.attemptId), terminal: 'verified' },
     observation: observation('Backend work is relevant.', true),
     publicationAllowed: () => true,
   };
