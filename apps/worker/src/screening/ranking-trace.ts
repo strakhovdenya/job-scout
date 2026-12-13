@@ -46,6 +46,9 @@ export function projectAttempts(
     }) => {
       const observed = row.participations[ordinal - 1]?.observation;
       const accepted = row.accepted?.attemptId === id;
+      const observedReason = observed?.reason;
+      const reason =
+        observedReason === undefined ? {} : { reason: observedReason };
       const result =
         accepted && observed?.reason !== undefined && observed.rawScore !== null
           ? {
@@ -71,9 +74,7 @@ export function projectAttempts(
               attributable: observed.attributable,
               rawScore: observed.rawScore,
               disposition: observed.disposition,
-              ...(observed.reason === undefined
-                ? {}
-                : { reason: observed.reason }),
+              ...reason,
               result,
             }
           : null,
