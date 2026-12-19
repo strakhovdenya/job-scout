@@ -486,16 +486,16 @@ it('withholds an attributable reply when settlement cannot be confirmed and clos
 }, 90_000);
 
 it('bounds Gemini retry and defers outside verified eligibility', async () => {
-  let firstRateLimit = true;
+  let rateLimitAt: number | undefined;
   let mode: 'transient' | 'trusted' | 'untrusted' | 'invalid' | 'refused' =
     'transient';
-  const handled = await decisionsEvaluation((post) => {
+  const handled = await decisionsEvaluation((post): void => {
     const { response } = post;
     if (mode === 'transient') {
       response.writeHead(503);
       response.end('{}');
-    } else if (mode === 'trusted' && firstRateLimit) {
-      firstRateLimit = false;
+    } else if (mode === 'trusted' && rateLimitAt === undefined) {
+      rateLimitAt = handled.effects(timed).utcNow();
       response.writeHead(429, { 'Retry-After': '60' });
       response.end('{}');
     } else if (mode === 'untrusted') {
@@ -539,8 +539,14 @@ it('bounds Gemini retry and defers outside verified eligibility', async () => {
 
   mode = 'trusted';
   const timed = campaign('decisions-rate-limited');
-  const eligibleAt = handled.effects(timed).utcNow() + 60_000;
-  expect(await handled.run(timed)).toMatchObject({
+  const deferred = await handled.run(timed);
+  if (rateLimitAt === undefined) {
+    throw new Error(
+      'Expected the trusted 429 attempt: ' + JSON.stringify(deferred),
+    );
+  }
+  const eligibleAt = rateLimitAt + 60_000;
+  expect(deferred).toMatchObject({
     kind: 'completed',
     trace: {
       metrics: { observedStarts: 1, additionalAttempts: 0 },

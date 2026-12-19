@@ -73,6 +73,7 @@ const final = observed('recovered', 'final', 3.75, 'valid');
 const middle = observed('middle', 'only', 3.74609375, 'valid');
 const unresolved = observed('unresolved', 'first', null, 'transport_failure');
 const critical = observed('critical', 'only', 0, 'valid');
+const falseHigh = observed('lower-priority', 'only', 4, 'valid');
 const trace = {
   ...provenance,
   cases: [
@@ -106,8 +107,14 @@ const trace = {
       firstAttemptId: null,
       acceptedAttemptId: null,
     },
+    {
+      caseId: falseHigh.caseId,
+      disposition: 'ranked',
+      firstAttemptId: falseHigh.attemptId,
+      acceptedAttemptId: falseHigh.attemptId,
+    },
   ],
-  attempts: [first, final, middle, unresolved, critical],
+  attempts: [first, final, middle, unresolved, critical, falseHigh],
 };
 const reference = {
   ...provenance,
@@ -139,6 +146,12 @@ const reference = {
     {
       caseId: 'untouched',
       stratum: 'maybe',
+      criticalLow: false,
+      requirements: [],
+    },
+    {
+      caseId: falseHigh.caseId,
+      stratum: 'skip',
       criticalLow: false,
       requirements: [],
     },
@@ -260,11 +273,11 @@ it('separates Gemini execution admission from independent scoring', async () => 
   expect(score(trace, reference, adjudication)).toMatchObject({
     kind: 'scored',
     metrics: {
-      finalCompleteness: { numerator: 3, denominator: 5 },
+      finalCompleteness: { numerator: 4, denominator: 6 },
       finalFalseLow: { numerator: 1, denominator: 5 },
       criticalLows: ['critical'],
       highPriorityRecall: { numerator: 1, denominator: 3 },
-      highPriorityPrecision: { numerator: 1, denominator: 1 },
+      highPriorityPrecision: { numerator: 1, denominator: 2 },
       pairAgreement: { numerator: 1, denominator: 2 },
       firstFalseLow: {
         raw: { numerator: 2, denominator: 4 },
@@ -275,19 +288,19 @@ it('separates Gemini execution admission from independent scoring', async () => 
         first: { numerator: 1, denominator: 4 },
         final: { numerator: 1, denominator: 4 },
       },
-      supportedFinalReasons: { numerator: 1, denominator: 5 },
-      scoreDistribution: { low: 1, middle: 1, high: 1 },
+      supportedFinalReasons: { numerator: 1, denominator: 6 },
+      scoreDistribution: { low: 1, middle: 1, high: 2 },
       physicalStructure: {
-        numerator: 3,
-        denominator: 4,
-        conservative: { numerator: 3, denominator: 5 },
+        numerator: 4,
+        denominator: 5,
+        conservative: { numerator: 4, denominator: 6 },
       },
       attempts: {
-        physical: 5,
+        physical: 6,
         retries: 1,
-        attributableScores: 4,
-        validated: 3,
-        acceptedCases: 3,
+        attributableScores: 5,
+        validated: 4,
+        acceptedCases: 4,
       },
       criticalViolations: [
         { caseId: 'critical', attemptId: critical.attemptId, stage: 'first' },
@@ -309,8 +322,8 @@ it('gives duplicate or foreign decision evidence no credit', () => {
   expect(score(doubled, reference, adjudication)).toMatchObject({
     kind: 'scored',
     metrics: {
-      finalCompleteness: { numerator: 2, denominator: 5 },
-      attempts: { physical: 4, acceptedCases: 2 },
+      finalCompleteness: { numerator: 3, denominator: 6 },
+      attempts: { physical: 5, acceptedCases: 3 },
     },
   });
   const reviews = {
@@ -319,7 +332,7 @@ it('gives duplicate or foreign decision evidence no credit', () => {
   };
   expect(score(trace, reference, reviews)).toMatchObject({
     kind: 'scored',
-    metrics: { supportedFinalReasons: { numerator: 0, denominator: 5 } },
+    metrics: { supportedFinalReasons: { numerator: 0, denominator: 6 } },
   });
   expect(
     score(

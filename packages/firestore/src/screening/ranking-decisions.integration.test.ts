@@ -390,7 +390,7 @@ const acceptedResult = {
   reason: 'experience_gap',
   excerpt: { choice: 'sentence_2', span: [1, 49, 80] },
 };
-function receipt(id: string, metering: unknown, terminal = 'verified') {
+function receipt(id: string, metering: unknown) {
   return {
     delivery: 'responded',
     observedStart: true,
@@ -398,7 +398,7 @@ function receipt(id: string, metering: unknown, terminal = 'verified') {
     envelope: 'attributable',
     disposition: 'completed',
     status: 200,
-    terminal,
+    terminal: 'verified',
     receiptDigest: sha('synthetic reply ' + id),
     metering,
   };
@@ -531,6 +531,7 @@ it('charges Gemini attempts against verified scope and usage', async () => {
       debit: 9000,
     },
   ]) {
+    env.advance(1_000);
     const next = work(scenario.id);
     expect(
       await register(env.repo, lease, next, 'register-' + scenario.id),
@@ -556,16 +557,23 @@ it('charges Gemini attempts against verified scope and usage', async () => {
       },
     });
   }
-  const extra = work('exhausted');
+  env.advance(1_000);
+  expect(await env.balance()).toEqual({
+    rpm: 1,
+    rpd: 1,
+    tpm: 254_063,
+    'combined-grant': 254_063,
+  });
+  const extra = work('after-overrun');
   expect(
     await register(env.repo, lease, extra, 'register-extra'),
   ).toMatchObject({ kind: 'confirmed' });
   expect(
     await call(env.repo, 'claimAndReserve', {
       ...reservation(lease, extra),
-      operationId: 'no-more-headroom',
+      operationId: 'closed-after-overrun',
     }),
-  ).toMatchObject({ kind: 'refused' });
+  ).toMatchObject({ kind: 'refused', reason: 'quota_exhausted' });
   expect((await env.db.collection('screeningAttempts').get()).size).toBe(4);
 });
 
@@ -648,16 +656,23 @@ it('reconstructs the exact request within durable record limits', async () => {
       await call(env.repo, 'settleAttempt', {
         ...attempt,
         operationId: 'settle-' + String(ordinal),
-        receipt: receipt(
-          attempt.attemptId,
-          reliable,
-          final ? 'verified' : 'unproven',
-        ),
-        observation: {
-          ...invalidAnswer,
-          disposition: 'valid',
-          result: final ? acceptedResult : null,
-        },
+        receipt: final
+          ? receipt(attempt.attemptId, reliable)
+          : {
+              ...receipt(attempt.attemptId, {
+                kind: 'absent',
+                exact: {},
+                lowerBound: {},
+                unrepresentable: [],
+              }),
+              completion: 'unproven',
+              disposition: 'transport_failure',
+              status: 503,
+              terminal: 'unproven',
+            },
+        observation: final
+          ? { ...invalidAnswer, disposition: 'valid', result: acceptedResult }
+          : null,
         publicationAllowed: () => final,
       }),
     ).toMatchObject({
