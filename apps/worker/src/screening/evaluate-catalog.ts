@@ -2,7 +2,11 @@ import { constants, type BigIntStats } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { candidateProfileSchema, isScreeningData } from '@job-scout/core';
+import {
+  candidateProfileSchema,
+  isScreeningData,
+  rankingDecisionsVersion,
+} from '@job-scout/core';
 import type { z } from 'zod';
 
 interface CatalogWindow {
@@ -171,16 +175,17 @@ export async function loadDurableScreeningInputs(
 export async function loadRankingEvaluationInputs(
   time: CatalogWindow,
   root = fixedCheckout,
+  schemaVersion: 'ranking-v1' | typeof rankingDecisionsVersion = 'ranking-v1',
 ) {
-  const { rankingEvaluationInputsSchema } =
+  const { rankingEvaluationInputsSchema, decisionsEvaluationInputsSchema } =
     await import('./evaluation-catalog-contracts.ts');
   const read = openCatalog(root, time);
   const profile = await read('profile.json', 64 * KiB, candidateProfileSchema);
-  const inputs = await read(
-    'ranking-v1.inputs.json',
-    4 * MiB,
-    rankingEvaluationInputsSchema,
-  );
+  const file = schemaVersion + '.inputs.json';
+  const inputs =
+    schemaVersion === rankingDecisionsVersion
+      ? await read(file, 4 * MiB, decisionsEvaluationInputsSchema)
+      : await read(file, 4 * MiB, rankingEvaluationInputsSchema);
   return { profile, inputs };
 }
 

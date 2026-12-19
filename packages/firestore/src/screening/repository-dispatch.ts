@@ -1,12 +1,14 @@
 import {
+  rankingDecisionsVersion,
   screeningAttemptSchema as attemptSchema,
   hashIngestionJson,
   screeningRequestDigestSchema,
 } from '@job-scout/core';
 import { meterFingerprint, windowCutoff } from './allowance.ts';
-import type { RankingAuthorize } from './contracts.ts';
+import type { DecisionsAuthorize, RankingAuthorize } from './contracts.ts';
 import type { RankingProof } from '@job-scout/core';
 import type { RankingOperations } from './ranking-repository.ts';
+import type { DecisionsProof } from './ranking-decisions-records.ts';
 import type {
   ScreeningAttempt,
   ScreeningAuthorizeV3,
@@ -63,6 +65,9 @@ export function createDispatchOperations(
   } = records;
 
   function markDispatchAuthorized(
+    input: DecisionsAuthorize,
+  ): Promise<ScreeningMutation<DecisionsProof>>;
+  function markDispatchAuthorized(
     input: RankingAuthorize,
   ): Promise<ScreeningMutation<RankingProof>>;
   function markDispatchAuthorized(
@@ -75,11 +80,17 @@ export function createDispatchOperations(
     input:
       | Parameters<ScreeningRepository['markDispatchAuthorized']>[0]
       | ScreeningAuthorizeV3
-      | RankingAuthorize,
+      | RankingAuthorize
+      | DecisionsAuthorize,
   ): Promise<
-    ScreeningMutation<ScreeningAttempt | ScreeningProofV3 | RankingProof>
+    ScreeningMutation<
+      ScreeningAttempt | ScreeningProofV3 | RankingProof | DecisionsProof
+    >
   > {
-    if (input.schemaVersion === 'ranking-v1') {
+    if (
+      input.schemaVersion === 'ranking-v1' ||
+      input.schemaVersion === rankingDecisionsVersion
+    ) {
       return ranking.authorize(input);
     }
     if (input.schemaVersion === 3) {
@@ -154,7 +165,10 @@ export function createDispatchOperations(
   async function confirmDispatch(
     input: Parameters<ScreeningRepository['confirmDispatch']>[0],
   ) {
-    if (input.schemaVersion === 'ranking-v1') {
+    if (
+      input.schemaVersion === 'ranking-v1' ||
+      input.schemaVersion === rankingDecisionsVersion
+    ) {
       return ranking.confirm(input);
     }
     if (input.schemaVersion === 3) {

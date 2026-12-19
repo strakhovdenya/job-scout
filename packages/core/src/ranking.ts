@@ -32,24 +32,24 @@ export const rankingPins = Object.freeze({
   compatibility: 'ranking-exact-compatibility-v1',
 } as const);
 
-const ownership = {
+export const rankingOwnership = {
   datasetId: z.uuid(),
   campaignId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/u),
   caseId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/u),
 };
-const rankingVacancySchema = z
+export const rankingVacancySchema = z
   .unknown()
   .refine((value) => isScreeningData(value, 16, true))
   .pipe(
     z.strictObject({
-      ...ownership,
+      ...rankingOwnership,
       observation: vacancyObservationSchema,
       revision: screeningInt.min(1),
     }),
   );
 
 export const rankingInputIdentitySchema = z.strictObject({
-  ...ownership,
+  ...rankingOwnership,
   revision: screeningInt.min(1),
   provenance: screeningHash,
   profile: candidateProfileIdentitySchema,

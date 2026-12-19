@@ -1,4 +1,5 @@
 import {
+  rankingDecisionsVersion,
   emptyScreeningCharge,
   screeningObservationV3Schema,
   screeningPhysicalReceiptV3Schema,
@@ -43,9 +44,10 @@ import {
 } from './transactions.ts';
 
 import { groupRetryScope } from './repository-eligibility.ts';
-import type { RankingSettle } from './contracts.ts';
+import type { DecisionsSettle, RankingSettle } from './contracts.ts';
 import type { RankingProof } from '@job-scout/core';
 import type { RankingOperations } from './ranking-repository.ts';
+import type { DecisionsProof } from './ranking-decisions-records.ts';
 import {
   attemptDocument,
   workView,
@@ -82,6 +84,9 @@ export function createSettlementOperations(
   } = records;
 
   function settleAttempt(
+    input: DecisionsSettle,
+  ): Promise<ScreeningMutation<DecisionsProof>>;
+  function settleAttempt(
     input: RankingSettle,
   ): Promise<ScreeningMutation<RankingProof>>;
   function settleAttempt(
@@ -94,11 +99,17 @@ export function createSettlementOperations(
     input:
       | Parameters<ScreeningRepository['settleAttempt']>[0]
       | ScreeningSettleV3
-      | RankingSettle,
+      | RankingSettle
+      | DecisionsSettle,
   ): Promise<
-    ScreeningMutation<ScreeningWorkRow | ScreeningProofV3 | RankingProof>
+    ScreeningMutation<
+      ScreeningWorkRow | ScreeningProofV3 | RankingProof | DecisionsProof
+    >
   > {
-    if (input.schemaVersion === 'ranking-v1') {
+    if (
+      input.schemaVersion === 'ranking-v1' ||
+      input.schemaVersion === rankingDecisionsVersion
+    ) {
       return ranking.settle(input);
     }
     if (input.schemaVersion === 3) {
@@ -354,7 +365,10 @@ export function createSettlementOperations(
     if (!claim || !active) {
       return command;
     }
-    if (claim.schemaVersion === 'ranking-v1') {
+    if (
+      claim.schemaVersion === 'ranking-v1' ||
+      claim.schemaVersion === rankingDecisionsVersion
+    ) {
       return ranking.abandon(tx, owner, claim.attemptId, utc, command);
     }
     if (claim.schemaVersion === 3) {

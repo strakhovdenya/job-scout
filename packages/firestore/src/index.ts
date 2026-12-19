@@ -10,6 +10,8 @@ export * from './seed.ts';
 export {
   createScreeningRepository,
   type RankingAttemptRef,
+  type DecisionsAttemptRef,
+  type DecisionsCaseReadback,
   type RankingCaseReadback,
   type RankingRequestWitness,
   type ScreeningAttempt,

@@ -1,3 +1,4 @@
+import { rankingDecisionsVersion } from '@job-scout/core';
 import { runEvaluationCli } from './durable/cli.ts';
 import { aggregateDurableV3 } from './durable/trace.ts';
 
@@ -26,7 +27,8 @@ try {
     diagnostic = { status: result.kind, reason: result.reason };
   } else if (
     'schemaVersion' in result.trace &&
-    result.trace.schemaVersion === 'ranking-v1'
+    (result.trace.schemaVersion === 'ranking-v1' ||
+      result.trace.schemaVersion === rankingDecisionsVersion)
   ) {
     diagnostic = {
       status: result.kind,

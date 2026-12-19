@@ -1,5 +1,8 @@
 import {
   emptyScreeningCharge,
+  rankingDecisionsMeterBindingSchema,
+  rankingDecisionsAllowanceSchema,
+  rankingDecisionsVersion,
   screeningAllowanceSchema,
   screeningBoundSchema,
   screeningQuotaIdSchema,
@@ -180,7 +183,20 @@ export function createCommandOperations(
   async function recoverAllowance(
     input: Parameters<ScreeningRepository['recoverAllowance']>[0],
   ) {
-    const parsed = screeningAllowanceSchema.safeParse(input.allowance);
+    const decisions = input.schemaVersion === rankingDecisionsVersion;
+    const parsed = (
+      decisions ? rankingDecisionsAllowanceSchema : screeningAllowanceSchema
+    ).safeParse(input.allowance);
+    const binding = rankingDecisionsMeterBindingSchema.safeParse(
+      input.meterBinding,
+    );
+    if (
+      decisions !== binding.success ||
+      (!decisions &&
+        (input.meterBinding !== undefined || input.schemaVersion !== undefined))
+    ) {
+      return { kind: 'refused', reason: 'unverified_allowance' } as const;
+    }
     if (!parsed.success || !(await operations.verify(input.verify))) {
       return { kind: 'refused', reason: 'unverified_allowance' } as const;
     }
@@ -188,7 +204,7 @@ export function createCommandOperations(
     const result = await operations.mutate(
       'recover',
       input.operationId,
-      allowance,
+      binding.success ? { allowance, meterBinding: binding.data } : allowance,
       emptySchema,
       async (tx) => {
         const utc = utcNow();
@@ -199,6 +215,7 @@ export function createCommandOperations(
           owner?.claimed ||
           (value.success &&
             (value.data.datasetId !== datasetId ||
+              !same(value.data.meterBinding ?? null, binding.data ?? null) ||
               value.data.lastUtc > utc ||
               value.data.allowance.generation === allowance.generation ||
               !preservesLocalAuthorization(value.data.allowance, allowance) ||
@@ -217,6 +234,7 @@ export function createCommandOperations(
           recovery: continuity,
           lastUtc: utc,
           closed: false,
+          ...(binding.success ? { meterBinding: binding.data } : {}),
         });
         return null;
       },

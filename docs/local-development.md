@@ -310,6 +310,39 @@ For controlled-offline admission, the input token floor is the greater of the PO
 
 If the owner-managed B2 Emulator occupies port 8082, use the existing hosted integration job for evaluation-role cases. The disposable test role on port 8080 covers repository-level ranking checks.
 
+### Gemini Decision 2 Variant B
+
+The same command accepts a private `ranking-gemini-decisions-v1` manifest in a
+controlled-offline evaluation environment. Supply a disposable evaluation store,
+a test CA and loopback TLS listener, and the synthetic catalog files
+`fixtures/screening/profile.json` and
+`fixtures/screening/ranking-gemini-decisions-v1.inputs.json`. Bind the exact catalog
+and profile digests, revision 8 pins, Gemini Decisions model and endpoint, and
+the capability's synthetic project, scope and ledger generation. Enroll the
+verified synthetic allowance through `recoverAllowance` before invoking the CLI.
+The evaluation fixture builds these inputs and the integration test invokes both
+the source and emitted CLI. [Campaign fixture](../apps/worker/src/screening/test-fixtures/ranking-decisions/campaign.ts) ·
+[Integration test](../apps/worker/src/screening/ranking-decisions.integration.test.ts)
+
+The adapter connects only to the loopback listener. It sends one exact JSON POST
+per confirmed permit using the test credential. Each reservation counts the POST
+bytes plus 762 input units and zero generation units. The journal stores one
+canonical input with sentence offsets and checks the request witness on readback.
+An accepted compatible result reuses the saved rank with zero new requests. The
+CLI prints aggregate execution counts and usage. Independent scoring takes the
+trace, registered reference cases and attempt-bound reviews separately.
+
+Use the existing hosted integration job for evaluation-role tests while the
+owner-managed B2 service occupies port 8082. Run the repository cases against the
+disposable fixture Emulator on port 8080.
+
+```sh
+pnpm exec vitest run --project integration packages/firestore/src/screening/ranking-decisions.integration.test.ts
+```
+
+The controlled entry is limited to synthetic inputs and offline transport. Formal
+qualification and real-use activation require their separate approvals.
+
 ## Verification and troubleshooting
 
 ```sh

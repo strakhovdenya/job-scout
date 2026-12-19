@@ -1,4 +1,7 @@
 import type {
+  DecisionsAttempt,
+  DecisionsProof,
+  DecisionsWorkRow,
   RankingAttempt,
   RankingIdentity,
   RankingProof,
@@ -6,6 +9,13 @@ import type {
   RankingRequestWitness,
   RankingSettlementObservation,
   RankingWorkRow,
+  RankingDecisionsIdentity,
+  RankingDecisionsMeterBinding,
+  RankingDecisionsRequest,
+  RankingDecisionsSpanMap,
+  rankingDecisionsVersion,
+  RankingDecisionsObservation,
+  RankingDecisionsReceipt,
   rankingVersion,
 } from '@job-scout/core';
 import type {
@@ -272,6 +282,54 @@ export type RankingCaseReadback = RankingWorkRow & {
   readonly eligibleAtMs: number | null;
 };
 
+export interface DecisionsRead {
+  readonly schemaVersion: typeof rankingDecisionsVersion;
+  readonly identity: RankingDecisionsIdentity;
+  readonly forLogicalCommand?: string;
+}
+export type DecisionsRegister = ScreeningMutationInput &
+  Omit<DecisionsRead, 'forLogicalCommand'> & {
+    readonly rankingInputText: string;
+    readonly spanMap: RankingDecisionsSpanMap;
+  };
+export interface DecisionsBinding {
+  readonly schemaVersion: typeof rankingDecisionsVersion;
+  readonly participant: {
+    readonly identity: RankingDecisionsIdentity;
+    readonly localId: 'p1';
+  };
+  readonly request: RankingDecisionsRequest;
+}
+export type DecisionsReserve = ScreeningMutationInput &
+  DecisionsBinding &
+  Pick<RankingReserve, 'scopeId' | 'ledgerGeneration' | 'charge'> & {
+    readonly meterBinding: RankingDecisionsMeterBinding;
+  };
+export type DecisionsAttemptRef = DecisionsBinding & {
+  readonly attemptId: string;
+};
+export type DecisionsAuthorize = ScreeningMutationInput &
+  DecisionsAttemptRef &
+  Pick<RankingAuthorize, 'deadlineMs' | 'expectedCharge'>;
+export type DecisionsConfirm = DecisionsAttemptRef &
+  Pick<
+    RankingConfirm,
+    'lease' | 'scopeId' | 'ledgerGeneration' | 'deadlineMs' | 'expectedCharge'
+  > & {
+    readonly meterBinding: RankingDecisionsMeterBinding;
+  };
+export type DecisionsSettle = ScreeningMutationInput &
+  DecisionsAttemptRef & {
+    readonly receipt: RankingDecisionsReceipt;
+    readonly observation: RankingDecisionsObservation | null;
+    readonly publicationAllowed?: () => boolean;
+  };
+export type DecisionsCaseReadback = Omit<DecisionsWorkRow, 'sentenceSpans'> & {
+  readonly spanMap: RankingDecisionsSpanMap;
+  readonly attempts: readonly DecisionsAttempt[];
+  readonly eligibleAtMs: number | null;
+};
+
 export interface ScreeningRepository {
   acquire(input: {
     readonly operationId: string;
@@ -284,8 +342,13 @@ export interface ScreeningRepository {
     readonly operationId: string;
     readonly allowance: ScreeningAllowance;
     readonly verify: () => Promise<boolean>;
+    readonly schemaVersion?: string;
+    readonly meterBinding?: unknown;
   }): Promise<ScreeningMutation>;
   readAllowance(scopeId: string): Promise<ScreeningAllowance | null>;
+  registerWork(
+    input: DecisionsRegister,
+  ): Promise<ScreeningMutation<DecisionsProof>>;
   registerWork(
     input: RankingRegister,
   ): Promise<ScreeningMutation<RankingProof>>;
@@ -298,6 +361,7 @@ export interface ScreeningRepository {
     },
   ): Promise<ScreeningMutation<ScreeningWorkRow>>;
   readCase(identity: RankingRead): Promise<RankingCaseReadback | null>;
+  readCase(identity: DecisionsRead): Promise<DecisionsCaseReadback | null>;
   readCase(identity: ScreeningReadCaseV3): Promise<ScreeningWorkRowV3 | null>;
   readCase(
     identity: Pick<ScreeningWorkIdentity, 'campaignId' | 'caseId'> & {
@@ -307,6 +371,9 @@ export interface ScreeningRepository {
   readAttempt(
     identity: ScreeningAttemptIdentityV3,
   ): Promise<ScreeningAttemptV3 | null>;
+  claimAndReserve(
+    input: DecisionsReserve,
+  ): Promise<ScreeningMutation<DecisionsProof>>;
   claimAndReserve(
     input: RankingReserve,
   ): Promise<ScreeningMutation<RankingProof>>;
@@ -326,6 +393,9 @@ export interface ScreeningRepository {
     },
   ): Promise<ScreeningMutation<ScreeningAttempt>>;
   markDispatchAuthorized(
+    input: DecisionsAuthorize,
+  ): Promise<ScreeningMutation<DecisionsProof>>;
+  markDispatchAuthorized(
     input: RankingAuthorize,
   ): Promise<ScreeningMutation<RankingProof>>;
   markDispatchAuthorized(
@@ -342,6 +412,7 @@ export interface ScreeningRepository {
     input:
       | ScreeningConfirmV3
       | RankingConfirm
+      | DecisionsConfirm
       | {
           readonly schemaVersion?: never;
           readonly lease: ScreeningLease;
@@ -353,6 +424,9 @@ export interface ScreeningRepository {
         },
   ): Promise<boolean>;
   settleAttempt(input: RankingSettle): Promise<ScreeningMutation<RankingProof>>;
+  settleAttempt(
+    input: DecisionsSettle,
+  ): Promise<ScreeningMutation<DecisionsProof>>;
   settleAttempt(
     input: ScreeningSettleV3,
   ): Promise<ScreeningMutation<ScreeningProofV3>>;

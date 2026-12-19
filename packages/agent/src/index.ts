@@ -62,3 +62,8 @@ export {
 } from './groq-model-v3.ts';
 export { screeningInstructionVersionV3 } from './screening-request-v3.ts';
 export * from './ranking-groq.ts';
+export { decodeRankingDecisionsResponseV1 } from './ranking-decisions-response.ts';
+export {
+  prepareRankingDecisionsAttemptV1,
+  runRankingDecisionsAttemptV1,
+} from './ranking-decisions.ts';

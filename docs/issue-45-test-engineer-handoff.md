@@ -159,6 +159,16 @@ from the original baseline. All eleven replacement blobs matched the index and u
 checkout, and the nine unaffected blobs matched the original baseline. The existing hosted
 RED remains the integration baseline.
 
+After restoring the partial adapter, the same focused integration command passed
+its selected case. The controlled listener received one physical POST with the
+captured loopback address, and the stale permit and forged witness produced zero
+additional POSTs.
+
+The owner also approved the two narrow Worker wiring edits in
+`apps/worker/src/screening/durable/cli.ts` and
+`apps/worker/src/screening/durable/execute.ts` for Gemini to reuse the existing
+store verifier and lease lifecycle.
+
 Review the candidate names and shapes for the new package-root preparation/decoder exports
 and scorer, the manifest's route and meter binding, and the schema-versioned synthetic
 catalog filename. The plan pins the behavioral and versioned wire contracts. The tests
@@ -169,3 +179,34 @@ match across the candidate commit, index and unfiltered checkout. The base-to-ca
 contains only additions under approved paths. The local Issue #43 ref resolves to
 `a24f0cda2621f5e7b2386193a476fec6d8dbbab1`. The disposable 8080 service was stopped after
 the checks. All test execution used offline synthetic fixtures.
+
+## Implementation Engineer review
+
+- AC-1 and AC-2 use the approved renderer, Node sentence segmenter and literal ordered
+  template. Core reconstructs the same body for both the Agent and Firestore. The Agent
+  writes the body only after verified loopback TLS and a current one-use authorization.
+- AC-3 keeps answer validation, attributable priority, refusal and metering distinct.
+  The bounded JSON scanner detects duplicate escaped keys before conversion. Exact
+  request binding and finite probability checks justify the scanner and verifier.
+- AC-4 through AC-7 extend the existing fenced singleton repository and quota ledger.
+  Gemini's compact work stores the canonical input once. Firestore persists span fields
+  as objects because nested arrays are unsupported, and readback restores the exact
+  tuples. Contradictory Gemini usage keeps the reserve and any credible excess. A
+  credible overrun closes the bound allowance. Reuse and settlement read the original
+  journal and proof.
+- AC-8 and TR-1 use the existing lease and CLI entry points. Gemini validates its
+  catalog, project meter and capability before dispatch. Independent scoring uses
+  unrounded priorities and counts missing, duplicate and foreign evidence conservatively.
+
+The GREEN-to-REFACTOR pass shared the existing singleton pacing calculation across both
+routes, retaining each provider's concrete dispatch and settlement contracts. It also
+restricted Gemini retry timing to one observed header and kept metering evidence from
+attributable refusals separate from their structural outcome. Versioned records, exact
+request witnesses and the duplicate-key scanner address different failure modes. The
+implementation uses the existing collections, build configuration and CI workflow.
+
+The focused unit run passed 37 tests. The standalone synthetic HTTPS case passed,
+with seven evaluation-role cases excluded by name. The disposable port 8080 repository
+run passed 73 tests in nine files. The hosted integration job owns the evaluation-role
+and source/emitted CLI cases. Local Worker bootstrap passed with an explicit synthetic
+environment and the disposable Emulator.

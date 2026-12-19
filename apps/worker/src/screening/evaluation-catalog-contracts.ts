@@ -3,6 +3,7 @@ import {
   screeningScriptSchema,
   type ScreeningScriptV1,
 } from '@job-scout/agent';
+import { rankingDecisionsVersion } from '@job-scout/core';
 import {
   canonicalIngestionJson,
   hashIngestionJson,
@@ -178,20 +179,26 @@ export const evaluationInputsSchema = plainDocument(
     }),
 );
 
+const rankingEvaluationInputs = z.strictObject({
+  schemaVersion: z.literal('ranking-v1'),
+  cohort: z.literal('synthetic'),
+  revision: screeningId,
+  asOf: ingestionInstantSchema,
+  cases: caseRows(
+    z.strictObject({
+      caseId: screeningId,
+      vacancy: screeningVacancyInputSchema.refine((value) =>
+        synthetic(value, true),
+      ),
+    }),
+  ).min(1),
+});
 export const rankingEvaluationInputsSchema = plainDocument(
-  z.strictObject({
-    schemaVersion: z.literal('ranking-v1'),
-    cohort: z.literal('synthetic'),
-    revision: screeningId,
-    asOf: ingestionInstantSchema,
-    cases: caseRows(
-      z.strictObject({
-        caseId: screeningId,
-        vacancy: screeningVacancyInputSchema.refine((value) =>
-          synthetic(value, true),
-        ),
-      }),
-    ).min(1),
+  rankingEvaluationInputs,
+);
+export const decisionsEvaluationInputsSchema = plainDocument(
+  rankingEvaluationInputs.extend({
+    schemaVersion: z.literal(rankingDecisionsVersion),
   }),
 );
 
