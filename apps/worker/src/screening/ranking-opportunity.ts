@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
   runGroqRankingAttemptV1,
+  type GroqRankingAttemptV1,
   type PreparedGroqRankingAttemptV1,
 } from '@job-scout/agent';
 import {
   rankingVersion,
+  type ScreeningAllowance,
   type RankingAnalysisIdentityV1,
 } from '@job-scout/core';
 import type {
@@ -46,32 +48,29 @@ export interface RankingWindow {
   ) => Promise<boolean>;
 }
 
-export async function executeRankingOpportunity(
-  work: RankingWork,
-  capability: RankingCapability,
-  repository: ScreeningRepository,
-  lease: ScreeningLease,
-  effects: RankingEffects,
-  window: RankingWindow,
-) {
-  const { identity, request, prepared, row } = work;
-  const { scopeId, ledgerGeneration } = capability;
+type RankingPacing =
+  | { kind: 'ready'; allowanceUntilMs: number; due: number; deadline: number }
+  | { kind: 'deferred'; nextEligibleAtMs?: number };
+
+export async function rankingDispatchWindow(
+  balance: ScreeningAllowance,
+  eligibleAtMs: number,
+  capabilityExpiresAtMs: number,
+  effects: Pick<RankingEffects, 'now' | 'utcNow' | 'signal' | 'wait'>,
+  window: Pick<RankingWindow, 'cutoff' | 'current'>,
+): Promise<RankingPacing> {
   const { now, utcNow, signal } = effects;
-  const balance = await repository.readAllowance(scopeId);
-  if (balance?.generation !== ledgerGeneration || row.eligibleAtMs === null) {
-    return { reason: 'deferred' } as const;
-  }
   const allowanceUntilMs = Math.min(
-    capability.expiresAtMs,
+    capabilityExpiresAtMs,
     ...balance.meters.map(({ endsAtMs }) => endsAtMs),
   );
-  const due = Math.max(row.eligibleAtMs, balance.nextEligibleAtMs);
+  const due = Math.max(eligibleAtMs, balance.nextEligibleAtMs);
   const delay = Math.max(0, due - utcNow());
   if (!window.current() || due >= allowanceUntilMs) {
-    return { reason: 'deferred' } as const;
+    return { kind: 'deferred' };
   }
   if (delay > 1_000 || now() + delay >= window.cutoff) {
-    return { reason: 'deferred', nextEligibleAtMs: due } as const;
+    return { kind: 'deferred', nextEligibleAtMs: due };
   }
   if (delay > 0) {
     await boundedEffect(
@@ -86,6 +85,45 @@ export async function executeRankingOpportunity(
     now() + 30_000,
     now() + allowanceUntilMs - utc,
   );
+  return { kind: 'ready', allowanceUntilMs, due, deadline };
+}
+
+type RankingOpportunity =
+  | {
+      reason: UnrankedReason;
+      nextEligibleAtMs?: number;
+      attemptId?: string;
+      response?: GroqRankingAttemptV1 | null;
+    }
+  | (GroqRankingAttemptV1 & { attemptId: string; allowanceUntilMs: number });
+
+export async function executeRankingOpportunity(
+  work: RankingWork,
+  capability: RankingCapability,
+  repository: ScreeningRepository,
+  lease: ScreeningLease,
+  effects: RankingEffects,
+  window: RankingWindow,
+): Promise<RankingOpportunity> {
+  const { identity, request, prepared, row } = work;
+  const { scopeId, ledgerGeneration } = capability;
+  const { now, utcNow, signal } = effects;
+  const balance = await repository.readAllowance(scopeId);
+  if (balance?.generation !== ledgerGeneration || row.eligibleAtMs === null) {
+    return { reason: 'deferred' } as const;
+  }
+  const timing = await rankingDispatchWindow(
+    balance,
+    row.eligibleAtMs,
+    capability.expiresAtMs,
+    effects,
+    window,
+  );
+  if (timing.kind === 'deferred') {
+    const { kind: _deferred, ...next } = timing;
+    return { reason: 'deferred', ...next };
+  }
+  const { allowanceUntilMs, due, deadline } = timing;
   if (deadline <= now() || !(await window.verify(identity, deadline))) {
     return { reason: 'stale_analysis' } as const;
   }

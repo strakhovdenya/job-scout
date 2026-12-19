@@ -8,6 +8,7 @@ import {
 } from '@job-scout/agent';
 import {
   hashIngestionJson,
+  rankingDecisionsVersion,
   prepareScreeningBasis,
   type ScreeningBasisV1,
 } from '@job-scout/core';
@@ -32,6 +33,10 @@ import {
 import { executeGroupCampaign } from './group-execution.ts';
 import { buildDurableTrace } from './trace.ts';
 import type { admitRanking, RankingRun } from '../ranking-evaluation.ts';
+import type {
+  admitDecisions,
+  DecisionsRun,
+} from '../ranking-decisions-evaluation.ts';
 import type {
   DurableScreeningCommand,
   DurableScreeningCommandV3,
@@ -438,8 +443,10 @@ export async function withEvaluationRepository<
   A extends
     | Admission
     | NonNullable<Awaited<ReturnType<typeof getAdmissionV3>>>
-    | NonNullable<Awaited<ReturnType<typeof admitRanking>>>,
-  R extends DurableScreeningRun | DurableScreeningRunV3 | RankingRun,
+    | NonNullable<Awaited<ReturnType<typeof admitRanking>>>
+    | NonNullable<Awaited<ReturnType<typeof admitDecisions>>>,
+  R extends
+    DurableScreeningRun | DurableScreeningRunV3 | RankingRun | DecisionsRun,
 >(
   getAuthorized: () => Promise<A | null>,
   effects: Pick<DurableScreeningEffects, 'now' | 'utcNow' | 'signal' | 'io'>,
@@ -451,32 +458,47 @@ export async function withEvaluationRepository<
 ): Promise<R | { kind: 'refused'; reason: string }> {
   let repository: ScreeningRepository | undefined;
   let lease: ScreeningLease | undefined;
-  let outcome: R | { kind: 'refused'; reason: string };
+  let outcome: R | { kind: 'refused'; reason: string } = {
+    kind: 'refused',
+    reason: 'evaluation_failed',
+  };
   try {
     const admission = await getAuthorized();
     if (!admission) {
       return { kind: 'refused', reason: 'capability_refused' };
     }
     repository = createScreeningRepository(admission.target, effects);
-    const allowance = await repository.readAllowance(
-      admission.capability.scopeId,
-    );
     const capability = admission.capability;
+    const { logicalCommandId, commandLimit } = admission.command;
+    let commandKey = logicalCommandId;
     if (
-      !allowance ||
-      ('schemaVersion' in capability &&
-      capability.schemaVersion === 'ranking-v1'
-        ? allowance.generation !== capability.ledgerGeneration ||
-          allowance.scopeId !== capability.scopeId
-        : !matchesAllowance(capability, allowance))
+      'schemaVersion' in capability &&
+      capability.schemaVersion === rankingDecisionsVersion
     ) {
-      return { kind: 'refused', reason: 'quota_unavailable' };
+      // The owner fence is shared. Each route keeps a separate command budget
+      // when the caller resumes both routes under the same command name.
+      commandKey = hashIngestionJson([
+        rankingDecisionsVersion,
+        logicalCommandId,
+      ]);
+    } else {
+      const allowance = await repository.readAllowance(capability.scopeId);
+      if (
+        !allowance ||
+        ('schemaVersion' in capability &&
+        capability.schemaVersion === 'ranking-v1'
+          ? allowance.generation !== capability.ledgerGeneration ||
+            allowance.scopeId !== capability.scopeId
+          : !matchesAllowance(capability, allowance))
+      ) {
+        return { kind: 'refused', reason: 'quota_unavailable' };
+      }
     }
     const acquired = await repository.acquire({
       operationId: randomUUID(),
       ownerToken: randomUUID(),
-      logicalCommandId: admission.command.logicalCommandId,
-      commandLimit: admission.command.commandLimit,
+      logicalCommandId: commandKey,
+      commandLimit,
     });
     if (acquired.kind !== 'confirmed') {
       return { kind: 'refused', reason: 'ownership_unavailable' };
@@ -494,7 +516,10 @@ export async function withEvaluationRepository<
             operationId: randomUUID(),
             lease,
           });
-          if (closed.kind !== 'confirmed') {
+          if (
+            closed.kind !== 'confirmed' &&
+            !retainsUnrankedDecisionsTrace(outcome)
+          ) {
             outcome = { kind: 'refused', reason: 'finalization_unconfirmed' };
           }
         }
@@ -513,9 +538,23 @@ export async function withEvaluationRepository<
           void disposing.catch(() => undefined);
         }
       } catch {
-        outcome = { kind: 'refused', reason: 'finalization_unconfirmed' };
+        if (!retainsUnrankedDecisionsTrace(outcome)) {
+          outcome = { kind: 'refused', reason: 'finalization_unconfirmed' };
+        }
       }
     }
   }
   return outcome;
+}
+
+function retainsUnrankedDecisionsTrace(
+  outcome:
+    DurableScreeningRun | DurableScreeningRunV3 | RankingRun | DecisionsRun,
+) {
+  return (
+    outcome.kind === 'completed' &&
+    'schemaVersion' in outcome.trace &&
+    outcome.trace.schemaVersion === rankingDecisionsVersion &&
+    outcome.trace.metrics.accepted === 0
+  );
 }

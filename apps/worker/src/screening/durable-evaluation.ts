@@ -1,3 +1,4 @@
+import { rankingDecisionsVersion } from '@job-scout/core';
 import {
   executeDurableScreening,
   withEvaluationRepository,
@@ -15,13 +16,30 @@ import {
   type RankingRun,
 } from './ranking-evaluation.ts';
 import type {
+  DecisionsCommand,
+  DecisionsEffects,
   RankingCommand,
   RankingEffects,
 } from './ranking-evaluation-contracts.ts';
+import {
+  admitDecisions,
+  executeDecisionsCampaign,
+  type DecisionsRun,
+} from './ranking-decisions-evaluation.ts';
 
 type Invocation =
+  | [DecisionsCommand, DecisionsEffects]
   | [RankingCommand, RankingEffects]
   | [DurableScreeningCommand, DurableScreeningEffects];
+
+function isDecisionsInvocation(
+  args: Invocation,
+): args is [DecisionsCommand, DecisionsEffects] {
+  return (
+    Object.getOwnPropertyDescriptor(args[0].manifest, 'schemaVersion')
+      ?.value === rankingDecisionsVersion
+  );
+}
 
 function isRankingInvocation(
   args: Invocation,
@@ -33,6 +51,10 @@ function isRankingInvocation(
   );
 }
 
+export function runDurableScreeningEvaluation(
+  command: DecisionsCommand,
+  effects: DecisionsEffects,
+): Promise<DecisionsRun>;
 export function runDurableScreeningEvaluation(
   command: RankingCommand,
   effects: RankingEffects,
@@ -47,7 +69,18 @@ export function runDurableScreeningEvaluation(
 ): Promise<DurableScreeningRun>;
 export function runDurableScreeningEvaluation(
   ...args: Invocation
-): Promise<RankingRun | DurableScreeningRun | DurableScreeningRunV3> {
+): Promise<
+  DecisionsRun | RankingRun | DurableScreeningRun | DurableScreeningRunV3
+> {
+  if (isDecisionsInvocation(args)) {
+    const [command, effects] = args;
+    return withEvaluationRepository(
+      () => admitDecisions(command, effects),
+      effects,
+      (admission, repository, lease) =>
+        executeDecisionsCampaign(admission, repository, lease, effects),
+    );
+  }
   if (isRankingInvocation(args)) {
     const [command, effects] = args;
     return withEvaluationRepository(
@@ -62,5 +95,8 @@ export function runDurableScreeningEvaluation(
 
 export { scoreDurableTrace as scoreDurableScreeningEvaluation } from './durable/trace.ts';
 export { scoreDurableScreeningEvaluationV3 } from './durable/scoring-v3.ts';
-export { scoreRankingEvaluationV1 } from './ranking-scoring.ts';
+export {
+  scoreRankingDecisionsEvaluationV1,
+  scoreRankingEvaluationV1,
+} from './ranking-scoring.ts';
 export type * from './durable/contracts.ts';

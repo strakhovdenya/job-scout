@@ -55,7 +55,9 @@ export function reconcileScreeningMeter(
           utc,
           cooldown,
           updatedCommand.unrepresentableDebit,
-          evidence.kind === 'contradictory' || unavailableCooldown,
+          (evidence.kind === 'contradictory' &&
+            quota.meterBinding === undefined) ||
+            unavailableCooldown,
         )
       : quota;
   return {

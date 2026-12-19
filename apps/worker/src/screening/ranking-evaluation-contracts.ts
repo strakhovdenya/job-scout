@@ -1,12 +1,18 @@
 import type { GroqOfflineTransport } from '@job-scout/agent';
 import {
   rankingPins,
+  rankingDecisionsInputLimit,
+  rankingDecisionsMeterBindingSchema,
+  rankingDecisionsModel,
+  rankingDecisionsPinFields,
+  rankingDecisionsVersion,
   rankingVersion,
   screeningBoundSchema,
   screeningHash,
   screeningQuotaIdSchema,
   screeningQuotaTimeSchema,
   type RankingAnalysisIdentityV1,
+  type RankingDecisionsIdentity,
 } from '@job-scout/core';
 import type {
   ScreeningRepositoryControls,
@@ -67,6 +73,34 @@ export const rankingCapabilitySchema = z.strictObject({
 
 export type RankingCommand = z.output<typeof rankingCommandSchema>;
 export type RankingCapability = z.output<typeof rankingCapabilitySchema>;
+
+const decisionsProfile = z.strictObject({
+  model: z.literal(rankingDecisionsModel),
+  maxInputTokens: z.int().positive().max(rankingDecisionsInputLimit),
+  maxCompletionTokens: z.literal(0),
+});
+export const decisionsCommandSchema = rankingCommandSchema.extend({
+  manifest: rankingManifestSchema.extend({
+    schemaVersion: z.literal(rankingDecisionsVersion),
+    profile: decisionsProfile,
+    pins: z.strictObject(rankingDecisionsPinFields),
+  }),
+});
+export const decisionsCapabilitySchema = rankingCapabilitySchema.extend({
+  schemaVersion: z.literal(rankingDecisionsVersion),
+  profile: decisionsProfile,
+  meterBinding: rankingDecisionsMeterBindingSchema,
+});
+export type DecisionsCommand = z.output<typeof decisionsCommandSchema>;
+export type DecisionsCapability = z.output<typeof decisionsCapabilitySchema>;
+export interface DecisionsEffects extends Omit<
+  RankingEffects,
+  'verifyApplicability'
+> {
+  readonly verifyApplicability: (
+    identity: RankingDecisionsIdentity,
+  ) => Promise<boolean>;
+}
 
 export interface RankingEffects extends ScreeningRepositoryControls {
   readonly offlineTransport: GroqOfflineTransport;

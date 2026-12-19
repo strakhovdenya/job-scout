@@ -31,6 +31,7 @@ export function meterFingerprint(quota: Quota): string {
       }
       return [...identity, localAuthorizationId, localAuthorizationCeiling];
     }),
+    ...(quota.meterBinding ? [quota.meterBinding] : []),
   ]);
 }
 

@@ -198,6 +198,18 @@ export const screeningAllowanceSchema = z
       hasConsistentScreeningLocalAuthorization(meters),
   );
 
+export const rankingDecisionsAllowanceSchema = z
+  .strictObject(screeningAllowanceSchema.shape)
+  .refine(
+    ({ meters }) =>
+      new Set(meters.map(({ id }) => id)).size === meters.length &&
+      meters.some(({ unit }) => unit === 'requests') &&
+      meters.some(
+        ({ unit }) => unit === 'inputTokens' || unit === 'combinedTokens',
+      ) &&
+      hasConsistentScreeningLocalAuthorization(meters),
+  );
+
 export const emptyScreeningCharge: ScreeningCharge = Object.freeze({
   requests: 0,
   inputTokens: 0,

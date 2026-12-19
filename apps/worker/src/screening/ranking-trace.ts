@@ -121,7 +121,15 @@ export function unconfirmedAttempt(
 }
 
 export function summarize(
-  attempts: readonly TraceAttempt[],
+  attempts: readonly (Pick<
+    TraceAttempt,
+    'attemptId' | 'ordinal' | 'charge' | 'metering'
+  > & {
+    receipt: Pick<
+      NonNullable<TraceAttempt['receipt']>,
+      'delivery' | 'observedStart' | 'metering'
+    > | null;
+  })[],
   sent: ReadonlySet<string>,
   accepted: number,
   caseCount: number,
