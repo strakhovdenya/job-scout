@@ -11,9 +11,10 @@
   [#45 merge](https://github.com/strakhovdenya/job-scout/pull/46) ·
   [PRD](m3-early-ranking-prd.md) · [Technical plan](m3-early-ranking-technical-plan.md)
 - Branch `feat/47-offline-source-ranking`. Candidate test commit
-  `f8d7aa814ad91f40a9f4513f2d96cfcc80b3d705`. It includes a test-only type correction
-  to the unpublished initial test commit. This handoff is a separate commit. The candidate
-  awaits independent review and owner freeze approval. [Frozen baseline procedure](test-baseline.md)
+  `929a1b88ca33c472828f4b8c162ac489ba7684af` supersedes
+  `f8d7aa814ad91f40a9f4513f2d96cfcc80b3d705` after the owner authorized the AC-6
+  review correction. This handoff is a separate commit. The corrected candidate
+  awaits final freeze approval. [Frozen baseline procedure](test-baseline.md)
 
 ## Protected files
 
@@ -22,7 +23,7 @@ These are the proposed protected files and their Git blobs at the candidate comm
 | Path                                                                          | Git blob                                   |
 | ----------------------------------------------------------------------------- | ------------------------------------------ |
 | `apps/worker/src/screening/source-ranking.test.ts`                            | `39c4583b06cb6ae0bfdbc0ce3f87b2b9dd1786e7` |
-| `apps/worker/src/screening/source-ranking.integration.test.ts`                | `4f04a7eb9ad45c3665099c522e8f56a828b840e8` |
+| `apps/worker/src/screening/source-ranking.integration.test.ts`                | `b76e984f347182e6abc34191658ed4cb0ebed176` |
 | `apps/worker/src/screening/test-fixtures/source-ranking/records.ts`           | `76c9d5a9275bf98d3759b7016e53f439fcec99fb` |
 | `apps/worker/src/screening/test-fixtures/source-ranking/emulator.ts`          | `593355fb86bf02063e352d0d1d69ce127dd4c0d9` |
 | `packages/firestore/src/screening/source-ranking.integration.test.ts`         | `270e6ac99a562872956fdd4574ed608646e40f30` |
@@ -50,10 +51,28 @@ The test paths below use `apps/worker/src/screening/` for Worker and
 | AC-3, TR-1 | Worker `source-ranking.integration.test.ts`, “reuses a settled source rank and preserves its generating witness on rebind”                                                                                                                             | A real HTTPS start holds the first rank while a competing invocation runs. A new repository reaches the tail of the retained set. The test compares durable ordinals, attempt count, physical starts and allowance, then edits the application destination through #9 and compares independent applicability, the original attempts, input, span map and reconstructed POST under closed request allowance. It also checks invalidation for a different profile and suppression at source expiry and purge. RED stops at the source-repository factory. |
 | AC-4, TR-3 | Firestore `source-ranking.integration.test.ts`, “defers an incompatible successor until predecessor retirement is verified”. Worker `source-ranking.integration.test.ts`, “keeps an over-bound permitted vacancy displayable without reserving”.       | The bound fixture fills four slots through real Decisions transitions, checks terminal row size, revises the effective input, challenges stale provenance, and tries a third analysis while predecessor retirement is interrupted. Other-member and changed-profile assertions check incompatible reuse. The Worker case requires the full source description to remain available with an explicit size deferral and no reservation. Both reach the source-repository factory after the Core projection checks.                                         |
 | AC-5, TR-2 | Firestore `source-ranking.integration.test.ts`, “fences source changes across authorization and settlement”. Worker `source-ranking.integration.test.ts`, “fences physical source dispatch and visibility on durable authority loss” for both timings. | The existing repository **confirmed** registration under a durable recovery-required marker where the test requires refusal. The remaining assertions cover stale reserve, authorize and confirm, a settled debit after source loss, exact replay, lost acknowledgement and unproven readback. The Worker cases change authority immediately before the repository authorization call or while the HTTPS reply is held, and stop at the source-repository factory on RED.                                                                               |
-| AC-6       | Worker `source-ranking.integration.test.ts`, “resumes a due retry and fences it after source or allowance loss” for current authority, source loss and exhausted allowance.                                                                            | The first attributable 429 carries a 60-second cooldown. A later logical command reaches a cutoff before that time. The due restart must retain the first debit and journal row and either make one separate reservation on the same logical opportunity or stop for the changed authority or allowance. All three cases reach the source-repository factory.                                                                                                                                                                                           |
+| AC-6       | Worker `source-ranking.integration.test.ts`, “resumes a due retry and fences it after source or allowance loss” for current authority, source loss and exhausted allowance.                                                                            | The first attributable 429 carries a 60-second cooldown. A later logical command reaches a cutoff before that time. The due restart must retain the first debit and journal row and either make one separate reservation under a new logical command or stop for the changed authority or allowance. All three cases reach the source-repository factory.                                                                                                                                                                                               |
 | AC-7, TR-4 | Firestore `source-ranking.integration.test.ts`, “resumes derivative erasure after source removal without releasing liability”.                                                                                                                         | Two settled work slots carry real excerpt references and operation proofs. A feed replay moves the ingestion deletion date while source-ranking retention still reaches its original 72-hour cutoff. After row removal the test blocks a specific derivative mutation, reopens the repository and verifies exact work, attempt and proof keys, surviving links, preserved liability, unrelated records and stale-writer refusal. RED stops at the source-repository factory.                                                                            |
 
-## Verification
+## AC-6 review correction
+
+The merged #45 policy permits an attributable HTTP 429 retry only in a subsequent
+logical command after the applicable cooldown. The early invocation still observes
+zero additional POSTs. The due invocation uses `source-retry-due-command`, distinct
+from the original and the early command, and the participation assertion preserves
+the original ordinal and expects ordinal two under the due command. All three
+authority scenarios and quota assertions are preserved. The sole changed protected
+blob moved from `4f04a7eb9ad45c3665099c522e8f56a828b840e8` to
+`b76e984f347182e6abc34191658ed4cb0ebed176`.
+
+| Focused command on the corrected candidate                                                                                                                     | Result                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm.cmd exec prettier --check apps/worker/src/screening/source-ranking.integration.test.ts`                                                                  | Passed.                                                                                                                                                                                                                           |
+| `pnpm.cmd exec eslint --max-warnings=0 apps/worker/src/screening/source-ranking.integration.test.ts`                                                           | Passed.                                                                                                                                                                                                                           |
+| `pnpm.cmd --filter @job-scout/worker run typecheck`                                                                                                            | Passed.                                                                                                                                                                                                                           |
+| `pnpm.cmd test:integration apps/worker/src/screening/source-ranking.integration.test.ts -t 'resumes a due retry and fences it after source or allowance loss'` | All three selected cases reached the existing Firestore source-ranking scaffold on disposable port 8080. Four unrelated cases were excluded by the filter. The corrected participation assertion remains beyond the RED boundary. |
+
+## Verification of the preceding candidate
 
 Windows, Node `24.22.3`, pnpm `12.23.0`. Integration used a disposable
 `demo-job-scout-test` Firestore Emulator on `127.0.0.1:8080` and the existing synthetic
