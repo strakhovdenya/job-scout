@@ -140,6 +140,25 @@ on the 35 candidate tests, and the container and Terraform jobs passed.
 
 ## Owner review and readiness
 
+### Owner-approved AC-2 correction
+
+During Session 2, the owner explicitly approved replacing frozen baseline
+`bca85300a0ba02c51177847a84b6ff305cd5aeab` with
+`d64de5599352dbb1a7aa5d8deca492475eddbb6c`. The correction is confined to
+`apps/worker/src/screening/ranking-decisions.integration.test.ts` and
+`apps/worker/src/screening/test-fixtures/ranking-decisions/https.ts`.
+Node 24.22.3 returned `undefined` for `socket.localAddress` after the server socket closed.
+The fixture now captures the real address synchronously at request receipt.
+AC-2 still requires `127.0.0.1`, with the same headers, SNI, exact bytes and POST-count assertions.
+
+With production changes isolated, the focused one-use integration case returned expected RED
+at the missing `runRankingDecisionsAttemptV1` export (one failed, seven excluded by the name
+filter). Both historical cases in `apps/worker/src/screening/ranking.test.ts` passed. Prettier
+on the two corrected files and `git diff --check` passed. The replacement commit descends
+from the original baseline. All eleven replacement blobs matched the index and unfiltered
+checkout, and the nine unaffected blobs matched the original baseline. The existing hosted
+RED remains the integration baseline.
+
 Review the candidate names and shapes for the new package-root preparation/decoder exports
 and scorer, the manifest's route and meter binding, and the schema-versioned synthetic
 catalog filename. The plan pins the behavioral and versioned wire contracts. The tests
