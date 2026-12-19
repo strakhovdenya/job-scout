@@ -11,6 +11,7 @@ export interface CapturedPost {
   readonly message: IncomingMessage;
   readonly body: Buffer;
   readonly response: ServerResponse;
+  readonly localAddress: string | undefined;
 }
 
 export async function decisionsHttps(
@@ -34,10 +35,16 @@ export async function decisionsHttps(
       key: key.export({ type: 'pkcs8', format: 'pem' }),
     },
     (message, response) => {
+      const localAddress = message.socket.localAddress;
       void message
         .toArray()
         .then(async (chunks) => {
-          const request = { message, body: Buffer.concat(chunks), response };
+          const request = {
+            message,
+            body: Buffer.concat(chunks),
+            response,
+            localAddress,
+          };
           requests.push(request);
           await handle(request);
         })

@@ -73,7 +73,7 @@ function expectPost(post: CapturedPost | undefined) {
   if (!post) {
     throw new Error('No physical Gemini POST reached the controlled listener');
   }
-  const { message, body } = post;
+  const { message, body, localAddress } = post;
   const { method, url, headers, socket } = message;
   expect({
     method,
@@ -82,7 +82,7 @@ function expectPost(post: CapturedPost | undefined) {
     length: headers['content-length'],
     type: headers['content-type'],
     key: headers['x-goog-api-key'],
-    localAddress: socket.localAddress,
+    localAddress,
     sni: socket instanceof TLSSocket ? socket.servername : null,
   }).toEqual({
     method: 'POST',
