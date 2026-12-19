@@ -75,10 +75,11 @@ export async function decisionsEvaluation(
   });
   const loadCredential = vi.fn(() => Promise.resolve(syntheticKey));
   function effects({ inputs, profile, capability }: Scenario) {
+    const signal: AbortSignal = new AbortController().signal;
     return {
       ...clock,
       io,
-      signal: new AbortController().signal,
+      signal,
       verifyTarget: () =>
         Promise.resolve({ ...target, store: { ...target.store, continuity } }),
       verifyCapability: () => Promise.resolve(capability),
