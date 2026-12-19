@@ -7,10 +7,12 @@ export {
 } from './ingestion/command-resources.ts';
 export * from './ingestion/repository.ts';
 export * from './seed.ts';
+export * from './screening/source-ranking.ts';
 export {
   createScreeningRepository,
   type RankingAttemptRef,
   type DecisionsAttemptRef,
+  type DecisionsAuthorize,
   type DecisionsCaseReadback,
   type RankingCaseReadback,
   type RankingRequestWitness,
