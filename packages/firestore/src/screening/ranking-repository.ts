@@ -48,6 +48,7 @@ import {
 import {
   commandSchema,
   ownerSchema,
+  quotaSchema,
   type Command,
   type Owner,
 } from './documents.ts';
@@ -68,6 +69,7 @@ import {
 } from './ranking-records.ts';
 import {
   decisionsAttemptMatches,
+  decisionsObservationDigest,
   decisionsAttemptSchema,
   decisionsHeadroom,
   decisionsParticipantSchema,
@@ -830,9 +832,6 @@ export function createRankingOperations(
       ...attempt,
       state: 'settled' as const,
       metering,
-      ...(observation
-        ? { observationDigest: hashIngestionJson(observation) }
-        : {}),
     };
     const finalEntry = {
       ...last,
@@ -846,6 +845,9 @@ export function createRankingOperations(
     ) {
       saveAttempt(tx, {
         ...settled,
+        ...(observation
+          ? { observationDigest: hashIngestionJson(observation) }
+          : {}),
         receipt: rankingReceiptSchema.parse(receipt),
       });
       saveWork(tx, attempt.workKey, {
@@ -861,14 +863,17 @@ export function createRankingOperations(
       row.schemaVersion === rankingDecisionsVersion &&
       settled.schemaVersion === rankingDecisionsVersion
     ) {
+      const result = typeof accepted === 'object' ? accepted : null;
+      const observationDigest = decisionsObservationDigest(finalEntry, result);
       saveAttempt(tx, {
         ...settled,
+        ...(observationDigest === undefined ? {} : { observationDigest }),
         receipt: rankingDecisionsReceiptSchema.parse(receipt),
       });
       saveWork(tx, attempt.workKey, {
         ...row,
         participations: [...row.participations.slice(0, -1), finalEntry],
-        accepted: typeof accepted === 'object' ? accepted : null,
+        accepted: result,
         nextEligibleAtMs: eligibleAt,
       });
     } else {
@@ -1048,6 +1053,28 @@ export function createRankingOperations(
   ) {
     const { attempt, row } = await owned(tx, owner, id);
     if (attempt.state === 'authorized') {
+      const decisions = attempt.schemaVersion === rankingDecisionsVersion;
+      if (decisions) {
+        // A lost settlement can hide usage above the reservation. Closing the
+        // original meter with the abandoned claim requires verified recovery.
+        const ref = quotaRef(attempt.scopeId);
+        const parsed = quotaSchema.safeParse((await tx.get(ref)).data());
+        if (parsed.success) {
+          const balance = parsed.data;
+          if (
+            balance.datasetId !== datasetId ||
+            balance.allowance.scopeId !== attempt.scopeId ||
+            meterFingerprint(balance) !== attempt.meterFingerprint
+          ) {
+            refuse('quota_unavailable');
+          }
+          tx.put(ref, {
+            ...balance,
+            closed: true,
+            lastUtc: Math.max(balance.lastUtc, utc),
+          });
+        }
+      }
       storeSettlement(
         tx,
         row,

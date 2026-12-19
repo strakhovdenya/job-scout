@@ -10,6 +10,7 @@ import {
   prepareRankingDecisionsInputV1,
   rankingDecisionsReceiptSchema,
   rankingDecisionsVersion,
+  settleScreeningMeter,
   type RankingDecisionsIdentity,
 } from '@job-scout/core';
 import type {
@@ -172,7 +173,17 @@ function unconfirmed(
     receipt,
     observation: observed ? { ...observed, result: null } : null,
     responseSha256: receipt?.receiptDigest ?? null,
-    metering: null,
+    metering: receipt
+      ? {
+          ...settleScreeningMeter(
+            prepared.charge,
+            receipt.metering,
+            receipt.delivery,
+            false,
+          ),
+          unrepresentable: receipt.metering.unrepresentable,
+        }
+      : null,
   };
 }
 

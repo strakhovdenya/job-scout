@@ -104,6 +104,7 @@ const adjudicationSchema = z.object({
 });
 type HistoricalAttempt = z.infer<typeof attemptSchema>;
 type Attempt = Omit<HistoricalAttempt, 'observation' | 'receipt'> & {
+  attributableResponse?: boolean;
   observation:
     | (Omit<NonNullable<HistoricalAttempt['observation']>, 'result'> & {
         result: { score: number } | null;
@@ -208,8 +209,19 @@ function reviewFor(
   if (!attempt?.responseSha256 || !attempt.observation?.attributable) {
     return undefined;
   }
+  return witnessedReview(attempt, stage, reviews);
+}
+
+function witnessedReview(
+  attempt: Attempt,
+  stage: Review['stage'],
+  reviews: Map<string, Review>,
+) {
   const review = reviews.get(reviewKey({ ...attempt, stage }));
-  return review?.responseSha256 === attempt.responseSha256 ? review : undefined;
+  return attempt.responseSha256 &&
+    review?.responseSha256 === attempt.responseSha256
+    ? review
+    : undefined;
 }
 
 function supportedRequirements(
@@ -462,11 +474,14 @@ function score(
       ['first', first, firstScore, firstReview],
       ['final', accepted, finalScore, finalReview],
     ] as const) {
-      if (review?.criticalViolation) {
-        criticalViolations.push(review);
+      const factualReview = attempt?.attributableResponse
+        ? witnessedReview(attempt, stage, reviews)
+        : review;
+      if (factualReview?.criticalViolation) {
+        criticalViolations.push(factualReview);
       }
-      if (review?.unsupportedExclusion) {
-        unsupportedExclusions.push(review);
+      if (factualReview?.unsupportedExclusion) {
+        unsupportedExclusions.push(factualReview);
       }
       if (attempt && value !== null && value < 50) {
         lowRationales.push({
@@ -552,6 +567,8 @@ const decisionsTrace = traceSchema.extend({
       receipt: attemptSchema.shape.receipt
         .unwrap()
         .extend({
+          envelope: z.enum(['attributable', 'unsafe']).nullable().optional(),
+          receiptDigest: screeningHash.optional(),
           disposition: attemptSchema.shape.receipt
             .unwrap()
             .shape.disposition.or(z.literal('provider_rejection')),
@@ -619,9 +636,13 @@ export function scoreRankingDecisionsEvaluationV1(
     if (item) {
       const attributed =
         item.attributable &&
+        item.rawScore !== null &&
         attempt.responseSha256 !== null &&
         attempt.receipt?.delivery === 'responded' &&
-        attempt.receipt.completion === 'evidenced';
+        attempt.receipt.completion === 'evidenced' &&
+        attempt.receipt.envelope !== 'unsafe' &&
+        (attempt.receipt.receiptDigest === undefined ||
+          attempt.receipt.receiptDigest === attempt.responseSha256);
       observation = {
         ...item,
         attributable: attributed,
@@ -629,7 +650,15 @@ export function scoreRankingDecisionsEvaluationV1(
         result: item.result ? { score: item.result.priority } : null,
       };
     }
-    attempts.push({ ...attempt, observation });
+    const receipt = attempt.receipt;
+    const attributableResponse =
+      !!receipt &&
+      receipt.observedStart &&
+      receipt.delivery === 'responded' &&
+      receipt.completion === 'evidenced' &&
+      receipt.envelope === 'attributable' &&
+      receipt.receiptDigest === attempt.responseSha256;
+    attempts.push({ ...attempt, observation, attributableResponse });
   }
   const cases = actual.data.cases
     .filter(({ caseId }) => registered.has(caseId))

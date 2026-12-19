@@ -69,7 +69,7 @@ export function decisionsAttemptMatches(
     entry?.attemptId === attempt.id &&
     entry.logicalCommandId === attempt.logicalCommandId &&
     (attempt.state === 'settled') === (entry.disposition !== undefined) &&
-    (entry.observation ? hashIngestionJson(entry.observation) : undefined) ===
+    decisionsObservationDigest(entry, row.accepted) ===
       attempt.observationDigest &&
     (entry.disposition !== 'accepted' ||
       (attempt.receipt?.disposition === 'completed' &&
@@ -79,4 +79,21 @@ export function decisionsAttemptMatches(
         attempt.receipt.envelope === 'attributable' &&
         !!attempt.receipt.receiptDigest))
   );
+}
+
+export function decisionsObservationDigest(
+  entry: Pick<
+    DecisionsWorkRow['participations'][number],
+    'disposition' | 'observation'
+  >,
+  accepted: DecisionsWorkRow['accepted'],
+): string | undefined {
+  if (entry.disposition === 'accepted') {
+    return hashIngestionJson([
+      entry.disposition,
+      entry.observation ?? null,
+      accepted,
+    ]);
+  }
+  return entry.observation ? hashIngestionJson(entry.observation) : undefined;
 }
