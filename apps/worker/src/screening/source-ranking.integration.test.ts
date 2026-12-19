@@ -346,7 +346,8 @@ it.each(['current', 'source lost', 'allowance closed'] as const)(
       });
     }
 
-    const resumed = await env.run();
+    const retryCommandId = 'source-retry-due-command';
+    const resumed = await env.run({ logicalCommandId: retryCommandId });
     const journal = await env.attempts();
     expect(
       journal.docs.find(({ id }) => id === firstAttempt?.id)?.data(),
@@ -370,7 +371,7 @@ it.each(['current', 'source lost', 'allowance closed'] as const)(
         ]),
       ).toEqual([
         [1, 'source-worker-opportunity'],
-        [2, 'source-worker-opportunity'],
+        [2, retryCommandId],
       ]);
     } else {
       expect(resumed.ranked).toEqual([]);
