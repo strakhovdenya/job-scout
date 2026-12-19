@@ -9,15 +9,17 @@
   foundation and approved revision 8 design. [PR #42](https://github.com/strakhovdenya/job-scout/pull/42)
   · [PR #44](https://github.com/strakhovdenya/job-scout/pull/44)
 - Candidate branch `feat/45-gemini-decision-2-ranking`. Candidate test commit
-  `5b5ff2abc3780a1f20f959fd7bf6c544c318dbdf`. This includes the declaration-only correction
-  detected by the first full build before publication.
+  `bca85300a0ba02c51177847a84b6ff305cd5aeab`. The owner authorized four pre-freeze corrections
+  to the reviewed candidate `5b5ff2abc3780a1f20f959fd7bf6c544c318dbdf` after the handoff-only
+  commit `de657aa39c1c808f008dfff95d41f50f748d6cd0`. Use the same
+  [draft PR #46](https://github.com/strakhovdenya/job-scout/pull/46) for implementation and final review.
 - Status is **candidate for owner freeze review**. The protected artifacts below are the
   proposed baseline. The owner reviews them against the approved Issue before starting a
   fresh implementation conversation. [Frozen baseline procedure](test-baseline.md)
 
 ## Protected files
 
-The candidate adds only these tests and synthetic fixtures. Public boundary probes use
+The protected inventory contains these tests and synthetic fixtures. Public boundary probes use
 the current package roots and named repository operations. Missing exports can therefore
 surface as named RED failures without production scaffolding.
 
@@ -38,16 +40,16 @@ surface as named RED failures without production scaffolding.
 | Criterion | Approved test path and exact name                                                                                                        | Candidate coverage and observed result                                                                                                                                                                                                                                                                                                                                                                            |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | AC-1      | `packages/core/src/ranking-decisions.test.ts` · `projects one safe vacancy and binds its excerpt choices`                                | Exact minimized input, retained unknowns and material wording, local contact and application fields, UTF-16 spans across paragraphs, and zero/one/254/255 and lossy-input cases. Seven tests reached the missing `prepareRankingDecisionsInputV1` export.                                                                                                                                                         |
-| AC-2      | `apps/worker/src/screening/ranking-decisions.integration.test.ts` · `sends the exact Decisions oracle through a one-use durable permit`  | Listener records physical POST headers and exact bytes while the real repository shows the reservation and authorization. Bounds, TLS trust and redirect cases use the same path. The companion stale/duplicate permit and forged witness test reached the missing `runRankingDecisionsAttemptV1` export. The Firestore-backed Worker scenario awaits hosted execution.                                           |
+| AC-2      | `apps/worker/src/screening/ranking-decisions.integration.test.ts` · `sends the exact Decisions oracle through a one-use durable permit`  | Listener records physical POST headers and exact bytes while the real repository shows the reservation and authorization. Bounds, TLS trust and redirect cases use the same path. The companion stale/duplicate permit and forged witness test reached the missing `runRankingDecisionsAttemptV1` export. The hosted Worker case stopped at Gemini admission.                                                     |
 | AC-3      | `packages/agent/src/ranking-decisions.test.ts` · `separates strict answers raw score refusal and usage`                                  | Five answer domains, legend, numeric tolerance, zero/fractional priority, exact choice or abstention, malformed and ambiguous JSON, foreign binding, refusals and metering independence. All 25 cases reached the missing `decodeRankingDecisionsResponseV1` export.                                                                                                                                              |
 | AC-4      | `packages/firestore/src/screening/ranking-decisions.integration.test.ts` · `charges Gemini attempts against verified scope and usage`    | Exact reservation of 8,033 input units and zero generation, two request windows, scope and generation binding, invalid answer with reliable usage, missing and contradictory usage, overrun and closed allowance. Disposable Firestore reached `registerWork` and returned `refused / invalid_work` for Gemini.                                                                                                   |
 | AC-5      | `packages/firestore/src/screening/ranking-decisions.integration.test.ts` · `reconstructs the exact request within durable record limits` | Index exemption, escaped input boundary, four terminal participation slots, exact reconstruction, corrupted or missing input and compact attempt/proof budgets. Local verification reached `registerWork` and returned `refused / invalid_work` after the fixture's byte and index checks.                                                                                                                        |
-| AC-6      | `apps/worker/src/screening/ranking-decisions.integration.test.ts` · `reuses only confirmed compatible Gemini work across interruption`   | Physical overlap barrier, exact lost-acknowledgement recovery, replay/restart, changed profile and applicability, historical GPT-OSS row, interrupted delivery, unconfirmed settlement and known store loss. Evaluation-role cases await hosted execution.                                                                                                                                                        |
-| AC-7      | `apps/worker/src/screening/ranking-decisions.integration.test.ts` · `bounds Gemini retry and defers outside verified eligibility`        | Two separately charged transient attempts, persisted response and restart evidence, trusted 429 cooldown, invalid reply, refusal and untrusted retry timing. Evaluation-role case awaits hosted execution.                                                                                                                                                                                                        |
+| AC-6      | `apps/worker/src/screening/ranking-decisions.integration.test.ts` · `reuses only confirmed compatible Gemini work across interruption`   | Physical overlap barrier, exact lost-acknowledgement recovery, replay/restart, changed profile and applicability, historical GPT-OSS row, interrupted delivery, unconfirmed settlement and known store loss. The hosted cases stopped at Gemini admission.                                                                                                                                                        |
+| AC-7      | `apps/worker/src/screening/ranking-decisions.integration.test.ts` · `bounds Gemini retry and defers outside verified eligibility`        | Two separately charged transient attempts, persisted response and restart evidence, trusted 429 cooldown, invalid reply, refusal and untrusted retry timing. See the hosted results below.                                                                                                                                                                                                                        |
 | AC-8      | `apps/worker/src/screening/ranking-decisions.test.ts` · `separates Gemini execution admission from independent scoring`                  | Capability/manifest gates, catalog and profile mismatches in the integrated CLI fixture, unrounded score thresholds, duplicate and foreign evidence, first/final metrics, denominators, inconclusive completion, and independent critical factual review. The admitted case reached zero target-verification calls on main. Three unit cases also reached the missing `scoreRankingDecisionsEvaluationV1` export. |
 | TR-1      | `apps/worker/src/screening/ranking-decisions.integration.test.ts` · `runs the Gemini source and emitted CLI with zero external effects`  | Source and emitted processes share one controlled manifest, listener and disposable evaluation store. The scenario expects an attributable rank and one combined POST, with the emitted call reusing the result. Evaluation-role case awaits hosted execution.                                                                                                                                                    |
 
-### Commands and results
+### Original candidate commands and results
 
 Runs used Node `24.22.3` and pnpm `12.23.0` on Windows. The commands below use the Windows
 pnpm launcher.
@@ -64,10 +66,52 @@ pnpm launcher.
 
 The 35 unit failures and the direct adapter failure are missing-contract RED. The two
 Firestore failures and the Worker admission assertion reach existing public behavior.
-Port 8082 was excluded from local test commands. The existing hosted workflow uses
-`pull_request` and pushes to `main`, so a candidate branch push has no hosted
-evaluation-role run. The seven cases in that lane, including TR-1, have no observed RED
-or GREEN evidence. [Hosted CI configuration](../.github/workflows/ci.yml)
+
+### Pre-freeze corrections and focused checks
+
+- AC-4 advances the fake clock by 1,000 ms between reservations and again before probing
+  the overrun closure. The final assertion requires positive residual headroom and the
+  existing `quota_exhausted` refusal.
+- AC-5 fills the first three slots with HTTP 503 receipts carrying unproven completion,
+  absent usage, and no observation. The fourth response supplies a valid rank. This keeps
+  all four storage slots and reconstruction checks under the existing retry rules. A
+  focused probe parsed the 503 receipt with the existing schema and verified its transient
+  retry classification.
+- AC-7 timestamps the trusted 429 in the loopback HTTP handler, after any allowance pacing.
+- AC-8 adds one `skip` reference with priority 80 to the existing scoring fixture.
+  Final false-low stays 1/5 over reviewable references while completeness becomes 4/6 over
+  the cohort and high-priority precision becomes 1/2.
+
+The four corrections change three protected test files. All eight other protected blobs
+match the reviewed candidate. The earlier full checks above are historical evidence.
+
+| Focused command on the corrected candidate                                                                                                                                                             | Actual result                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm.cmd exec vitest run --project unit --maxWorkers 2 apps/worker/src/screening/ranking-decisions.test.ts apps/worker/src/screening/ranking.test.ts`                                                 | Two historical scoring tests passed. Three Gemini tests failed at the missing scorer. The admission case also observed zero target-verification calls for the valid manifest. |
+| `pnpm.cmd exec vitest run --project integration packages/firestore/src/screening/ranking-decisions.integration.test.ts`                                                                                | Both cases reached `registerWork` and got `refused / invalid_work` on disposable port 8080. The pacing and retry assertions are after that RED boundary.                      |
+| Focused Prettier and ESLint checks on the three changed files, `pnpm.cmd --filter @job-scout/worker --filter @job-scout/firestore run typecheck`, `pnpm.cmd lint:architecture`, and `git diff --check` | Passed.                                                                                                                                                                       |
+
+### Hosted evaluation-role results
+
+The existing integration job was triggered by [draft PR #46](https://github.com/strakhovdenya/job-scout/pull/46).
+Port 8082 stayed outside local test commands. The Linux integration job on the corrected
+candidate completed with **132 passed and 10 expected RED failures** across 20 files.
+The host started and stopped its disposable Emulator successfully. All seven evaluation-role
+cases reached their assertion boundaries. [Hosted integration job](https://github.com/strakhovdenya/job-scout/actions/runs/50502728629/job/155829436826)
+
+| Hosted boundary                                                         | Observed result                                                                                                                                                                               |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-2 exact POST and AC-7 retry                                          | The first Gemini invocation returned `kind: refused` where each test expected an admitted execution trace. The wire and retry assertions are beyond this admission boundary.                  |
+| AC-6 compatible overlap, stale interruption, and unconfirmed settlement | Each invocation returned `capability_refused` before reaching its physical-POST barrier.                                                                                                      |
+| AC-6 historical GPT-OSS isolation                                       | The historical rank was accepted. The Gemini invocation returned `kind: refused` where the test expected a completed unranked trace.                                                          |
+| TR-1 source and emitted CLI                                             | The Worker build and both CLI invocations reached their diagnostic checks. Zod rejected the first positive diagnostic because `schemaVersion`, `observedStarts`, and `accepted` were missing. |
+| Remaining three Gemini integration checks                               | The standalone permit case reached the missing `runRankingDecisionsAttemptV1` export. Both repository cases reached `registerWork` and returned `invalid_work`.                               |
+
+These are missing-contract and admission RED boundaries. Emulator setup, the historical
+GPT-OSS check inside the isolation case, and the CLI build ran successfully. The hosted
+format, lint, architecture, skills and typecheck steps passed. The hosted unit step failed
+on the 35 candidate tests, and the container and Terraform jobs passed.
+[Hosted CI run](https://github.com/strakhovdenya/job-scout/actions/runs/50502728629)
 
 ## Pre-freeze craftsmanship review
 
