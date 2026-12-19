@@ -3,6 +3,7 @@ import {
   candidateProfileSchema,
   rankingDecisionsReceiptSchema,
   rankingInputContribution,
+  type DecisionsProof,
   type IngestedVacancy,
 } from '@job-scout/core';
 import { expect, it } from 'vitest';
@@ -27,10 +28,7 @@ import {
 type Environment = Awaited<ReturnType<typeof setup>>;
 type Work = ReturnType<typeof work>;
 
-function reference(
-  result: { attemptId?: string; workKey?: string },
-  field: 'attemptId' | 'workKey',
-) {
+function reference(result: DecisionsProof, field: 'attemptId' | 'workKey') {
   const key = result[field];
   if (!key) {
     throw new Error('Expected the confirmed ' + field);
