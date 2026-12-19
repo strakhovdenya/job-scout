@@ -158,12 +158,17 @@ export function createScreeningStorage(
     return lease;
   }
 
-  function readQuota(document: DocumentSnapshot, id: string): Quota {
+  function readQuota(
+    document: DocumentSnapshot,
+    id: string,
+    meterBinding?: Quota['meterBinding'],
+  ): Quota {
     const found = documentValue(document, quotaSchema);
     if (
       found?.allowance.scopeId !== id ||
       found.datasetId !== datasetId ||
       found.storeIdentity !== snapshot ||
+      !same(found.meterBinding ?? null, meterBinding ?? null) ||
       (continuity !== 'current' && found.recovery !== continuity)
     ) {
       refuse('quota_unavailable');
@@ -171,8 +176,12 @@ export function createScreeningStorage(
     return found;
   }
 
-  async function quota(tx: ScreeningTransaction, id: string): Promise<Quota> {
-    return readQuota(await tx.get(quotaRef(id)), id);
+  async function quota(
+    tx: ScreeningTransaction,
+    id: string,
+    meterBinding?: Quota['meterBinding'],
+  ): Promise<Quota> {
+    return readQuota(await tx.get(quotaRef(id)), id, meterBinding);
   }
 
   async function getCommand(tx: ScreeningTransaction, id: string) {

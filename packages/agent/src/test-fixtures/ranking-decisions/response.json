@@ -1,0 +1,43 @@
+{
+  "answers": {
+    "p1-priority-b": {
+      "type": "score",
+      "score": 3.74609375,
+      "confidence": 0.6,
+      "probabilities": { "0": 0, "1": 0, "2": 0, "3": 0.25390625, "4": 0.74609375, "5": 0 }
+    },
+    "p1-technical": {
+      "type": "choice",
+      "choice": "direct",
+      "confidence": 0.8,
+      "probabilities": { "direct": 0.5, "transfer": 0.5, "unrelated": 0, "uncertain": 0 }
+    },
+    "p1-eligibility": {
+      "type": "choice",
+      "choice": "uncertain",
+      "confidence": 0,
+      "probabilities": { "conflict": 0, "uncertain": 1, "no_conflict": 0 }
+    },
+    "p1-reason": {
+      "type": "choice",
+      "choice": "experience_gap",
+      "confidence": 1,
+      "probabilities": {
+        "direct_alignment": 0,
+        "adjacent_transfer": 0,
+        "experience_gap": 1,
+        "eligibility_unknown": 0,
+        "hard_conflict": 0,
+        "outside_scope": 0,
+        "other": 0
+      }
+    },
+    "p1-evidence": {
+      "type": "choice",
+      "choice": "sentence_2",
+      "confidence": 0.7,
+      "probabilities": { "sentence_1": 0, "sentence_2": 1, "insufficient": 0 }
+    }
+  },
+  "usage": { "total_input_tokens": 871, "total_output_tokens": 0, "total_tokens": 871 }
+}

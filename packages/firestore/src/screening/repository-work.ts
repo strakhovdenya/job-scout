@@ -1,4 +1,5 @@
 import {
+  rankingDecisionsVersion,
   screeningWorkIdentitySchema as identitySchema,
   screeningRequestDigestSchema,
 } from '@job-scout/core';
@@ -34,8 +35,12 @@ import type {
   RankingRead,
   RankingRegister,
   RankingCaseReadback,
+  DecisionsCaseReadback,
+  DecisionsRead,
+  DecisionsRegister,
 } from './contracts.ts';
 import type { RankingOperations } from './ranking-repository.ts';
+import type { DecisionsProof } from './ranking-decisions-records.ts';
 
 import { groupEligibility } from './repository-eligibility.ts';
 import { workView, type ScreeningRecords } from './repository-records.ts';
@@ -64,6 +69,9 @@ export function createWorkOperations(
   } = records;
 
   function registerWork(
+    input: DecisionsRegister,
+  ): Promise<ScreeningMutation<DecisionsProof>>;
+  function registerWork(
     input: RankingRegister,
   ): Promise<ScreeningMutation<RankingProof>>;
   function registerWork(
@@ -76,11 +84,17 @@ export function createWorkOperations(
     input:
       | Parameters<ScreeningRepository['registerWork']>[0]
       | ScreeningRegisterV3
-      | RankingRegister,
+      | RankingRegister
+      | DecisionsRegister,
   ): Promise<
-    ScreeningMutation<ScreeningWorkRow | ScreeningProofV3 | RankingProof>
+    ScreeningMutation<
+      ScreeningWorkRow | ScreeningProofV3 | RankingProof | DecisionsProof
+    >
   > {
-    if (input.schemaVersion === 'ranking-v1') {
+    if (
+      input.schemaVersion === 'ranking-v1' ||
+      input.schemaVersion === rankingDecisionsVersion
+    ) {
       return ranking.register(input);
     }
     if (input.schemaVersion === 3) {
@@ -134,6 +148,9 @@ export function createWorkOperations(
 
   function readCase(identity: RankingRead): Promise<RankingCaseReadback | null>;
   function readCase(
+    identity: DecisionsRead,
+  ): Promise<DecisionsCaseReadback | null>;
+  function readCase(
     identity: ScreeningReadCaseV3,
   ): Promise<ScreeningWorkRowV3 | null>;
   function readCase(
@@ -143,11 +160,19 @@ export function createWorkOperations(
     identity:
       | Parameters<ScreeningRepository['readCase']>[0]
       | ScreeningReadCaseV3
-      | RankingRead,
+      | RankingRead
+      | DecisionsRead,
   ): Promise<
-    ScreeningWorkRow | ScreeningWorkRowV3 | RankingCaseReadback | null
+    | ScreeningWorkRow
+    | ScreeningWorkRowV3
+    | RankingCaseReadback
+    | DecisionsCaseReadback
+    | null
   > {
-    if (identity.schemaVersion === 'ranking-v1') {
+    if (
+      identity.schemaVersion === 'ranking-v1' ||
+      identity.schemaVersion === rankingDecisionsVersion
+    ) {
       return ranking.readCase(identity);
     }
     if (identity.schemaVersion === 3) {

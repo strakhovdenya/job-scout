@@ -1,5 +1,8 @@
 import {
   canonicalIngestionJson,
+  rankingDecisionsMeterBindingSchema,
+  rankingDecisionsAllowanceSchema,
+  rankingDecisionsVersion,
   ingestionCountSchema,
   ingestionUuidSchema,
   screeningAllowanceSchema,
@@ -82,21 +85,28 @@ const claimFields = ['workKey', 'scopeId', 'attemptId'];
 type Claim = { scopeId: string; attemptId: string } & (
   | { schemaVersion: 3; workKey?: never }
   | { schemaVersion: 'ranking-v1'; workKey?: never }
+  | { schemaVersion: typeof rankingDecisionsVersion; workKey?: never }
   | { schemaVersion?: never; workKey: string }
 );
 function readClaim(value: unknown): Claim {
   if (value !== null && typeof value === 'object' && 'schemaVersion' in value) {
     const claim = exactFields(value, ['schemaVersion', 'scopeId', 'attemptId']);
     requireStorage(
-      claim.schemaVersion === 3 || claim.schemaVersion === 'ranking-v1',
+      claim.schemaVersion === 3 ||
+        claim.schemaVersion === 'ranking-v1' ||
+        claim.schemaVersion === rankingDecisionsVersion,
     );
     const binding = {
       scopeId: parseStored(id, claim.scopeId),
       attemptId: parseStored(digest, claim.attemptId),
     };
-    return claim.schemaVersion === 3
-      ? { ...binding, schemaVersion: 3 as const }
-      : { ...binding, schemaVersion: 'ranking-v1' as const };
+    if (claim.schemaVersion === 3) {
+      return { ...binding, schemaVersion: 3 as const };
+    }
+    if (claim.schemaVersion === rankingDecisionsVersion) {
+      return { ...binding, schemaVersion: rankingDecisionsVersion };
+    }
+    return { ...binding, schemaVersion: 'ranking-v1' as const };
   }
   const claim = exactFields(value, claimFields);
   return {
@@ -230,15 +240,27 @@ export const acquisitionSchema = decoder((value) => {
 });
 
 function readQuota(value: unknown) {
-  const { datasetId, allowance, lastUtc, storeIdentity, recovery, closed } =
-    exactFields(value, [
-      'datasetId',
-      'allowance',
-      'lastUtc',
-      'storeIdentity',
-      'recovery',
-      'closed',
-    ]);
+  const bindings =
+    value !== null && typeof value === 'object' && 'meterBinding' in value
+      ? ['meterBinding']
+      : [];
+  const {
+    datasetId,
+    allowance,
+    lastUtc,
+    storeIdentity,
+    recovery,
+    closed,
+    meterBinding,
+  } = exactFields(value, [
+    'datasetId',
+    'allowance',
+    'lastUtc',
+    'storeIdentity',
+    'recovery',
+    'closed',
+    ...bindings,
+  ]);
   if (
     typeof closed !== 'boolean' ||
     (recovery !== 'current' && recovery !== 'reset' && recovery !== 'restored')
@@ -247,11 +269,24 @@ function readQuota(value: unknown) {
   }
   return {
     datasetId: parseStored(ingestionUuidSchema, datasetId),
-    allowance: parseStored(screeningAllowanceSchema, allowance),
+    allowance: parseStored(
+      bindings.length === 0
+        ? screeningAllowanceSchema
+        : rankingDecisionsAllowanceSchema,
+      allowance,
+    ),
     lastUtc: parseStored(time, lastUtc),
     storeIdentity: parseStored(digest, storeIdentity),
     recovery,
     closed,
+    ...(bindings.length === 0
+      ? {}
+      : {
+          meterBinding: parseStored(
+            rankingDecisionsMeterBindingSchema,
+            meterBinding,
+          ),
+        }),
   };
 }
 

@@ -74,10 +74,10 @@ export interface GroqHttpResponse {
   readonly interrupted?: boolean;
 }
 
-async function boundedResponse(
+export async function boundedResponse(
   response: IncomingMessage,
-  inspectGenerationErrors: boolean,
-) {
+  readBody: (status: number) => boolean,
+): Promise<GroqHttpResponse> {
   const status = response.statusCode ?? 0;
   const retryAfter = response.headers['retry-after'];
   const framing = response.headers['transfer-encoding'];
@@ -85,7 +85,7 @@ async function boundedResponse(
   const length = response.headers['content-length'];
   const rejected = { status, retryAfter, body: null };
   if (
-    (status !== 200 && !(inspectGenerationErrors && status === 400)) ||
+    !readBody(status) ||
     (encoding !== undefined && encoding !== 'identity') ||
     (framing !== undefined && framing !== 'chunked') ||
     (length !== undefined &&
@@ -147,7 +147,10 @@ export function startGroqHttps(
   let responseReceived = false;
   outgoing.once('response', (response) => {
     responseReceived = true;
-    void boundedResponse(response, inspectGenerationErrors).then(
+    void boundedResponse(
+      response,
+      (status) => status === 200 || (inspectGenerationErrors && status === 400),
+    ).then(
       (value) => {
         outgoing.destroy();
         result.resolve(value);

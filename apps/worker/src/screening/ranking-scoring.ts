@@ -1,5 +1,8 @@
 import {
   rankingResultSchema,
+  rankingDecisionsRawScoreSchema,
+  rankingDecisionsResultSchema,
+  rankingDecisionsVersion,
   rankingScoreSchema,
   screeningHash,
   screeningQuotaIdSchema,
@@ -99,9 +102,26 @@ const adjudicationSchema = z.object({
   ...provenance,
   observations: reviewSchema.array().max(480),
 });
-type Attempt = z.infer<typeof attemptSchema>;
+type HistoricalAttempt = z.infer<typeof attemptSchema>;
+type Attempt = Omit<HistoricalAttempt, 'observation' | 'receipt'> & {
+  attributableResponse?: boolean;
+  observation:
+    | (Omit<NonNullable<HistoricalAttempt['observation']>, 'result'> & {
+        result: { score: number } | null;
+      })
+    | null;
+  receipt:
+    | (Omit<NonNullable<HistoricalAttempt['receipt']>, 'disposition'> & {
+        disposition:
+          | NonNullable<HistoricalAttempt['receipt']>['disposition']
+          | 'provider_rejection';
+      })
+    | null;
+};
 type Review = z.infer<typeof reviewSchema>;
-type Trace = z.infer<typeof traceSchema>;
+type Trace = Omit<z.infer<typeof traceSchema>, 'attempts' | 'schemaVersion'> & {
+  attempts: Attempt[];
+};
 type Reference = z.infer<typeof referenceSchema>;
 type Adjudication = z.infer<typeof adjudicationSchema>;
 
@@ -189,8 +209,19 @@ function reviewFor(
   if (!attempt?.responseSha256 || !attempt.observation?.attributable) {
     return undefined;
   }
+  return witnessedReview(attempt, stage, reviews);
+}
+
+function witnessedReview(
+  attempt: Attempt,
+  stage: Review['stage'],
+  reviews: Map<string, Review>,
+) {
   const review = reviews.get(reviewKey({ ...attempt, stage }));
-  return review?.responseSha256 === attempt.responseSha256 ? review : undefined;
+  return attempt.responseSha256 &&
+    review?.responseSha256 === attempt.responseSha256
+    ? review
+    : undefined;
 }
 
 function supportedRequirements(
@@ -278,8 +309,13 @@ function physicalMetrics(attempts: readonly Attempt[]) {
 function pairMetrics(
   pairs: Reference['pairs'],
   scores: ReadonlyMap<string, number>,
+  reportOutcomes: boolean,
 ) {
   const groups = new Map<string, { numerator: number; denominator: number }>();
+  const outcomes = new Map<
+    string,
+    { tied: number; inverted: number; unresolved: number }
+  >();
   let agreements = 0;
   for (const { higher, lower, group } of pairs) {
     const high = scores.get(higher);
@@ -290,16 +326,38 @@ function pairMetrics(
     if (agreed) {
       counts.numerator += 1;
       agreements += 1;
+    } else if (reportOutcomes) {
+      const failures = outcomes.get(group) ?? {
+        tied: 0,
+        inverted: 0,
+        unresolved: 0,
+      };
+      if (high === undefined || low === undefined) {
+        failures.unresolved += 1;
+      } else if (high === low) {
+        failures.tied += 1;
+      } else {
+        failures.inverted += 1;
+      }
+      outcomes.set(group, failures);
     }
     groups.set(group, counts);
   }
   return {
     ...minimum(agreements, pairs.length, 0.85),
     groups: Object.fromEntries(groups),
+    ...(reportOutcomes
+      ? { outcomesByGroup: Object.fromEntries(outcomes) }
+      : {}),
   };
 }
 
-function score(trace: Trace, reference: Reference, adjudication: Adjudication) {
+function score(
+  trace: Trace,
+  reference: Omit<Reference, 'schemaVersion'>,
+  adjudication: Omit<Adjudication, 'schemaVersion'>,
+  decisions = false,
+) {
   const cases = unique(trace.cases, ({ caseId }) => caseId);
   const attempts = trace.attempts.filter(({ receipt, state }) => {
     if (receipt) {
@@ -416,11 +474,14 @@ function score(trace: Trace, reference: Reference, adjudication: Adjudication) {
       ['first', first, firstScore, firstReview],
       ['final', accepted, finalScore, finalReview],
     ] as const) {
-      if (review?.criticalViolation) {
-        criticalViolations.push(review);
+      const factualReview = attempt?.attributableResponse
+        ? witnessedReview(attempt, stage, reviews)
+        : review;
+      if (factualReview?.criticalViolation) {
+        criticalViolations.push(factualReview);
       }
-      if (review?.unsupportedExclusion) {
-        unsupportedExclusions.push(review);
+      if (factualReview?.unsupportedExclusion) {
+        unsupportedExclusions.push(factualReview);
       }
       if (attempt && value !== null && value < 50) {
         lowRationales.push({
@@ -440,7 +501,7 @@ function score(trace: Trace, reference: Reference, adjudication: Adjudication) {
       criticalLows,
       highPriorityRecall: minimum(trueHigh, expectedHigh, 0.8),
       highPriorityPrecision: minimum(trueHigh, scoreDistribution.high, 0.8),
-      pairAgreement: pairMetrics(reference.pairs, finalScores),
+      pairAgreement: pairMetrics(reference.pairs, finalScores, decisions),
       firstFalseLow: {
         raw: ratio(firstLows, dispatchedReviewable),
         conservative: falseLow(firstLows + missingFirst, dispatchedReviewable),
@@ -466,6 +527,7 @@ function score(trace: Trace, reference: Reference, adjudication: Adjudication) {
       criticalViolations,
       unsupportedExclusions,
       lowRationales,
+      ...(decisions ? { surfacedUnranked: cases.size - finalScores.size } : {}),
     },
   };
 }
@@ -495,4 +557,129 @@ export function scoreRankingEvaluationV1(
     return { kind: 'refused' as const };
   }
   return score(actual.data, design.data, reviews.data);
+}
+
+const decisionsVersion = z.literal(rankingDecisionsVersion);
+const decisionsTrace = traceSchema.extend({
+  schemaVersion: decisionsVersion,
+  attempts: attemptSchema
+    .extend({
+      receipt: attemptSchema.shape.receipt
+        .unwrap()
+        .extend({
+          envelope: z.enum(['attributable', 'unsafe']).nullable().optional(),
+          receiptDigest: screeningHash.optional(),
+          disposition: attemptSchema.shape.receipt
+            .unwrap()
+            .shape.disposition.or(z.literal('provider_rejection')),
+        })
+        .nullable(),
+      observation: attemptSchema.shape.observation
+        .unwrap()
+        .extend({
+          rawScore: rankingDecisionsRawScoreSchema.nullable(),
+          result: rankingDecisionsResultSchema.nullable(),
+        })
+        .nullable(),
+    })
+    .array()
+    .max(480),
+  cases: traceSchema.shape.cases.element
+    .extend({
+      reason: z.string().max(64).optional(),
+    })
+    .array()
+    .max(120),
+});
+const decisionsReference = referenceSchema.extend({
+  schemaVersion: decisionsVersion,
+});
+const decisionsReviews = adjudicationSchema.extend({
+  schemaVersion: decisionsVersion,
+});
+
+export function scoreRankingDecisionsEvaluationV1(
+  trace: unknown,
+  reference: unknown,
+  adjudication: unknown,
+) {
+  const actual = decisionsTrace.safeParse(trace);
+  const design = decisionsReference.safeParse(reference);
+  const reviews = decisionsReviews.safeParse(adjudication);
+  if (
+    !actual.success ||
+    !design.success ||
+    !reviews.success ||
+    [design.data, reviews.data].some(
+      ({ campaignDigest, configurationDigest }) =>
+        actual.data.campaignDigest !== campaignDigest ||
+        actual.data.configurationDigest !== configurationDigest,
+    )
+  ) {
+    return { kind: 'refused' } as const;
+  }
+  const registered = unique(design.data.cases, ({ caseId }) => caseId);
+  if (registered.size !== design.data.cases.length) {
+    return { kind: 'refused' } as const;
+  }
+  const subjects = unique(actual.data.cases, ({ caseId }) => caseId);
+  const attempts = [];
+  for (const attempt of unique(
+    actual.data.attempts,
+    ({ attemptId }) => attemptId,
+  ).values()) {
+    if (!registered.has(attempt.caseId) || !subjects.has(attempt.caseId)) {
+      continue;
+    }
+    const item = attempt.observation;
+    let observation: Attempt['observation'] = null;
+    if (item) {
+      const attributed =
+        item.attributable &&
+        item.rawScore !== null &&
+        attempt.responseSha256 !== null &&
+        attempt.receipt?.delivery === 'responded' &&
+        attempt.receipt.completion === 'evidenced' &&
+        attempt.receipt.envelope !== 'unsafe' &&
+        (attempt.receipt.receiptDigest === undefined ||
+          attempt.receipt.receiptDigest === attempt.responseSha256);
+      observation = {
+        ...item,
+        attributable: attributed,
+        rawScore: item.rawScore === null ? null : item.rawScore * 20,
+        result: item.result ? { score: item.result.priority } : null,
+      };
+    }
+    const receipt = attempt.receipt;
+    const attributableResponse =
+      !!receipt &&
+      receipt.observedStart &&
+      receipt.delivery === 'responded' &&
+      receipt.completion === 'evidenced' &&
+      receipt.envelope === 'attributable' &&
+      receipt.receiptDigest === attempt.responseSha256;
+    attempts.push({ ...attempt, observation, attributableResponse });
+  }
+  const cases = actual.data.cases
+    .filter(({ caseId }) => registered.has(caseId))
+    .map((subject) => {
+      if (subject.disposition !== 'unranked') {
+        return subject;
+      }
+      let disposition: 'pending' | 'deferred' | 'refused' | 'failed' = 'failed';
+      switch (subject.reason) {
+        case 'pending':
+        case 'deferred':
+        case 'refused':
+          disposition = subject.reason;
+          break;
+      }
+      return { ...subject, disposition };
+    });
+  return score(
+    { ...actual.data, attempts, cases },
+    design.data,
+    reviews.data,
+    true,
+  );
 }

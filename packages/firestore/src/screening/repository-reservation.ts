@@ -1,4 +1,5 @@
 import {
+  rankingDecisionsVersion,
   screeningAttemptSchema as attemptSchema,
   hashIngestionJson,
   screeningBoundSchema,
@@ -6,9 +7,10 @@ import {
 } from '@job-scout/core';
 import { parseStored } from '../ingestion/documents.ts';
 import { meterFingerprint, reserveQuota } from './allowance.ts';
-import type { RankingReserve } from './contracts.ts';
+import type { DecisionsReserve, RankingReserve } from './contracts.ts';
 import type { RankingProof } from '@job-scout/core';
 import type { RankingOperations } from './ranking-repository.ts';
+import type { DecisionsProof } from './ranking-decisions-records.ts';
 import type {
   ScreeningAttempt,
   ScreeningClaimV3,
@@ -83,6 +85,9 @@ export function createReservationOperations(
   } = records;
 
   function claimAndReserve(
+    input: DecisionsReserve,
+  ): Promise<ScreeningMutation<DecisionsProof>>;
+  function claimAndReserve(
     input: RankingReserve,
   ): Promise<ScreeningMutation<RankingProof>>;
   function claimAndReserve(
@@ -95,11 +100,17 @@ export function createReservationOperations(
     input:
       | Parameters<ScreeningRepository['claimAndReserve']>[0]
       | ScreeningClaimV3
-      | RankingReserve,
+      | RankingReserve
+      | DecisionsReserve,
   ): Promise<
-    ScreeningMutation<ScreeningAttempt | ScreeningProofV3 | RankingProof>
+    ScreeningMutation<
+      ScreeningAttempt | ScreeningProofV3 | RankingProof | DecisionsProof
+    >
   > {
-    if (input.schemaVersion === 'ranking-v1') {
+    if (
+      input.schemaVersion === 'ranking-v1' ||
+      input.schemaVersion === rankingDecisionsVersion
+    ) {
       return ranking.reserve(input);
     }
     if (input.schemaVersion === 3) {

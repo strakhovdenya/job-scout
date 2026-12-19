@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import {
   canonicalIngestionJson,
   loadRuntimeConfig,
+  rankingDecisionsVersion,
   screeningRequestDigestSchema,
 } from '@job-scout/core';
 import {
@@ -25,8 +26,11 @@ import { runDurableScreeningEvaluation } from '../durable-evaluation.ts';
 import {
   rankingCapabilitySchema,
   rankingCommandSchema,
+  decisionsCapabilitySchema,
+  decisionsCommandSchema,
 } from '../ranking-evaluation-contracts.ts';
 import type { RankingRun } from '../ranking-evaluation.ts';
+import type { DecisionsRun } from '../ranking-decisions-evaluation.ts';
 import {
   boundedEffect,
   commandSchema,
@@ -70,6 +74,10 @@ const rankingCliManifest = commonManifest.extend({
   capability: rankingCapabilitySchema,
   transport: transportSchema,
 });
+const decisionsCliManifest = rankingCliManifest.extend({
+  command: decisionsCommandSchema,
+  capability: decisionsCapabilitySchema,
+});
 const approvalSchema = commonManifest.extend({
   command: z.union([
     commandSchema.omit({ logicalCommandId: true }),
@@ -78,6 +86,7 @@ const approvalSchema = commonManifest.extend({
   capability: z.union([liveCapabilitySchema, liveCapabilityV3Schema]),
 });
 const manifestSchema = z.union([
+  decisionsCliManifest,
   rankingCliManifest,
   offlineManifest,
   commonManifest,
@@ -86,10 +95,13 @@ type CliManifest = z.output<typeof manifestSchema>;
 
 function isRankingManifest(
   manifest: CliManifest,
-): manifest is z.output<typeof rankingCliManifest> {
+): manifest is z.output<
+  typeof rankingCliManifest | typeof decisionsCliManifest
+> {
   return (
     'schemaVersion' in manifest.command.manifest &&
-    manifest.command.manifest.schemaVersion === 'ranking-v1'
+    (manifest.command.manifest.schemaVersion === 'ranking-v1' ||
+      manifest.command.manifest.schemaVersion === rankingDecisionsVersion)
   );
 }
 const binding = z.object({
@@ -294,7 +306,9 @@ export async function runEvaluationCli(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
   signal: AbortSignal,
-): Promise<DurableScreeningRun | DurableScreeningRunV3 | RankingRun> {
+): Promise<
+  DurableScreeningRun | DurableScreeningRunV3 | RankingRun | DecisionsRun
+> {
   if (
     args.length !== 4 ||
     args[0] !== '--target' ||
@@ -314,14 +328,23 @@ export async function runEvaluationCli(
       return { kind: 'refused', reason: 'invalid_manifest' };
     }
     const now = () => performance.now();
-    return runDurableScreeningEvaluation(manifest.command, {
+    const schemaVersion = manifest.command.manifest.schemaVersion;
+    if (
+      schemaVersion === rankingDecisionsVersion &&
+      Object.keys(env).some((key) =>
+        /^(?:GOOGLE_API_KEY|GEMINI_API_KEY)(?:_|$)/iu.test(key),
+      )
+    ) {
+      return { kind: 'refused', reason: 'invalid_environment' };
+    }
+    const effects = {
       now,
       utcNow: () => Date.now(),
       signal,
       verifyTarget: () => verifyStore(manifest, env, signal),
       verifyCapability: () => Promise.resolve(manifest.capability),
       verifyApplicability: () => Promise.resolve(true),
-      readInputs: (deadlineMs) =>
+      readInputs: (deadlineMs: number) =>
         loadRankingEvaluationInputs(
           {
             monotonicNow: now,
@@ -329,9 +352,11 @@ export async function runEvaluationCli(
             signal,
           },
           manifest.catalogRoot,
+          schemaVersion,
         ),
       loadCredential: () => Promise.resolve('synthetic-controlled-credential'),
-      wait: (delayMs, abort) => wait(delayMs, undefined, { signal: abort }),
+      wait: (delayMs: number, abort: AbortSignal) =>
+        wait(delayMs, undefined, { signal: abort }),
       offlineTransport: {
         ...manifest.transport,
         resolve: () => Promise.resolve('127.0.0.1'),
@@ -339,7 +364,17 @@ export async function runEvaluationCli(
           // The attempt journal records physical starts.
         },
       },
-    });
+    };
+    if (schemaVersion === rankingDecisionsVersion) {
+      return runDurableScreeningEvaluation(
+        decisionsCommandSchema.parse(manifest.command),
+        effects,
+      );
+    }
+    return runDurableScreeningEvaluation(
+      rankingCommandSchema.parse(manifest.command),
+      effects,
+    );
   }
   const commandV3 = commandV3Schema.safeParse(manifest.command);
   if (
