@@ -9,7 +9,7 @@ flowchart LR
     Worker[Finite Node.js Worker]
     C[Core Zod contracts]
     F[Firestore server adapter]
-    A[ADK TypeScript boundary]
+    A[Agent provider boundary]
     E[Local Firestore Emulator]
     D[Deterministic model double]
     Web --> C
@@ -48,6 +48,6 @@ The planned Cloud Run deployment uses one initial production project, distinct l
 
 The first useful release is one finite manual private Jobicy session with a qualified free model and actual owner profile, durable per-item results and one complete historical Markdown report. Ordinary documented Jobicy work uses standing source settings after initial owner activation. Feed cooldown can skip fetching without suppressing eligible stored processing.
 
-The singleton `ranking-v1` branch runs with controlled synthetic effects through the durable evaluation CLI. Core renders the validated profile and projects the normalized vacancy, Agent verifies the first stock ADK capture and owns the exact guarded HTTPS request, and Firestore keeps the immutable input, attempt journal, existing quota authority and fenced settlement. Worker checks current applicability for dispatch, publication and compatible reuse, and records the physical receipt and structural observation independently of the accepted rank. Independent qualification scoring consumes the trace and separately supplied adjudication. C, M and L supply offline source binding, report and composition. J supplies status before L. Independent qualification Q and L precede D and initial activation. S/K retain deferred source-specific physical lifecycle. [Revision 7 PRD](m3-early-ranking-prd.md) · [Technical plan](m3-early-ranking-technical-plan.md) · [Local ranking entry](local-development.md#controlled-offline-early-m3-singleton-ranking)
+The prospective primary ranking route is Gemini Decision 2 Variant B. Core reuses the minimized renderer and owns Gemini contracts. Agent sends one exact guarded Decisions REST request for one vacancy and five typed questions. Worker owns provider admission, bounded continuation and compatible reuse. Firestore keeps the immutable input, compact observations, attempt journal, existing quota authority and fenced settlement. The private report presents independent advisory observations beside authoritative facts and the complete available description. The Gemini route carries its own compatibility and allowance scope.
 
-The implemented v1–v3 categorical paths, including B1 transport, V3-A compact contracts and V3-B group execution, and the merged B2 reservation foundation retain their original semantics. See the [historical revision 6 plan](https://github.com/strakhovdenya/job-scout/blob/388087089acb46b37afd032fc1029962a0dad201/docs/m3-early-screening-technical-plan.md). Ranking implementation and qualification are pending.
+Issue #41 shipped controlled synthetic GPT-OSS `ranking-v1` through the durable evaluation CLI. Preserve that ADK execution, categorical v1–v3 paths, historical evaluators, receipts and frozen evidence. The offline Gemini singleton precedes the successor to paused #43 for C, then M and L. J (#10) supplies status for L. Separately authorized exact-route Q and L precede D and explicit activation. S/K retain deferred source-specific physical lifecycle. [Revision 8 PRD](m3-early-ranking-prd.md) · [Technical plan](m3-early-ranking-technical-plan.md) · [Historical local ranking entry](local-development.md#controlled-offline-early-m3-singleton-ranking)
