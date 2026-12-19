@@ -469,10 +469,19 @@ export async function withEvaluationRepository<
     }
     repository = createScreeningRepository(admission.target, effects);
     const capability = admission.capability;
+    const { logicalCommandId, commandLimit } = admission.command;
+    let commandKey = logicalCommandId;
     if (
-      !('schemaVersion' in capability) ||
-      capability.schemaVersion !== rankingDecisionsVersion
+      'schemaVersion' in capability &&
+      capability.schemaVersion === rankingDecisionsVersion
     ) {
+      // The owner fence is shared. Each route keeps a separate command budget
+      // when the caller resumes both routes under the same command name.
+      commandKey = hashIngestionJson([
+        rankingDecisionsVersion,
+        logicalCommandId,
+      ]);
+    } else {
       const allowance = await repository.readAllowance(capability.scopeId);
       if (
         !allowance ||
@@ -488,8 +497,8 @@ export async function withEvaluationRepository<
     const acquired = await repository.acquire({
       operationId: randomUUID(),
       ownerToken: randomUUID(),
-      logicalCommandId: admission.command.logicalCommandId,
-      commandLimit: admission.command.commandLimit,
+      logicalCommandId: commandKey,
+      commandLimit,
     });
     if (acquired.kind !== 'confirmed') {
       return { kind: 'refused', reason: 'ownership_unavailable' };

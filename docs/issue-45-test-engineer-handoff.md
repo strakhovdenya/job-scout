@@ -210,3 +210,12 @@ with seven evaluation-role cases excluded by name. The disposable port 8080 repo
 run passed 73 tests in nine files. The hosted integration job owns the evaluation-role
 and source/emitted CLI cases. Local Worker bootstrap passed with an explicit synthetic
 environment and the disposable Emulator.
+
+The first hosted implementation run passed 141 of 142 integration tests.
+The cross-route case reached the shared command budget with the same logical
+command ID and different route limits. Gemini now scopes the durable command
+key by its version. The owner fence still serializes dispatch across the routes,
+and each route preserves its own retry and command budget on replay.
+An isolated port 8080 probe reproduced `command_unavailable` against the
+historical key and observed a completed, unranked Gemini trace with zero starts
+through the new key.
