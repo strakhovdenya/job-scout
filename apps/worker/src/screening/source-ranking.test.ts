@@ -57,6 +57,7 @@ function fixture(candidates: SourceRankingCandidate[]) {
     signal: new AbortController().signal,
     source: {
       listCandidates,
+      readCurrentAuthority: vi.fn().mockResolvedValue(true),
       readCurrentRank: vi.fn().mockResolvedValue(null),
       cleanDerivatives: vi.fn().mockResolvedValue({
         kind: 'verified',
