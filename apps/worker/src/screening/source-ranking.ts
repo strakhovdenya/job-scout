@@ -1,15 +1,31 @@
-import type {
-  CandidateProfileV1,
-  DecisionsProof,
-  ScreeningCharge,
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { prepareRankingDecisionsAttemptV1 } from '@job-scout/agent';
+import {
+  permitsSourceRanking,
+  prepareRankingDecisionsInputV1,
+  rankingDecisionsPins,
+  rankingDecisionsVersion,
+  sourceRankingCampaign,
+  sourceRankingCompatibility,
+  sourceRankingLimit,
+  sourceRankingObservation,
+  screeningQuotaIdSchema,
+  type CandidateProfileV1,
+  type DecisionsProof,
+  type ScreeningCharge,
 } from '@job-scout/core';
 import type {
   DecisionsAuthorize,
   ScreeningMutation,
+  ScreeningLease,
   ScreeningRepository,
   SourceRankingAccess,
+  SourceRankingCandidate,
   SourceRankingRepository,
 } from '@job-scout/firestore';
+import { executeDecisionsOpportunity } from './ranking-decisions-opportunity.ts';
+import { decisionsCapabilitySchema } from './ranking-evaluation-contracts.ts';
 import type {
   DecisionsCapability,
   DecisionsEffects,
@@ -23,6 +39,8 @@ export interface SourceRankingCommand extends SourceRankingAccess {
   readonly itemLimit: number;
   readonly commandLimit: ScreeningCharge;
   readonly continuation: string | null;
+  readonly cleanupContinuation?: string | null;
+  readonly authorityCleanupContinuation?: string | null;
 }
 
 export interface SourceRankingEffects extends Pick<
@@ -64,11 +82,367 @@ export interface SourceRankingResult {
   readonly unavailable: number;
   readonly omitted: boolean;
   readonly continuation: string | null;
+  readonly remaining: SourceRankingAccess['remaining'];
+  readonly closeUnconfirmed?: true;
+  readonly maintenance?: Awaited<
+    ReturnType<SourceRankingRepository['cleanDerivatives']>
+  >;
 }
 
-export function runSourceRanking(
-  _command: SourceRankingCommand,
-  _effects: SourceRankingEffects,
+const sourceCapability = decisionsCapabilitySchema.extend({
+  role: z.literal('fixtures'),
+});
+
+function commandStorage(input: SourceRankingAccess['remaining']) {
+  const reads = Math.min(input.reads, 25_000);
+  const writes = Math.min(input.writes, 6_000);
+  const deletes = Math.min(input.deletes, 3_000);
+  const remaining = { reads, writes, deletes };
+  return {
+    remaining,
+    take(cost: SourceRankingAccess['remaining']) {
+      if (
+        remaining.reads < cost.reads ||
+        remaining.writes < cost.writes ||
+        remaining.deletes < cost.deletes
+      ) {
+        return false;
+      }
+      remaining.reads -= cost.reads;
+      remaining.writes -= cost.writes;
+      remaining.deletes -= cost.deletes;
+      return true;
+    },
+  };
+}
+
+async function rankCandidate(
+  candidate: SourceRankingCandidate,
+  command: SourceRankingCommand,
+  effects: SourceRankingEffects,
+  lease: ScreeningLease | null,
+  cutoff: number,
+  budget: ReturnType<typeof commandStorage>,
+) {
+  const { vacancy, health, authority } = candidate;
+  const { recordId } = vacancy.identity;
+  const current = () =>
+    !effects.signal.aborted &&
+    effects.now() < cutoff &&
+    permitsSourceRanking(
+      command.datasetId,
+      vacancy,
+      health,
+      authority,
+      effects.utcNow(),
+    );
+  if (
+    !permitsSourceRanking(
+      command.datasetId,
+      vacancy,
+      health,
+      authority,
+      effects.utcNow(),
+    )
+  ) {
+    return { kind: 'unavailable' } as const;
+  }
+  if (!current()) {
+    return { kind: 'omitted' } as const;
+  }
+  const unranked = (reason: string, nextEligibleAtMs?: number) => ({
+    kind: 'unranked' as const,
+    recordId,
+    reason,
+    ...(nextEligibleAtMs === undefined ? {} : { nextEligibleAtMs }),
+  });
+  const projection = prepareRankingDecisionsInputV1(command.profile, {
+    datasetId: command.datasetId,
+    campaignId: sourceRankingCampaign,
+    caseId: recordId,
+    revision: vacancy.revision,
+    observation: sourceRankingObservation(vacancy),
+  });
+  if (projection.kind !== 'ok') {
+    return unranked(projection.problem.code);
+  }
+  const { capability, screening, source } = effects;
+  const { rankingInputText, spanMap, identity: projected } = projection.value;
+  const { projectionVersion: _projectionVersion, ...basis } = projected;
+  const identity = {
+    ...basis,
+    ...rankingDecisionsPins,
+    ...capability.meterBinding,
+  };
+  const readRank = () =>
+    source.readCurrentRank({
+      member: authority.member,
+      deadlineMs: cutoff,
+      remaining: { reads: 11, writes: 0, deletes: 0 },
+    });
+  if (!lease) {
+    if (!budget.take({ reads: 11, writes: 0, deletes: 0 })) {
+      return { kind: 'omitted' } as const;
+    }
+    const rank = await readRank();
+    if (
+      rank?.generating.accepted &&
+      current() &&
+      sourceRankingCompatibility(rank.generating.identity) ===
+        sourceRankingCompatibility(identity)
+    ) {
+      return {
+        kind: 'ranked',
+        recordId,
+        reused: true,
+        priority: rank.generating.accepted.priority,
+      } as const;
+    }
+    return unranked('ownership_unavailable');
+  }
+  if (!budget.take({ reads: 43, writes: 6, deletes: 0 })) {
+    return { kind: 'omitted' } as const;
+  }
+  const registered = await screening.registerWork({
+    schemaVersion: rankingDecisionsVersion,
+    identity,
+    rankingInputText,
+    spanMap,
+    source: authority,
+    operationId: randomUUID(),
+    lease,
+  });
+  if (registered.kind !== 'confirmed') {
+    return unranked(
+      registered.kind === 'uncertain'
+        ? 'ambiguous_write'
+        : 'registration_deferred',
+    );
+  }
+  const original = await readRank();
+  if (original?.generating.accepted && current()) {
+    return {
+      kind: 'ranked',
+      recordId,
+      reused: true,
+      priority: original.generating.accepted.priority,
+    } as const;
+  }
+  const prepared = prepareRankingDecisionsAttemptV1(
+    projection.value,
+    capability.profile,
+    capability.meterBinding.providerProjectId,
+  );
+  if (prepared.kind !== 'ok') {
+    return unranked(prepared.problem.code);
+  }
+  const lookup = {
+    schemaVersion: rankingDecisionsVersion,
+    identity,
+    source: authority,
+    forLogicalCommand: lease.logicalCommandId,
+  } as const;
+  let row = await screening.readCase(lookup);
+  for (let attempt = 0; row && current() && attempt < 2; attempt += 1) {
+    if (
+      row.eligibleAtMs !== null &&
+      !budget.take({ reads: 112, writes: 44, deletes: 0 })
+    ) {
+      return { kind: 'omitted' } as const;
+    }
+    const outcome = await executeDecisionsOpportunity(
+      row.identity,
+      prepared.value,
+      row,
+      capability,
+      screening,
+      lease,
+      effects,
+      { cutoff, current, verify: () => Promise.resolve(current()) },
+      authority,
+    );
+    if ('reason' in outcome) {
+      return unranked(
+        outcome.reason,
+        outcome.nextEligibleAtMs ?? row.nextEligibleAtMs ?? undefined,
+      );
+    }
+    const updated = await readRank();
+    if (updated?.generating.accepted && current()) {
+      return {
+        kind: 'ranked',
+        recordId,
+        reused: false,
+        priority: updated.generating.accepted.priority,
+      } as const;
+    }
+    row = await screening.readCase(lookup);
+    if (
+      'status' in outcome.response.receipt &&
+      outcome.response.receipt.status === 429
+    ) {
+      return unranked('cooldown', row?.nextEligibleAtMs ?? undefined);
+    }
+  }
+  return unranked('deferred', row?.nextEligibleAtMs ?? undefined);
+}
+
+export async function runSourceRanking(
+  command: SourceRankingCommand,
+  effects: SourceRankingEffects,
 ): Promise<SourceRankingResult> {
-  throw new Error('Pending Worker source ranking invocation');
+  const ranked: SourceRankingResult['ranked'][number][] = [];
+  const unranked: SourceRankingResult['unranked'][number][] = [];
+  let unavailable = 0;
+  let continuation = command.continuation;
+  const started = effects.now();
+  const cutoff = Math.min(started + 420_000, command.deadlineMs) - 5_000;
+  const available = () => !effects.signal.aborted && effects.now() < cutoff;
+  const budget = commandStorage(command.remaining);
+  let maintenance: SourceRankingResult['maintenance'];
+  let closeUnconfirmed = false;
+  const report = (omitted: boolean): SourceRankingResult => ({
+    ranked,
+    unranked,
+    unavailable,
+    omitted,
+    continuation,
+    remaining: { ...budget.remaining },
+    ...(maintenance ? { maintenance } : {}),
+    ...(closeUnconfirmed ? { closeUnconfirmed: true } : {}),
+  });
+  const limit = Math.min(
+    sourceRankingLimit,
+    command.itemLimit,
+    Math.floor((budget.remaining.reads - 3) / 2),
+  );
+  const capability = sourceCapability.safeParse(effects.capability);
+  if (
+    !available() ||
+    !Number.isFinite(cutoff) ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    !Object.values(command.remaining).every(
+      (count) => Number.isSafeInteger(count) && count >= 0,
+    ) ||
+    !screeningQuotaIdSchema.safeParse(command.logicalCommandId).success ||
+    !capability.success ||
+    capability.data.datasetId !== command.datasetId
+  ) {
+    return report(true);
+  }
+  const cleanupRemaining = { reads: 166, writes: 2, deletes: 72 };
+  if (
+    budget.remaining.reads >= cleanupRemaining.reads + 5 &&
+    budget.take(cleanupRemaining)
+  ) {
+    maintenance = await effects.source.cleanDerivatives({
+      deadlineMs: cutoff,
+      remaining: cleanupRemaining,
+      limit: 1,
+      continuation: command.cleanupContinuation ?? null,
+      authorityContinuation: command.authorityCleanupContinuation ?? null,
+    });
+  }
+  let page: Awaited<ReturnType<SourceRankingRepository['listCandidates']>>;
+  try {
+    page = await effects.source.listCandidates({
+      ...command,
+      remaining: budget.remaining,
+      deadlineMs: cutoff,
+      limit,
+    });
+  } catch {
+    return report(true);
+  }
+  budget.take({ reads: 3 + page.candidates.length * 2, writes: 0, deletes: 0 });
+  let lease: ScreeningLease | null = null;
+  const utc = effects.utcNow();
+  if (
+    (page.candidates.length > 0 || maintenance?.kind === 'incomplete') &&
+    available() &&
+    utc >= capability.data.validFromMs &&
+    utc < capability.data.expiresAtMs &&
+    budget.take({ reads: 128, writes: 35, deletes: 0 })
+  ) {
+    const ownership = await effects.screening.acquire({
+      logicalCommandId: command.logicalCommandId,
+      commandLimit: command.commandLimit,
+      operationId: randomUUID(),
+      ownerToken: randomUUID(),
+    });
+    if (ownership.kind === 'confirmed') {
+      lease = ownership.value;
+    }
+  }
+  const workCutoff = Math.min(
+    cutoff,
+    (lease?.commandDeadlineMs ?? Infinity) - 5_000,
+  );
+  let interrupted = false;
+  try {
+    for (const candidate of page.candidates) {
+      if (effects.signal.aborted || effects.now() >= workCutoff) {
+        interrupted = true;
+        break;
+      }
+      const result = await rankCandidate(
+        candidate,
+        command,
+        effects,
+        lease,
+        workCutoff,
+        budget,
+      );
+      if (result.kind === 'omitted') {
+        interrupted = true;
+        break;
+      }
+      const readAuthority = effects.source.readCurrentAuthority;
+      const needsRecheck =
+        result.kind !== 'unavailable' && readAuthority && candidate.authority;
+      if (needsRecheck && !budget.take({ reads: 5, writes: 0, deletes: 0 })) {
+        interrupted = true;
+        break;
+      }
+      const displayable =
+        !needsRecheck ||
+        (await readAuthority({
+          member: needsRecheck.member,
+          deadlineMs: cutoff,
+          remaining: { reads: 5, writes: 0, deletes: 0 },
+        }));
+      if (!displayable) {
+        unavailable++;
+      } else if (result.kind === 'ranked') {
+        const { kind: _kind, ...rank } = result;
+        ranked.push(rank);
+      } else if (result.kind === 'unranked') {
+        const { kind: _kind, ...entry } = result;
+        unranked.push(entry);
+      } else {
+        unavailable++;
+      }
+      if (result.kind === 'unranked' && result.reason === 'ambiguous_write') {
+        interrupted = true;
+        break;
+      }
+      continuation = candidate.vacancy.identity.recordId;
+    }
+  } finally {
+    if (lease) {
+      closeUnconfirmed =
+        (await effects.screening.close({ lease, operationId: randomUUID() }))
+          .kind !== 'confirmed';
+    }
+  }
+  if (!interrupted) {
+    continuation = page.continuation;
+  }
+  return report(
+    interrupted ||
+      closeUnconfirmed ||
+      page.omitted === true ||
+      page.continuation !== null,
+  );
 }

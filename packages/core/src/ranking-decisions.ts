@@ -14,6 +14,7 @@ import {
 import {
   freezeScreeningData,
   prepareScreeningBasis,
+  projectScreeningVacancy,
   screeningProjectedVacancySchema,
   type ScreeningTextSegment,
 } from './screening/input.ts';
@@ -24,6 +25,7 @@ import {
   rankingVacancySchema,
   safeRankingContent,
 } from './ranking.ts';
+import type { VacancyObservation } from './ingestion/observation.ts';
 import { rankingDecisionsTemplate } from './ranking-decisions-template.ts';
 import { renderRankingProfile } from './ranking-profile.ts';
 
@@ -137,10 +139,7 @@ function descriptionSpans(
   return spans.length ? spans : null;
 }
 
-export function readRankingDecisionsProjection(
-  text: string,
-  spanMap: RankingDecisionsSpanMap,
-) {
+function readDecisionsInput(text: string, spanMap: RankingDecisionsSpanMap) {
   if (
     !text.isWellFormed() ||
     rankingInputContribution(text) > rankingInputContributionLimit
@@ -165,7 +164,29 @@ export function readRankingDecisionsProjection(
   if (!expected || JSON.stringify(expected) !== JSON.stringify(spanMap)) {
     return null;
   }
-  return segments;
+  return parsed.data;
+}
+
+export function readRankingDecisionsProjection(
+  text: string,
+  spanMap: RankingDecisionsSpanMap,
+) {
+  return readDecisionsInput(text, spanMap)?.vacancies[0].segments ?? null;
+}
+
+export function matchesRankingDecisionsVacancy(
+  content: VacancyObservation['content'],
+  text: string,
+  spanMap: RankingDecisionsSpanMap,
+): boolean {
+  const projected = projectScreeningVacancy(content);
+  const parsed = readDecisionsInput(text, spanMap);
+  return (
+    projected.kind === 'ok' &&
+    parsed !== null &&
+    canonicalIngestionJson(parsed.vacancies[0]) ===
+      canonicalIngestionJson({ ...projected.value, id: 'p1' })
+  );
 }
 
 export interface RankingDecisionsInputV1 {

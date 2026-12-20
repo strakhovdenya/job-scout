@@ -517,23 +517,9 @@ function contactOnly(text: string): boolean {
   );
 }
 
-export function prepareScreeningBasis(
-  profile: unknown,
-  vacancy: unknown,
-): Result<ScreeningBasisV1> {
-  const parsedProfile = parseScreeningProfile(profile);
-  if (parsedProfile.kind === 'unresolved') {
-    return parsedProfile;
-  }
-  const parsedVacancy = screeningVacancyInputSchema.safeParse(vacancy);
-  if (!parsedVacancy.success) {
-    return {
-      kind: 'unresolved',
-      problem: { code: 'invalid_vacancy', field: 'vacancy' },
-    };
-  }
-  const { observation, revision } = parsedVacancy.data;
-  const { content } = observation;
+export function projectScreeningVacancy(
+  content: VacancyObservation['content'],
+): Result<ScreeningInputV1['vacancy']> {
   const segments: ScreeningTextSegment[] = [
     { field: 'title', segmentId: 'title', text: content.title },
   ];
@@ -560,14 +546,45 @@ export function prepareScreeningBasis(
       });
     }
   }
+  const projection = {
+    coverage: content.description.coverage,
+    segments,
+    facts: projectedFacts(content),
+  };
+  if (!screeningProjectedVacancySchema.safeParse(projection).success) {
+    return {
+      kind: 'unresolved',
+      problem: { code: 'unsafe_input', field: 'vacancy.content' },
+    };
+  }
+  return { kind: 'ok', value: projection };
+}
+
+export function prepareScreeningBasis(
+  profile: unknown,
+  vacancy: unknown,
+): Result<ScreeningBasisV1> {
+  const parsedProfile = parseScreeningProfile(profile);
+  if (parsedProfile.kind === 'unresolved') {
+    return parsedProfile;
+  }
+  const parsedVacancy = screeningVacancyInputSchema.safeParse(vacancy);
+  if (!parsedVacancy.success) {
+    return {
+      kind: 'unresolved',
+      problem: { code: 'invalid_vacancy', field: 'vacancy' },
+    };
+  }
+  const { observation, revision } = parsedVacancy.data;
+  const { content } = observation;
+  const projected = projectScreeningVacancy(content);
+  if (projected.kind !== 'ok') {
+    return projected;
+  }
   const inputCandidate: ScreeningInputV1 = {
     contractVersion: 1,
     profile: compactProfile(parsedProfile.value),
-    vacancy: {
-      coverage: content.description.coverage,
-      segments,
-      facts: projectedFacts(content),
-    },
+    vacancy: projected.value,
   };
   if (!screeningInputSchema.safeParse(inputCandidate).success) {
     return {

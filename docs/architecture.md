@@ -50,4 +50,25 @@ The first useful release is one finite manual private Jobicy session with a qual
 
 Issue #45 implements the controlled-offline Gemini Decision 2 Variant B singleton. Core reuses the minimized renderer, maps exact sentence spans and owns the versioned Decisions contracts. Agent sends one guarded REST POST carrying one vacancy and five typed questions to the controlled TLS fixture. Worker binds the synthetic campaign and project meter, runs bounded attempts and projects an attributable trace for independent scoring. Firestore reconstructs the exact POST from one immutable input and compact span map, then extends the existing journal, allowance and fenced settlement with a distinct Gemini discriminator. The prospective private report will present the advisory observations beside authoritative facts and the complete available description. [Controlled Gemini entry](local-development.md#gemini-decision-2-variant-b)
 
-Issue #41 shipped controlled synthetic GPT-OSS `ranking-v1` through the durable evaluation CLI. Preserve that ADK execution, categorical v1–v3 paths, historical evaluators, receipts and frozen evidence. The offline Gemini singleton precedes the successor to paused #43 for C, then M and L. J (#10) supplies status for L. Separately authorized exact-route Q and L precede D and explicit activation. S/K retain deferred source-specific physical lifecycle. [Revision 8 PRD](m3-early-ranking-prd.md) · [Technical plan](m3-early-ranking-technical-plan.md) · [Historical local ranking entry](local-development.md#controlled-offline-early-m3-singleton-ranking)
+Issue #47 connects the Gemini singleton to retained Jobicy fixture vacancies. Worker
+pages through the bounded #9 inventory in document-ID order and executes opportunities
+sequentially. Firestore verifies the current row, ingestion control, policy fingerprint
+and applied fixture status in the dependent transaction. Provider checked time supplies
+the 24-hour freshness deadline. Feed presence and omission supply no status evidence.
+
+Source-qualified work keys separate source analysis from synthetic campaigns. The
+current applicability binds a retained member and revision to its work. A compatible
+revision can update applicability after the transaction reprojects the current
+segments and facts. The accepted participation, input, span map, settlement proof and
+exact request witness remain with the generating work.
+
+A bounded per-member inventory holds the current analysis and one predecessor with
+exact derivative references. Expiry and terminal authority suppress visibility before
+cleanup. Cleanup records its erasure keys in the transaction that removes them, then
+independently verifies absence before discarding discovery. The original source
+retention cutoff survives feed replay. A bounded authority scan removes orphaned
+fixture evidence after the source row disappears. The existing quota ledger preserves
+physical debits and uncertain liability across retry, retirement and erasure.
+[Offline source-bound invocation](local-development.md#offline-source-bound-ranking)
+
+Issue #41 shipped controlled synthetic GPT-OSS `ranking-v1` through the durable evaluation CLI. Preserve that ADK execution, categorical v1–v3 paths, historical evaluators, receipts and frozen evidence. J (#10) supplies status for L. Separately authorized exact-route Q and L precede D and explicit activation. S/K retain deferred source-specific physical lifecycle. [Revision 8 PRD](m3-early-ranking-prd.md) · [Technical plan](m3-early-ranking-technical-plan.md) · [Historical local ranking entry](local-development.md#controlled-offline-early-m3-singleton-ranking)

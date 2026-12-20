@@ -21,10 +21,7 @@ import { createRankingOperations } from './ranking-repository.ts';
 export type * from './contracts.ts';
 export type { RankingRequestWitness } from '@job-scout/core';
 
-export function createScreeningRepository(
-  target: ScreeningTarget,
-  controls: ScreeningRepositoryControls,
-): ScreeningRepository {
+export function screeningStoreIds(target: ScreeningTarget) {
   const { config, role, datasetId } = target;
   const { baseUrl, projectId } = assertLocalEmulatorTarget(config);
   const validTarget =
@@ -68,6 +65,15 @@ export function createScreeningRepository(
     projectId,
     datasetId,
   ]);
+  return { namespace, snapshot };
+}
+
+export function createScreeningRepository(
+  target: ScreeningTarget,
+  controls: ScreeningRepositoryControls,
+): ScreeningRepository {
+  const { config } = target;
+  const { namespace, snapshot } = screeningStoreIds(target);
   const storage = createScreeningStorage(target, controls, namespace, snapshot);
   const records = createScreeningRecords(storage);
   const ranking = createRankingOperations(

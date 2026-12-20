@@ -35,6 +35,9 @@ import {
   screeningHash,
   screeningQuotaIdSchema,
   screeningQuotaTimeSchema,
+  sourceRankingCampaign,
+  sourceRankingCompatibility,
+  type FixtureSourceAuthority,
   type RankingReceipt,
 } from '@job-scout/core';
 import {
@@ -96,6 +99,10 @@ import {
   type ScreeningStorage,
 } from './repository-storage.ts';
 import { reconcileScreeningMeter } from './settlement.ts';
+import {
+  sourceWorkKey,
+  sourceRankingRecords,
+} from './source-ranking-records.ts';
 import {
   documentValue,
   refuse,
@@ -220,8 +227,44 @@ export function createRankingOperations(
 
   const { attemptRef } = documents;
   const { datasetId } = storage.storeIdentity;
+  const sources = sourceRankingRecords(
+    ownerRef.firestore,
+    namespace,
+    datasetId,
+  );
   function decisionsKey(identity: RankingDecisionsIdentity) {
+    if (identity.campaignId === sourceRankingCampaign) {
+      return sourceWorkKey(namespace, identity);
+    }
     return hashIngestionJson([namespace, rankingDecisionsVersion, identity]);
+  }
+
+  function sourceBinding(
+    identity: RankingDecisionsIdentity,
+    authority: FixtureSourceAuthority | undefined,
+  ) {
+    if (identity.campaignId !== sourceRankingCampaign) {
+      return authority === undefined;
+    }
+    return (
+      authority !== undefined &&
+      storage.storeIdentity.role === 'fixtures' &&
+      storage.storeIdentity.continuity === 'current'
+    );
+  }
+
+  async function checkSource(
+    tx: Reader,
+    authority: FixtureSourceAuthority,
+    key: string,
+    utc: number,
+  ) {
+    await sources.requireCurrent(tx, authority, utc);
+    const root = await sources.activeSlot(tx, authority, key);
+    if (utc >= root.expiresAt) {
+      refuse('source_retention_ended');
+    }
+    return root;
   }
 
   function validDecisions(identity: unknown) {
@@ -234,6 +277,7 @@ export function createRankingOperations(
       return (
         decisionsParticipantSchema.safeParse(input.participant).success &&
         validDecisions(input.participant.identity) &&
+        sourceBinding(input.participant.identity, input.source) &&
         rankingDecisionsRequestSchema.safeParse(input.request).success
       );
     }
@@ -381,6 +425,7 @@ export function createRankingOperations(
       const { identity, spanMap } = input;
       if (
         !validDecisions(identity) ||
+        !sourceBinding(identity, input.source) ||
         !rankingDecisionsSpanMapSchema.safeParse(spanMap).success ||
         !verifyProjection(identity, rankingInputText, spanMap)
       ) {
@@ -413,7 +458,76 @@ export function createRankingOperations(
       input,
       proofSchema,
       async (tx) => {
-        await own(tx, lease, utcNow());
+        const owner = await own(tx, lease, utcNow());
+        if (input.schemaVersion === rankingDecisionsVersion && input.source) {
+          const authority = input.source;
+          const expiresAt = await sources.admit(
+            tx,
+            authority,
+            input.identity,
+            rankingInputText,
+            input.spanMap,
+            utcNow(),
+          );
+          const id = authority.member.identity.recordId;
+          const root = await sources.inventory(tx, id);
+          if (root) {
+            if (root.erasing || utcNow() >= root.expiresAt) {
+              refuse('source_retirement_pending');
+            }
+            const existing = await readWork(
+              tx,
+              root.current.workKey,
+              rankingDecisionsVersion,
+            );
+            if (existing.schemaVersion !== rankingDecisionsVersion) {
+              refuse('source_slot_changed');
+            }
+            if (
+              root.current.workKey === key ||
+              ((existing.accepted ||
+                same(root.current.applicability, authority.member)) &&
+                sourceRankingCompatibility(existing.identity) ===
+                  sourceRankingCompatibility(input.identity) &&
+                existing.rankingInputText === rankingInputText &&
+                same(readSpans(existing), input.spanMap))
+            ) {
+              if (!same(root.current.applicability, authority.member)) {
+                tx.put(sources.inventoryRef(id), {
+                  ...root,
+                  expiresAt: Math.min(root.expiresAt, expiresAt),
+                  current: { ...root.current, applicability: authority.member },
+                });
+              }
+              return proof(schemaVersion, 'registered', {
+                workKey: root.current.workKey,
+              });
+            }
+            if (root.predecessor || owner.claimed) {
+              refuse('source_retirement_pending');
+            }
+          }
+          if ((await tx.get(workRef(key))).exists) {
+            refuse('source_orphan_work');
+          }
+          const acquisition = operations.acquisitionProof();
+          checkHeadroom(newRow);
+          saveWork(tx, key, newRow);
+          tx.put(sources.inventoryRef(id), {
+            current: sources.addProof(
+              {
+                workKey: key,
+                applicability: authority.member,
+                proofs: [],
+                acquisitions: acquisition ? [acquisition] : [],
+              },
+              input.operationId,
+            ),
+            predecessor: root?.current ?? null,
+            expiresAt: Math.min(root?.expiresAt ?? expiresAt, expiresAt),
+          });
+          return proof(schemaVersion, 'registered', { workKey: key });
+        }
         const current = await tx.get(workRef(key));
         if (current.exists) {
           const row = documentValue(
@@ -436,8 +550,69 @@ export function createRankingOperations(
         }
         return proof(schemaVersion, 'registered', { workKey: key });
       },
-      groupOptions(lease),
+      input.schemaVersion === rankingDecisionsVersion && input.source
+        ? {
+            ...groupOptions(lease),
+            recordOnlyChanges: true,
+            shouldRecord: (value) => value.workKey === key,
+            replay: async (tx) => {
+              const { source } = input;
+              if (source) {
+                await sources.requireCurrent(tx, source, utcNow());
+                await sources.activeSlot(tx, source, key);
+              }
+            },
+          }
+        : groupOptions(lease),
     );
+  }
+
+  async function readResult(
+    tx: Reader,
+    key: string,
+    version: Version,
+    current?: string,
+  ) {
+    const row = await readWork(tx, key, version);
+    const attempts: Attempt[] = [];
+    for (const { attemptId } of row.participations) {
+      const attempt = await readAttempt(tx, attemptId, version);
+      if (!matchesRow(row, attempt)) {
+        return null;
+      }
+      attempts.push(attempt);
+    }
+    const last = attempts.at(-1) ?? null;
+
+    let eligibleAtMs = row.nextEligibleAtMs;
+    if (current !== undefined) {
+      const previous =
+        last && last.logicalCommandId !== current
+          ? documentValue(
+              await tx.get(commandRef(last.logicalCommandId)),
+              commandSchema,
+            )
+          : null;
+      eligibleAtMs = eligibility(row, current, last, previous);
+    }
+    if (row.schemaVersion === rankingVersion) {
+      return {
+        ...row,
+        attempts: attempts.filter(
+          (attempt) => attempt.schemaVersion === rankingVersion,
+        ),
+        eligibleAtMs,
+      };
+    }
+    const { sentenceSpans, ...visible } = row;
+    return {
+      ...visible,
+      spanMap: readSpans({ sentenceSpans }),
+      attempts: attempts.filter(
+        (attempt) => attempt.schemaVersion === rankingDecisionsVersion,
+      ),
+      eligibleAtMs,
+    };
   }
 
   async function readCase(
@@ -447,7 +622,8 @@ export function createRankingOperations(
     if (
       historical
         ? !validHistorical(input.identity)
-        : !validDecisions(input.identity)
+        : !validDecisions(input.identity) ||
+          !sourceBinding(input.identity, input.source)
     ) {
       return null;
     }
@@ -456,46 +632,39 @@ export function createRankingOperations(
       : decisionsKey(input.identity);
     try {
       return await operations.readSnapshot(async (tx) => {
-        const row = await readWork(tx, key, input.schemaVersion);
-        const attempts: Attempt[] = [];
-        for (const { attemptId } of row.participations) {
-          const attempt = await readAttempt(tx, attemptId, input.schemaVersion);
-          if (!matchesRow(row, attempt)) {
+        if (input.schemaVersion === rankingDecisionsVersion && input.source) {
+          const utc = utcNow();
+          await sources.requireCurrent(tx, input.source, utc);
+          const root = await sources.inventory(
+            tx,
+            input.source.member.identity.recordId,
+          );
+          if (
+            !root ||
+            root.erasing ||
+            utc >= root.expiresAt ||
+            !same(root.current.applicability, input.source.member)
+          ) {
             return null;
           }
-          attempts.push(attempt);
+          const result = await readResult(
+            tx,
+            root.current.workKey,
+            input.schemaVersion,
+            input.forLogicalCommand,
+          );
+          return result?.schemaVersion === rankingDecisionsVersion &&
+            sourceRankingCompatibility(result.identity) ===
+              sourceRankingCompatibility(input.identity)
+            ? result
+            : null;
         }
-        const last = attempts.at(-1) ?? null;
-        const current = input.forLogicalCommand;
-        let eligibleAtMs = row.nextEligibleAtMs;
-        if (current !== undefined) {
-          const previous =
-            last && last.logicalCommandId !== current
-              ? documentValue(
-                  await tx.get(commandRef(last.logicalCommandId)),
-                  commandSchema,
-                )
-              : null;
-          eligibleAtMs = eligibility(row, current, last, previous);
-        }
-        if (row.schemaVersion === rankingVersion) {
-          return {
-            ...row,
-            attempts: attempts.filter(
-              (attempt) => attempt.schemaVersion === rankingVersion,
-            ),
-            eligibleAtMs,
-          };
-        }
-        const { sentenceSpans, ...visible } = row;
-        return {
-          ...visible,
-          spanMap: readSpans({ sentenceSpans }),
-          attempts: attempts.filter(
-            (attempt) => attempt.schemaVersion === rankingDecisionsVersion,
-          ),
-          eligibleAtMs,
-        };
+        return readResult(
+          tx,
+          key,
+          input.schemaVersion,
+          input.forLogicalCommand,
+        );
       });
     } catch {
       return null;
@@ -535,6 +704,13 @@ export function createRankingOperations(
           refuse('work_unavailable');
         }
         const row = await readWork(tx, key, schemaVersion);
+        const source =
+          input.schemaVersion === rankingDecisionsVersion
+            ? input.source
+            : undefined;
+        const inventory = source
+          ? await checkSource(tx, source, key, utc)
+          : null;
         checkHeadroom(row);
         if (!historical && row.schemaVersion === rankingDecisionsVersion) {
           const expected = verifyProjection(
@@ -584,6 +760,9 @@ export function createRankingOperations(
         }
         const reserved = reserveQuota(balance, charge, utc);
         if (!reserved) {
+          if (source) {
+            refuse('quota_exhausted');
+          }
           return null;
         }
         const id = hashIngestionJson([
@@ -640,9 +819,33 @@ export function createRankingOperations(
           claimed: { schemaVersion, scopeId, attemptId: id },
           lastUtc: utc,
         });
+        if (source && inventory) {
+          const acquisition = operations.acquisitionProof();
+          const acquisitions = [
+            ...new Set([
+              ...inventory.current.acquisitions,
+              ...(acquisition ? [acquisition] : []),
+            ]),
+          ];
+          tx.put(sources.inventoryRef(source.member.identity.recordId), {
+            ...inventory,
+            current: sources.addProof(
+              { ...inventory.current, acquisitions },
+              input.operationId,
+            ),
+          });
+        }
         return proof(schemaVersion, 'reserved', { attemptId: id });
       },
-      groupOptions(lease),
+      {
+        ...groupOptions(lease),
+        replay: async (tx) => {
+          if (input.schemaVersion === rankingDecisionsVersion && input.source) {
+            await own(tx, lease, utcNow());
+            await checkSource(tx, input.source, key, utcNow());
+          }
+        },
+      },
     );
     if (result.kind === 'confirmed') {
       if (!result.value) {
@@ -670,11 +873,15 @@ export function createRankingOperations(
       input.deadlineMs ?? Infinity,
       workDeadline(lease),
     );
-    return operations.mutate(
+    const source =
+      input.schemaVersion === rankingDecisionsVersion
+        ? input.source
+        : undefined;
+    const result = await operations.mutate(
       'authorize-' + schemaVersion,
       input.operationId,
       input,
-      proofSchema,
+      proofSchema.nullable(),
       async (tx) => {
         const utc = utcNow();
         const owner = await own(tx, lease, utc);
@@ -685,6 +892,25 @@ export function createRankingOperations(
           !operations.canFinalizeGroup(lease)
         ) {
           refuse('stale_attempt');
+        }
+        const inventory = source
+          ? await sources.activeSlot(tx, source, attempt.workKey)
+          : null;
+        if (
+          source &&
+          inventory &&
+          (utc >= inventory.expiresAt ||
+            !same(
+              (await sources.current(tx, source.member, utc))?.authority ??
+                null,
+              source,
+            ))
+        ) {
+          const command = await getCommand(tx, lease.logicalCommandId);
+          const updated = await abandon(tx, owner, attemptId, utc, command);
+          tx.put(commandRef(lease.logicalCommandId), updated);
+          tx.put(ownerRef, { ...owner, lastUtc: utc, claimed: null });
+          return null;
         }
         const balance = await quota(tx, attempt.scopeId, attemptMeter(attempt));
         const command = await getCommand(tx, lease.logicalCommandId);
@@ -713,6 +939,12 @@ export function createRankingOperations(
           lastUtc: utc,
           allowance: { ...balance.allowance, nextEligibleAtMs: utc + retryMs },
         });
+        if (source && inventory) {
+          tx.put(sources.inventoryRef(source.member.identity.recordId), {
+            ...inventory,
+            current: sources.addProof(inventory.current, input.operationId),
+          });
+        }
         return proof(schemaVersion, 'authorized', {
           attemptId,
           authorizationUntilMs,
@@ -722,10 +954,14 @@ export function createRankingOperations(
       {
         ...groupOptions(lease),
         deadline,
+        shouldRecord: (value) => value !== null,
         replay: async (tx) => {
           const utc = utcNow();
           const owner = await own(tx, lease, utc);
           const { attempt } = await owned(tx, owner, attemptId, input);
+          if (source) {
+            await checkSource(tx, source, attempt.workKey, utc);
+          }
           const balance = await quota(
             tx,
             attempt.scopeId,
@@ -743,6 +979,14 @@ export function createRankingOperations(
         },
       },
     );
+    if (result.kind !== 'confirmed') {
+      return result;
+    }
+    if (result.value === null) {
+      operations.noteGroupClaim(lease, false);
+      return invalidBinding;
+    }
+    return { kind: 'confirmed', value: result.value } as const;
   }
 
   async function confirm(input: RankingConfirm | DecisionsConfirm) {
@@ -764,51 +1008,59 @@ export function createRankingOperations(
       return false;
     }
     try {
-      const tx = {
+      const read = async (tx: Reader) => {
+        const owner = currentOwner(
+          documentValue(await tx.get(ownerRef), ownerSchema),
+          lease,
+          utcNow(),
+        );
+        const { attempt } = await owned(tx, owner, attemptId, input);
+        if (input.schemaVersion === rankingDecisionsVersion && input.source) {
+          await checkSource(tx, input.source, attempt.workKey, utcNow());
+        }
+        const expectedMeter = attemptMeter(attempt);
+        if (
+          input.schemaVersion === rankingDecisionsVersion &&
+          !same(expectedMeter ?? null, input.meterBinding)
+        ) {
+          return false;
+        }
+        const balance = readQuota(
+          await tx.get(quotaRef(scopeId)),
+          scopeId,
+          expectedMeter,
+        );
+        const freshOwner = currentOwner(
+          documentValue(await tx.get(ownerRef), ownerSchema),
+          lease,
+          utcNow(),
+        );
+        const utc = utcNow();
+        windowCutoff(balance, utc);
+        return (
+          same(freshOwner.claimed, owner.claimed) &&
+          !cancelled() &&
+          attempt.state === 'authorized' &&
+          attempt.scopeId === scopeId &&
+          attempt.ledgerGeneration === ledgerGeneration &&
+          balance.allowance.generation === ledgerGeneration &&
+          attempt.meterFingerprint === meterFingerprint(balance) &&
+          same(attempt.charge, expectedCharge) &&
+          utc < (attempt.authorizationUntilUtcMs ?? 0) &&
+          controls.now() < (attempt.authorizationUntilMs ?? 0) &&
+          beforeProtectedCutoff(
+            utc,
+            freshOwner.active?.commandUtcDeadline ?? null,
+          )
+        );
+      };
+      if (input.schemaVersion === rankingDecisionsVersion && input.source) {
+        return await operations.readSnapshot(read);
+      }
+      return await read({
         get: (ref: Parameters<typeof operations.read>[0]) =>
           operations.read(ref, deadline),
-      };
-      const owner = currentOwner(
-        documentValue(await tx.get(ownerRef), ownerSchema),
-        lease,
-        utcNow(),
-      );
-      const { attempt } = await owned(tx, owner, attemptId, input);
-      const expectedMeter = attemptMeter(attempt);
-      if (
-        input.schemaVersion === rankingDecisionsVersion &&
-        !same(expectedMeter ?? null, input.meterBinding)
-      ) {
-        return false;
-      }
-      const balance = readQuota(
-        await tx.get(quotaRef(scopeId)),
-        scopeId,
-        expectedMeter,
-      );
-      const freshOwner = currentOwner(
-        documentValue(await tx.get(ownerRef), ownerSchema),
-        lease,
-        utcNow(),
-      );
-      const utc = utcNow();
-      windowCutoff(balance, utc);
-      return (
-        same(freshOwner.claimed, owner.claimed) &&
-        !cancelled() &&
-        attempt.state === 'authorized' &&
-        attempt.scopeId === scopeId &&
-        attempt.ledgerGeneration === ledgerGeneration &&
-        balance.allowance.generation === ledgerGeneration &&
-        attempt.meterFingerprint === meterFingerprint(balance) &&
-        same(attempt.charge, expectedCharge) &&
-        utc < (attempt.authorizationUntilUtcMs ?? 0) &&
-        controls.now() < (attempt.authorizationUntilMs ?? 0) &&
-        beforeProtectedCutoff(
-          utc,
-          freshOwner.active?.commandUtcDeadline ?? null,
-        )
-      );
+      });
     } catch {
       return false;
     }
@@ -885,6 +1137,10 @@ export function createRankingOperations(
     const { lease, attemptId, publicationAllowed, ...witness } = input;
     const { schemaVersion } = input;
     const historical = schemaVersion === rankingVersion;
+    const source =
+      input.schemaVersion === rankingDecisionsVersion
+        ? input.source
+        : undefined;
     const physical = historical
       ? rankingReceiptSchema.safeParse(input.receipt)
       : rankingDecisionsReceiptSchema.safeParse(input.receipt);
@@ -940,6 +1196,18 @@ export function createRankingOperations(
       async (tx) => {
         const owner = await own(tx, lease, utcNow());
         const { attempt, row } = await owned(tx, owner, attemptId, input);
+        const inventory = source
+          ? await sources.activeSlot(tx, source, attempt.workKey)
+          : null;
+        const authorityCurrent =
+          !source ||
+          (inventory &&
+            utcNow() < inventory.expiresAt &&
+            same(
+              (await sources.current(tx, source.member, utcNow()))?.authority ??
+                null,
+              source,
+            ));
         if (attempt.state !== 'authorized') {
           refuse('stale_attempt');
         }
@@ -977,6 +1245,7 @@ export function createRankingOperations(
           receipt.status === 429 && cooldown === undefined,
         );
         const publish =
+          authorityCurrent &&
           publicationOpen() &&
           attributable &&
           receipt.disposition === 'completed' &&
@@ -1028,11 +1297,32 @@ export function createRankingOperations(
         tx.put(commandRef(lease.logicalCommandId), metered.command);
         tx.put(quotaRef(attempt.scopeId), metered.quota);
         tx.put(ownerRef, { ...owner, lastUtc: utc, claimed: null });
+        if (source && inventory) {
+          const acceptedProof = accepted
+            ? sources.proofKey(input.operationId)
+            : undefined;
+          tx.put(sources.inventoryRef(source.member.identity.recordId), {
+            ...inventory,
+            current: sources.addProof(
+              {
+                ...inventory.current,
+                ...(acceptedProof ? { acceptedProof } : {}),
+              },
+              input.operationId,
+            ),
+          });
+        }
         return proof(schemaVersion, 'settled', { attemptId });
       },
       {
         deadline: finalDeadline(lease),
         witnessBytes: witnessBytesV3,
+        replay: async (tx) => {
+          if (source) {
+            const attempt = await readAttempt(tx, attemptId, schemaVersion);
+            await checkSource(tx, source, attempt.workKey, utcNow());
+          }
+        },
         finalization:
           !publicationOpen() ||
           operations.useProtectedGroupSettlement(lease) === true,
@@ -1137,7 +1427,16 @@ export function createRankingOperations(
     return updated;
   }
 
-  return { register, readCase, reserve, authorize, confirm, settle, abandon };
+  return {
+    register,
+    readCase,
+    readResult,
+    reserve,
+    authorize,
+    confirm,
+    settle,
+    abandon,
+  };
 }
 
 export type RankingOperations = ReturnType<typeof createRankingOperations>;

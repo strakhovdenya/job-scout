@@ -57,6 +57,7 @@ export function screeningTransactions(
     readStep: (ref: DocumentReference) => ref.get(),
   };
   let disposed = false;
+  let acquisitionProof: string | undefined;
   const isDisposed = () => disposed;
   let preAdmission = { ...initialStorageBudget };
   let active:
@@ -175,6 +176,8 @@ export function screeningTransactions(
       finalization?: boolean;
       replay?: (transaction: ScreeningTransaction, value: T) => Promise<void>;
       witnessBytes?: number;
+      shouldRecord?: (value: T) => boolean;
+      recordOnlyChanges?: boolean;
     } = {},
   ): Promise<ScreeningMutation<T>> {
     if (!screeningQuotaIdSchema.safeParse(operationId).success) {
@@ -255,7 +258,12 @@ export function screeningTransactions(
             return prior.value;
           }
           const result = await apply(guarded);
-          if (effects.changed || options.witnessBytes !== undefined) {
+          if (
+            (effects.changed ||
+              (!options.recordOnlyChanges &&
+                options.witnessBytes !== undefined)) &&
+            (options.shouldRecord?.(result) ?? true)
+          ) {
             const proof = { digest, value: result };
             if (
               options.witnessBytes !== undefined &&
@@ -271,6 +279,9 @@ export function screeningTransactions(
         }),
       );
       check();
+      if (kind === 'acquire') {
+        acquisitionProof = key;
+      }
       return { kind: 'confirmed', value };
     } catch (error) {
       open = false;
@@ -289,6 +300,9 @@ export function screeningTransactions(
             canonicalIngestionJson(proven.value) ===
               canonicalIngestionJson(attempted)
           ) {
+            if (kind === 'acquire') {
+              acquisitionProof = key;
+            }
             return { kind: 'confirmed', value: proven.value };
           }
         }
@@ -303,8 +317,10 @@ export function screeningTransactions(
 
   return {
     mutate,
+    bounded,
     read,
     readSnapshot,
+    acquisitionProof: () => acquisitionProof,
     hasLease,
     canFinalizeGroup(lease: ScreeningLease) {
       return (

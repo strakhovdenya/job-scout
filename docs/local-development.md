@@ -343,6 +343,30 @@ pnpm exec vitest run --project integration packages/firestore/src/screening/rank
 The controlled entry is limited to synthetic inputs and offline transport. Formal
 qualification and real-use activation require their separate approvals.
 
+### Offline source-bound ranking
+
+Issue #47 exposes `runSourceRanking(command, effects)` as a finite Worker invocation.
+Use the isolated `fixtures` screening repository and the `demo-job-scout-test` Emulator
+on `127.0.0.1:8080`. Supply a validated synthetic profile, the dataset and logical
+command IDs, item and storage limits, a monotonic deadline, and a controlled Gemini
+capability with a loopback HTTPS transport. The integration fixture shows how to
+admit vacancies through ingestion, record applied fixture authority, and enroll a
+synthetic allowance. [Executable fixture](../apps/worker/src/screening/test-fixtures/source-ranking/emulator.ts)
+
+Use the returned selection continuation and remaining storage allowance to resume a
+bounded slice. Pass
+`maintenance.continuation` and `maintenance.authorityContinuation` as
+`cleanupContinuation` and `authorityCleanupContinuation` when maintenance is
+incomplete. Reusing the logical command ID preserves its time and request bounds.
+For attributable 429 responses, resume in a later logical command after the
+verified cooldown and recheck source authority and allowance.
+
+Ranked rows carry their priority and reuse flag. Displayable unranked rows carry an
+operational reason and may include `nextEligibleAtMs`. Holds and unavailable members
+are counted without exposing their identifiers. An omission leaves work to revisit.
+An unresolved operation retains possible debit. A subsequent command must establish
+storage and source authority before dispatch or rank visibility.
+
 ## Verification and troubleshooting
 
 ```sh
