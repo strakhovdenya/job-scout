@@ -1,8 +1,15 @@
 import type {
+  Instant,
+  SourceIdentity,
+  StatusMemberCheck,
+  UUID,
+} from '@job-scout/core';
+import type {
   FeedPageInput,
   FeedSourceAdapter,
   PageResult,
   SettingsFor,
+  SourceError,
   SourceGet,
 } from '../config.ts';
 import type { AttemptRequest } from '../http-contracts.ts';
@@ -81,7 +88,23 @@ export async function readJobicyPage(
   return { ok: true, returnedCount, items, next: page.next };
 }
 
-export const jobicyFeedAdapter: FeedSourceAdapter<'jobicy'> = {
+export interface StatusCheckInput {
+  records: readonly SourceIdentity[];
+  observedAt: Instant;
+  runId: UUID;
+  policyRevision: string;
+}
+
+export type StatusResult =
+  | { ok: true; checks: readonly StatusMemberCheck[] }
+  | { ok: false; error: SourceError };
+
+export const jobicyFeedAdapter: FeedSourceAdapter<'jobicy'> & {
+  checkStatus(input: StatusCheckInput, get: SourceGet): Promise<StatusResult>;
+} = {
   key: 'jobicy',
   readPage: readJobicyPage,
+  checkStatus() {
+    throw new Error('Issue #10: checkStatus is not implemented');
+  },
 };

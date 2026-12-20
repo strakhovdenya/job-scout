@@ -2,7 +2,10 @@ import {
   ingestionRunSchema,
   safeSettingsSchema,
   type IngestionRun,
+  type Instant,
   type StopCode,
+  type UUID,
+  type WorkOutcome,
 } from '@job-scout/core';
 import {
   FINALIZATION_TIME_MS,
@@ -10,7 +13,10 @@ import {
   IngestionRepositoryError,
   type Lease,
   type SourceConclusion,
+  type StatusBatchContext,
+  type createIngestionRepository,
 } from '@job-scout/firestore';
+import type { EffectiveSourceSettings, SourceGet } from './config.ts';
 import type {
   RunIngestionDeps,
   RunIngestionInput,
@@ -20,6 +26,38 @@ import type {
 import { feedConclusion, runFixtureFeed } from './run-feed.ts';
 
 export type * from './run-contracts.ts';
+
+export interface StatusSyncResult {
+  outcome: WorkOutcome;
+  stopCodes: readonly StopCode[];
+  appliedCount: number;
+  pendingCount: number;
+  recoveryRequired: boolean;
+}
+
+export function synchronizeJobicyStatus(
+  _input: {
+    lease: Lease;
+    runId: UUID;
+    settings: Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }>;
+    signal: AbortSignal;
+  },
+  _deps: {
+    repository: Pick<
+      ReturnType<typeof createIngestionRepository>,
+      | 'readHealth'
+      | 'listStatusCandidates'
+      | 'commitStatus'
+      | 'finishStatusRecovery'
+    >;
+    getForBatch: (context: StatusBatchContext) => SourceGet;
+    now: () => Instant;
+    elapsedMs: () => number;
+    deadlineMs: number;
+  },
+): Promise<StatusSyncResult> {
+  throw new Error('Issue #10: synchronizeJobicyStatus is not implemented');
+}
 
 export function isVerifiedFixtureTarget(
   value: unknown,
