@@ -70,7 +70,7 @@ handoff so the evidence can refer to the exact verified commit.
   420 seconds of command time and the existing 480-second ownership and
   five-second close boundaries.
 - **Measured cleanup and serialization.** The supplementary lost-ack scenario
-  measures 12 transaction/step reads, one write and five deletes across the
+  measures 13 transaction/step reads, one write and five deletes across the
   interrupted and resumed cleanup, plus the two inventory query reads and the
   final authority query. The frozen size case checks the 40,960-byte encoded input,
   10,240-byte metadata, 51,200-byte work, 4,096-byte attempt and 1,024-byte proof

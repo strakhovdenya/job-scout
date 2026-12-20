@@ -13,7 +13,7 @@ import {
 import { exactFields } from '../ingestion/documents.ts';
 import type { OperationCost } from '../ingestion/contracts.ts';
 import { readVacancy } from '../ingestion/vacancy-write.ts';
-import { ownerSchema } from './documents.ts';
+import { acquisitionSchema, ownerSchema } from './documents.ts';
 import {
   decisionsAttemptMatches,
   decisionsAttemptSchema,
@@ -176,8 +176,26 @@ export async function cleanSourceDerivatives(
             }
             add(ref);
           }
-          for (const proof of acquisitions) {
-            add(db.collection('screeningOperations').doc(proof));
+          for (const key of acquisitions) {
+            const ref = db.collection('screeningOperations').doc(key);
+            const document = await tx.get(ref);
+            if (document.exists) {
+              const { value } = exactFields(document.data(), [
+                'digest',
+                'value',
+              ]);
+              const acquired = acquisitionSchema.safeParse(value);
+              if (!acquired.success) {
+                return 'corrupt';
+              }
+              if (
+                owner?.active?.token === acquired.data.lease.token &&
+                owner.active.generation === acquired.data.lease.generation
+              ) {
+                return 'incomplete';
+              }
+            }
+            add(ref);
           }
           return 'verified';
         }

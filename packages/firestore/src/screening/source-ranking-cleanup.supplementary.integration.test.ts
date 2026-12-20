@@ -12,7 +12,10 @@ it('keeps cleanup discovery after the erasure transaction loses its acknowledgem
   const vacancy = await env.ingest('91');
   await env.source().recordFixtureAuthority(vacancy.evidence);
   const repo = env.screening();
-  const lease = await env.acquire(repo, 'cleanup-ack-fixture');
+  const lease = await env.acquire(
+    repo,
+    'cleanup-ack-' + vacancy.record.identity.recordId,
+  );
   const registered = confirmed(
     await repo.registerWork(
       registration(
@@ -22,8 +25,15 @@ it('keeps cleanup discovery after the erasure transaction loses its acknowledgem
       ),
     ),
   );
-  confirmed(await repo.close({ lease, operationId: 'cleanup-ack-close' }));
   await vacancy.ref.delete();
+  const input = {
+    ...env.access(),
+    limit: 1,
+    continuation: null,
+  };
+  expect((await env.source().cleanDerivatives(input)).kind).toBe('incomplete');
+  expect((await env.db.collection('screeningWork').get()).size).toBe(1);
+  confirmed(await repo.close({ lease, operationId: 'cleanup-ack-close' }));
 
   const measured = { reads: 0, writes: 0, deletes: 0 };
   const io: TransactionIo = {
@@ -56,11 +66,6 @@ it('keeps cleanup discovery after the erasure transaction loses its acknowledgem
       return env.faults.seam.readStep(ref);
     },
   };
-  const input = {
-    ...env.access(),
-    limit: 1,
-    continuation: null,
-  };
   env.faults.enable('lose_ack');
   const interrupted = await env.source(io).cleanDerivatives(input);
   expect(interrupted.kind).toBe('incomplete');
@@ -77,5 +82,5 @@ it('keeps cleanup discovery after the erasure transaction loses its acknowledgem
   });
   expect(resumed.kind).toBe('verified');
   expect((await inventory.get()).empty).toBe(true);
-  expect(measured).toEqual({ reads: 12, writes: 1, deletes: 5 });
+  expect(measured).toEqual({ reads: 13, writes: 1, deletes: 5 });
 }, 60_000);
