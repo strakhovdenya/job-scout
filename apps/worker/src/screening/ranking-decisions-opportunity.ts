@@ -3,13 +3,17 @@ import { runRankingDecisionsAttemptV1 } from '@job-scout/agent';
 import {
   rankingDecisionsReceiptSchema,
   rankingDecisionsVersion,
+  type DecisionsProof,
   type RankingDecisionsIdentity,
   type RankingDecisionsRequest,
   type ScreeningCharge,
 } from '@job-scout/core';
 import type {
   DecisionsCaseReadback,
+  DecisionsAuthorize,
+  FixtureSourceAuthority,
   ScreeningLease,
+  ScreeningMutation,
   ScreeningRepository,
 } from '@job-scout/firestore';
 import { boundedEffect } from './durable/admission.ts';
@@ -36,15 +40,29 @@ export async function executeDecisionsOpportunity(
     readonly charge: ScreeningCharge;
   },
   row: DecisionsCaseReadback,
-  capability: DecisionsCapability,
-  repository: ScreeningRepository,
+  capability: Pick<
+    DecisionsCapability,
+    'scopeId' | 'ledgerGeneration' | 'meterBinding' | 'expiresAtMs'
+  >,
+  repository: Pick<
+    ScreeningRepository,
+    'readAllowance' | 'claimAndReserve' | 'confirmDispatch' | 'settleAttempt'
+  > & {
+    markDispatchAuthorized(
+      input: DecisionsAuthorize,
+    ): Promise<ScreeningMutation<DecisionsProof>>;
+  },
   lease: ScreeningLease,
-  effects: DecisionsEffects,
+  effects: Pick<
+    DecisionsEffects,
+    'now' | 'utcNow' | 'signal' | 'wait' | 'loadCredential' | 'offlineTransport'
+  >,
   window: {
     cutoff: number;
     current: () => boolean;
     verify: (deadline: number) => Promise<boolean>;
   },
+  source?: FixtureSourceAuthority,
 ): Promise<Outcome> {
   const { scopeId, ledgerGeneration, meterBinding } = capability;
   const { now, utcNow, signal } = effects;
@@ -73,6 +91,7 @@ export async function executeDecisionsOpportunity(
     schemaVersion: rankingDecisionsVersion,
     participant: { identity, localId: 'p1' },
     request: prepared.request,
+    ...(source ? { source } : {}),
   } as const;
   const authority = { lease, scopeId, ledgerGeneration, meterBinding };
   const reserved = await repository.claimAndReserve({

@@ -210,7 +210,7 @@ export function createScreeningStorage(
     },
     fence: { readOwner, own, currentOwner },
     ledger: { readQuota, quota },
-    storeIdentity: { datasetId, snapshot, continuity },
+    storeIdentity: { datasetId, snapshot, continuity, role },
   };
 }
 

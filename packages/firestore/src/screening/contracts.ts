@@ -31,8 +31,24 @@ import type {
   ScreeningPhysicalReceiptV3,
   ScreeningResultV3,
 } from '@job-scout/core';
-import type { RuntimeConfig } from '@job-scout/core';
+import type { RuntimeConfig, SourceIdentity } from '@job-scout/core';
 import type { TransactionIo } from '../ingestion/contracts.ts';
+
+export interface SourceRankingMember {
+  readonly datasetId: string;
+  readonly identity: SourceIdentity;
+  readonly revision: number;
+  readonly contentHash: string;
+  readonly policyRevision: string;
+}
+
+export interface FixtureSourceAuthority {
+  readonly member: SourceRankingMember;
+  readonly permission: 'controlled_offline';
+  readonly state: 'active' | 'pending' | 'withdrawn' | 'unavailable' | 'purged';
+  readonly providerCheckedAt: string;
+  readonly receivedAt: string;
+}
 
 export interface ScreeningTarget {
   readonly role: 'fixtures' | 'evaluation';
@@ -286,6 +302,7 @@ export interface DecisionsRead {
   readonly schemaVersion: typeof rankingDecisionsVersion;
   readonly identity: RankingDecisionsIdentity;
   readonly forLogicalCommand?: string;
+  readonly source?: FixtureSourceAuthority;
 }
 export type DecisionsRegister = ScreeningMutationInput &
   Omit<DecisionsRead, 'forLogicalCommand'> & {
@@ -299,6 +316,7 @@ export interface DecisionsBinding {
     readonly localId: 'p1';
   };
   readonly request: RankingDecisionsRequest;
+  readonly source?: FixtureSourceAuthority;
 }
 export type DecisionsReserve = ScreeningMutationInput &
   DecisionsBinding &
