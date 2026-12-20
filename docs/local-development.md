@@ -367,6 +367,44 @@ are counted without exposing their identifiers. An omission leaves work to revis
 An unresolved operation retains possible debit. A subsequent command must establish
 storage and source authority before dispatch or rank visibility.
 
+### Offline private Markdown report
+
+The Worker report boundary accepts the bounded durable Jobicy fixture inventory.
+It reads compatible accepted results through the existing repository. Its
+snapshot includes low-priority and unranked entries, with the full available
+normalized description and independent advisory observations. An incomplete
+inventory withholds the snapshot. Held and unavailable entries contribute counts.
+
+The publisher requires an absolute, canonical, owner-approved directory outside
+the repository, build artifacts, CI storage and sync folders. On POSIX, the
+directory must be owner-only (`0700`), with files staged at `0600`. On Windows
+the root verifier must independently confirm owner-only ACLs and reject
+reparse points along the path. On either platform the verifier must establish
+that ancestors cannot redirect the managed path. Use a disposable private
+directory with synthetic data for offline tests.
+
+Callers supply the session ID, its original UTC creation time, an injected
+clock and independent report count and byte limits. Report age defaults to
+72 elapsed hours from creation and can be shortened by policy. The final
+authority check must repeat the bounded source-generation read and supply
+verified cleanup and any earlier deletion or owner purge as affected report
+session IDs. Ordinary later Jobicy closure or aging out of the source view
+preserves a permitted historical snapshot until its report deletion deadline.
+The projection supplies UTF-8 byte length for admission measurement.
+
+Publication uses an exclusive private stage, an atomic same-directory
+no-replace link, and exact digest readback. An abrupt process exit can leave
+the publication lock and stage. A stranded lock withholds further writes.
+Offline recovery requires the owner to establish that no publisher is running
+and reconcile the private inventory before clearing the lock. Preserve the
+original session ID, timestamp and projected bytes for an exact retry. Treat
+unrecognized files, unsafe paths and uncertain cleanup as withheld outcomes.
+
+Task L owns foreground composition, durable session identity, root and
+deletion-policy verification, and measuring admission and finalization
+reserves. Task M exposes an offline library boundary with synthetic fixture
+coverage. There is no report CLI, live data path or production activation.
+
 ## Verification and troubleshooting
 
 ```sh

@@ -48,7 +48,7 @@ The planned Cloud Run deployment uses one initial production project, distinct l
 
 The first useful release is one finite manual private Jobicy session with a qualified free model and actual owner profile, durable per-item results and one complete historical Markdown report. Ordinary documented Jobicy work uses standing source settings after initial owner activation. Feed cooldown can skip fetching without suppressing eligible stored processing.
 
-Issue #45 implements the controlled-offline Gemini Decision 2 Variant B singleton. Core reuses the minimized renderer, maps exact sentence spans and owns the versioned Decisions contracts. Agent sends one guarded REST POST carrying one vacancy and five typed questions to the controlled TLS fixture. Worker binds the synthetic campaign and project meter, runs bounded attempts and projects an attributable trace for independent scoring. Firestore reconstructs the exact POST from one immutable input and compact span map, then extends the existing journal, allowance and fenced settlement with a distinct Gemini discriminator. The prospective private report will present the advisory observations beside authoritative facts and the complete available description. [Controlled Gemini entry](local-development.md#gemini-decision-2-variant-b)
+Issue #45 implements the controlled-offline Gemini Decision 2 Variant B singleton. Core reuses the minimized renderer, maps exact sentence spans and owns the versioned Decisions contracts. Agent sends one guarded REST POST carrying one vacancy and five typed questions to the controlled TLS fixture. Worker binds the synthetic campaign and project meter, runs bounded attempts and projects an attributable trace for independent scoring. Firestore reconstructs the exact POST from one immutable input and compact span map, then extends the existing journal, allowance and fenced settlement with a distinct Gemini discriminator. [Controlled Gemini entry](local-development.md#gemini-decision-2-variant-b)
 
 Issue #47 connects the Gemini singleton to retained Jobicy fixture vacancies. Worker
 pages through the bounded #9 inventory in document-ID order and executes opportunities
@@ -70,5 +70,14 @@ retention cutoff survives feed replay. A bounded authority scan removes orphaned
 fixture evidence after the source row disappears. The existing quota ledger preserves
 physical debits and uncertain liability across retry, retirement and erasure.
 [Offline source-bound invocation](local-development.md#offline-source-bound-ranking)
+
+Issue #49 adds a bounded Firestore read for the complete admitted fixture view.
+It reconciles retained counts and binds the report generation to current source
+policy, exact retained records, freshness dispositions and rank inventory.
+Worker reuses the accepted rank and evidence read to build a single private
+Markdown snapshot with ranked and unranked entries. A separate local publisher
+rechecks the generation and cleanup, then links the verified private stage
+atomically to its session filename. Task L owns foreground composition and
+publication reserves. [Private Markdown report](local-development.md#offline-private-markdown-report)
 
 Issue #41 shipped controlled synthetic GPT-OSS `ranking-v1` through the durable evaluation CLI. Preserve that ADK execution, categorical v1–v3 paths, historical evaluators, receipts and frozen evidence. J (#10) supplies status for L. Separately authorized exact-route Q and L precede D and explicit activation. S/K retain deferred source-specific physical lifecycle. [Revision 8 PRD](m3-early-ranking-prd.md) · [Technical plan](m3-early-ranking-technical-plan.md) · [Historical local ranking entry](local-development.md#controlled-offline-early-m3-singleton-ranking)
