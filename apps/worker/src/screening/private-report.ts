@@ -1,4 +1,13 @@
-import type { IngestedVacancy, RankingDecisionsResult } from '@job-scout/core';
+import type {
+  CandidateProfileV1,
+  IngestedVacancy,
+  RankingDecisionsResult,
+} from '@job-scout/core';
+import type {
+  PrivateReportSourceReader,
+  SourceRankingAccess,
+  SourceRankingRepository,
+} from '@job-scout/firestore';
 
 export interface ReportEntry {
   readonly vacancy: IngestedVacancy;
@@ -41,4 +50,19 @@ export function projectPrivateReport(_input: {
   readonly createdAtMs: number;
 }): ReportProjection {
   throw new Error('Issue #49 RED: private report projection is missing');
+}
+
+export function projectPrivateReportFromSource(
+  _input: SourceRankingAccess & {
+    readonly limit: number;
+    readonly profile: CandidateProfileV1;
+    readonly runId: string;
+    readonly createdAtMs: number;
+  },
+  _source: PrivateReportSourceReader &
+    Pick<SourceRankingRepository, 'readCurrentRank'>,
+): Promise<ReportProjection> {
+  throw new Error(
+    'Issue #49 RED: source-backed private report projection is missing',
+  );
 }

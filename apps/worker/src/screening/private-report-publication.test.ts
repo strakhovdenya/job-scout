@@ -53,6 +53,8 @@ async function privateFixture() {
     now: () => control.now,
     verifyRoot: (target) => Promise.resolve(target === root && control.private),
     verifyCurrent,
+    writeStage: (path, bytes) =>
+      writeFile(path, bytes, { mode: 0o600, flag: 'wx' }),
     commitNoReplace,
     readPublished: readFile,
     remove: unlink,
@@ -105,34 +107,59 @@ it('publishes only a complete currently authorized private snapshot', async () =
   const durable = join(fixture.parent, 'synthetic-admitted-record.txt');
   await writeFile(durable, 'Permitted durable progress', { mode: 0o600 });
 
-  const failureCases = [
+  const staged = Promise.withResolvers<string>();
+  const release = Promise.withResolvers<undefined>();
+  const publication = fixture.publish(
+    {},
     {
-      verification: {
-        kind: 'verified',
-        generation: 'newer-generation',
-        cleanupConfirmed: true,
-        purgeSessions: [],
+      writeStage: async (path, bytes) => {
+        await writeFile(path, bytes, { mode: 0o600, flag: 'wx' });
+        staged.resolve(path);
+        await release.promise;
       },
-      reason: 'authority',
     },
-    { verification: { kind: 'unverified' }, reason: 'authority' },
-    {
-      verification: {
-        kind: 'verified',
-        generation,
-        cleanupConfirmed: false,
-        purgeSessions: [],
-      },
-      reason: 'cleanup',
-    },
-  ] as const;
-  for (const { verification, reason } of failureCases) {
-    fixture.control.verification = verification;
-    expect(await fixture.publish()).toMatchObject({ kind: 'withheld', reason });
-    expect(await fixture.files()).toEqual([]);
-    expect(await readFile(durable, 'utf8')).toBe('Permitted durable progress');
+  );
+  let earlyReads = 0;
+  try {
+    const stage = await Promise.race([
+      staged.promise,
+      publication.then(() => {
+        throw new Error(
+          'Publication completed before reaching private staging',
+        );
+      }),
+    ]);
+    expect(await readFile(stage)).toEqual(Buffer.from(complete.markdown));
+    expect(await fixture.files()).toEqual([stage]);
+    earlyReads = fixture.verifyCurrent.mock.calls.length;
+    expect(earlyReads).toBeGreaterThan(0);
+    expect(fixture.commitNoReplace).not.toHaveBeenCalled();
+  } finally {
+    fixture.control.verification = { kind: 'unverified' };
+    release.resolve(undefined);
+    await publication;
   }
+  expect(await publication).toMatchObject({
+    kind: 'withheld',
+    reason: 'authority',
+  });
+  expect(fixture.verifyCurrent.mock.calls.length).toBeGreaterThan(earlyReads);
   expect(fixture.commitNoReplace).not.toHaveBeenCalled();
+  expect(await fixture.files()).toEqual([]);
+  expect(await readFile(durable, 'utf8')).toBe('Permitted durable progress');
+
+  fixture.control.verification = {
+    kind: 'verified',
+    generation,
+    cleanupConfirmed: false,
+    purgeSessions: [],
+  };
+  expect(await fixture.publish()).toMatchObject({
+    kind: 'withheld',
+    reason: 'cleanup',
+  });
+  expect(await fixture.files()).toEqual([]);
+  expect(await readFile(durable, 'utf8')).toBe('Permitted durable progress');
 
   fixture.control.verification = {
     kind: 'verified',

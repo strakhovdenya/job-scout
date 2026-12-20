@@ -30,6 +30,7 @@ export interface ReportPublicationEffects {
       }
     | { readonly kind: 'unverified' }
   >;
+  readonly writeStage: (path: string, bytes: Buffer) => Promise<void>;
   readonly commitNoReplace: (
     stagedPath: string,
     finalPath: string,
