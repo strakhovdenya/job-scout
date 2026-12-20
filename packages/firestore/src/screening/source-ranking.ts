@@ -2,6 +2,7 @@ import { FieldPath } from '@google-cloud/firestore';
 import {
   fixtureSourceAuthoritySchema,
   fixtureSourceAuthorityRecordSchema,
+  hashIngestionJson,
   decisionsProofSchema,
   matchesRankingDecisionsVacancy,
   permitsSourceRanking,
@@ -85,10 +86,27 @@ export interface SourceRankingRepository {
   cleanDerivatives(input: SourceCleanupInput): Promise<SourceCleanupResult>;
 }
 
+export type PrivateReportSourceView =
+  | {
+      readonly kind: 'complete';
+      readonly generation: string;
+      readonly candidates: readonly (SourceRankingCandidate & {
+        readonly display: 'permitted' | 'held' | 'unavailable';
+        readonly hadAcceptedRank: boolean;
+      })[];
+    }
+  | { readonly kind: 'incomplete' | 'unverified' };
+
+export interface PrivateReportSourceReader {
+  readPrivateReportView(
+    input: SourceRankingAccess & { readonly limit: number },
+  ): Promise<PrivateReportSourceView>;
+}
+
 export function createSourceRankingRepository(
   target: ScreeningTarget,
   controls: ScreeningRepositoryControls,
-): SourceRankingRepository {
+): SourceRankingRepository & PrivateReportSourceReader {
   if (
     target.role !== 'fixtures' ||
     target.config.providerMode !== 'offline' ||
@@ -103,7 +121,133 @@ export function createSourceRankingRepository(
   const { datasetId } = target;
   const records = sourceRankingRecords(db, namespace, datasetId);
   const { ingestion, authorityRef } = records;
+  const retainedJobicy = ingestion.vacancies
+    .where('source', '==', 'jobicy')
+    .orderBy(FieldPath.documentId());
   return {
+    async readPrivateReportView(input): Promise<PrivateReportSourceView> {
+      const { limit, remaining, deadlineMs } = input;
+      const open = () =>
+        !controls.signal.aborted && controls.now() < deadlineMs;
+      if (
+        !open() ||
+        !Number.isSafeInteger(limit) ||
+        limit < 1 ||
+        limit > sourceRankingLimit ||
+        !Number.isSafeInteger(remaining.reads) ||
+        remaining.reads < 3 + 3 * limit
+      ) {
+        return { kind: 'incomplete' };
+      }
+      try {
+        return await storage.operations.bounded(deadlineMs, () =>
+          db.runTransaction(
+            async (tx): Promise<PrivateReportSourceView> => {
+              const control = readControl(await tx.get(ingestion.control));
+              const source = readSource(
+                await tx.get(ingestion.source('jobicy')),
+                'jobicy',
+              );
+              if (
+                control?.datasetId !== datasetId ||
+                control.cleanup.kind !== 'clear' ||
+                source?.retainedCount !== control.retainedCounts.jobicy
+              ) {
+                return { kind: 'unverified' };
+              }
+              if (source.retainedCount > limit || !open()) {
+                return { kind: 'incomplete' };
+              }
+              const page = await tx.get(retainedJobicy.limit(limit + 1));
+              if (page.size > limit) {
+                return { kind: 'incomplete' };
+              }
+              if (page.size !== source.retainedCount) {
+                return { kind: 'unverified' };
+              }
+              const health = publicHealth(source);
+              const evidence = [];
+              for (const doc of page.docs) {
+                if (!open()) {
+                  return { kind: 'incomplete' };
+                }
+                const vacancy = readVacancy(doc);
+                if (vacancy?.identity.recordId !== doc.id) {
+                  return { kind: 'unverified' };
+                }
+                const authority = await records.readEvidence(
+                  tx,
+                  doc.id,
+                  source.lastPolicyFingerprint,
+                );
+                const inventory = await records.inventory(tx, doc.id);
+                if (inventory?.erasing) {
+                  return { kind: 'unverified' };
+                }
+                evidence.push({
+                  vacancy,
+                  authority,
+                  rankInventory:
+                    inventory === null ? null : hashIngestionJson(inventory),
+                  hadAcceptedRank: Boolean(
+                    inventory?.current.acceptedProof ??
+                    inventory?.predecessor?.acceptedProof,
+                  ),
+                });
+              }
+              if (!open()) {
+                return { kind: 'incomplete' };
+              }
+              const utc = controls.utcNow();
+              const candidates = evidence.map((candidate) => {
+                const { vacancy, authority } = candidate;
+                const state = authority?.state;
+                let display: 'permitted' | 'held' | 'unavailable' = 'held';
+                if (
+                  permitsSourceRanking(
+                    datasetId,
+                    vacancy,
+                    health,
+                    authority,
+                    utc,
+                  )
+                ) {
+                  display = 'permitted';
+                } else if (
+                  utc >= sourceRankingRetention(vacancy) ||
+                  state === 'unavailable' ||
+                  state === 'withdrawn' ||
+                  state === 'purged'
+                ) {
+                  display = 'unavailable';
+                }
+                return { ...candidate, display };
+              });
+              return {
+                kind: 'complete',
+                generation: hashIngestionJson([
+                  namespace,
+                  snapshot,
+                  datasetId,
+                  source.lastPolicyFingerprint,
+                  health,
+                  candidates.map((candidate) => hashIngestionJson(candidate)),
+                ]),
+                candidates: candidates.map(
+                  ({ rankInventory: _rankInventory, ...candidate }) => ({
+                    ...candidate,
+                    health,
+                  }),
+                ),
+              };
+            },
+            { maxAttempts: 1 },
+          ),
+        );
+      } catch {
+        return { kind: 'unverified' };
+      }
+    },
     async listCandidates(input) {
       const { continuation, remaining } = input;
       const limit = Math.min(
@@ -122,9 +266,7 @@ export function createSourceRankingRepository(
       ) {
         return { candidates: [], continuation, omitted: true };
       }
-      const query = ingestion.vacancies
-        .where('source', '==', 'jobicy')
-        .orderBy(FieldPath.documentId());
+      const query = retainedJobicy;
       const slice = await storage.operations.bounded(input.deadlineMs, () =>
         db.runTransaction(
           async (tx) => {
