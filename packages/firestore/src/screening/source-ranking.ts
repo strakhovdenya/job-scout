@@ -151,8 +151,7 @@ export function createSourceRankingRepository(
               if (
                 control?.datasetId !== datasetId ||
                 control.cleanup.kind !== 'clear' ||
-                !source ||
-                source.retainedCount !== control.retainedCounts.jobicy
+                source?.retainedCount !== control.retainedCounts.jobicy
               ) {
                 return { kind: 'unverified' };
               }
@@ -173,7 +172,7 @@ export function createSourceRankingRepository(
                   return { kind: 'incomplete' };
                 }
                 const vacancy = readVacancy(doc);
-                if (!vacancy || vacancy.identity.recordId !== doc.id) {
+                if (vacancy?.identity.recordId !== doc.id) {
                   return { kind: 'unverified' };
                 }
                 const authority = await records.readEvidence(
@@ -191,7 +190,7 @@ export function createSourceRankingRepository(
                   rankInventory:
                     inventory === null ? null : hashIngestionJson(inventory),
                   hadAcceptedRank: Boolean(
-                    inventory?.current.acceptedProof ||
+                    inventory?.current.acceptedProof ??
                     inventory?.predecessor?.acceptedProof,
                   ),
                 });

@@ -33,13 +33,13 @@ it('serializes capacity checks and refuses a changed timestamp for an existing s
         purgeSessions: [],
       }),
   };
-  const staged = Promise.withResolvers<void>();
-  const resume = Promise.withResolvers<void>();
+  const staged = Promise.withResolvers<undefined>();
+  const resume = Promise.withResolvers<undefined>();
   const original = publishPrivateReport(input, {
     ...effects,
     async writeStage(path, bytes) {
       await writeFile(path, bytes, { flag: 'wx', mode: 0o600 });
-      staged.resolve();
+      staged.resolve(undefined);
       await resume.promise;
     },
   });
@@ -57,7 +57,7 @@ it('serializes capacity checks and refuses a changed timestamp for an existing s
       reason: 'cleanup',
     });
   } finally {
-    resume.resolve();
+    resume.resolve(undefined);
     await original;
   }
   expect(await original).toMatchObject({ kind: 'published' });

@@ -191,7 +191,9 @@ function entryMarkdown(entry: ReportEntry) {
     '**Work arrangement:** Unknown as a separate normalized field. See supplied location and description.',
     field(
       'Employment type',
-      content.employmentTypes?.join(', ') || null,
+      content.employmentTypes?.length
+        ? content.employmentTypes.join(', ')
+        : null,
       'Not supplied',
     ),
     field('Language requirements', language?.text ?? null),
@@ -425,7 +427,7 @@ export async function projectPrivateReportFromSource(
                 generating.spanMap,
               );
               selectedExcerpt =
-                segments?.[index]?.text.slice(start, end) || null;
+                segments?.[index]?.text.slice(start, end) ?? null;
             }
             const attempt = generating.attempts.find(
               ({ ordinal }) =>

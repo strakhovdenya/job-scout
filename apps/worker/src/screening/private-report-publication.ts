@@ -53,7 +53,7 @@ export interface ReportPublicationEffects {
   readonly remove: (path: string) => Promise<void>;
 }
 
-type PublicationInput = {
+interface PublicationInput {
   readonly root: string;
   readonly sessionId: string;
   readonly createdAtMs: number;
@@ -63,7 +63,7 @@ type PublicationInput = {
     readonly maxBytes: number;
     readonly maxAgeMs?: number;
   };
-};
+}
 type WithheldReason = Extract<
   ReportPublication,
   { kind: 'withheld' }
@@ -412,7 +412,7 @@ export async function publishPrivateReport(
       if (
         !currentRoot ||
         currentRoot.dev !== directory?.dev ||
-        currentRoot.ino !== directory?.ino ||
+        currentRoot.ino !== directory.ino ||
         !(await effects.verifyRoot(root))
       ) {
         return withheld('privacy');
