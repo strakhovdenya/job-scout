@@ -61,3 +61,13 @@ cases and the new case.
   current session being published or reconciled.
 
 The draft PR records the final head and verification against that head.
+
+## AC-5 review follow-up
+
+The supplementary regression leaves the linked stage and final file on disk
+and recreates the empty lock left by an interrupted publisher. The original
+publisher fails safely if the lock is present. After verified lock recovery
+the retry accepts only the expected two private names with the same device
+and inode, counts them as one report, and checks current authority and exact
+content before unlinking the stage. An external third link, mismatched
+readback or unconfirmed stage removal withholds acknowledgement.

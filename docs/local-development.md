@@ -396,9 +396,12 @@ Publication uses an exclusive private stage, an atomic same-directory
 no-replace link, and exact digest readback. An abrupt process exit can leave
 the publication lock and stage. A stranded lock withholds further writes.
 Offline recovery requires the owner to establish that no publisher is running
-and reconcile the private inventory before clearing the lock. Preserve the
-original session ID, timestamp and projected bytes for an exact retry. Treat
-unrecognized files, unsafe paths and uncertain cleanup as withheld outcomes.
+before clearing the lock. Preserve the original session ID, timestamp and
+projected bytes for an exact retry. If the stage and final file survived as
+the only two links to the same private file, the retry verifies current
+authority and exact content before removing the stage and acknowledging the
+existing report. Treat unrecognized files, unsafe paths and uncertain cleanup
+as withheld outcomes.
 
 Task L owns foreground composition, durable session identity, root and
 deletion-policy verification, and measuring admission and finalization

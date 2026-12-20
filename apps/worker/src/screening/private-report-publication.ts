@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Stats } from 'node:fs';
+import type { BigIntStats, Stats } from 'node:fs';
 import {
   link,
   lstat,
@@ -98,11 +98,30 @@ async function statIfPresent(path: string) {
   }
 }
 
-function ownerOnly(stat: Stats, mode: number) {
+function ownerOnly(stat: Stats | BigIntStats, mode: number) {
   return (
     process.platform === 'win32' ||
-    (stat.uid === process.getuid?.() && (stat.mode & 0o777) === mode)
+    (Number(stat.uid) === process.getuid?.() &&
+      (Number(stat.mode) & 0o777) === mode)
   );
+}
+
+async function interruptedLink(stagedPath: string, finalPath: string) {
+  const stage = await lstat(stagedPath, { bigint: true });
+  const final = await lstat(finalPath, { bigint: true });
+  if (
+    stage.isFile() &&
+    final.isFile() &&
+    ownerOnly(stage, 0o600) &&
+    ownerOnly(final, 0o600) &&
+    stage.nlink === 2n &&
+    final.nlink === 2n &&
+    stage.dev === final.dev &&
+    stage.ino === final.ino
+  ) {
+    return final;
+  }
+  return null;
 }
 
 async function writePrivateStage(path: string, bytes: Buffer) {
@@ -181,10 +200,14 @@ async function inspectInventory(
   finalPath: string,
   stagedPath: string,
   expectedBytes: number,
-) {
+): Promise<
+  | { reason: WithheldReason }
+  | { found: boolean; linkedStage: BigIntStats | null }
+> {
   let count = 0;
   let bytes = 0;
   let found = false;
+  let linkedStage: BigIntStats | null = null;
   const directory = await opendir(input.root);
   // An extra file can be a stage left by an interrupted invocation.
   let scanned = 0;
@@ -208,10 +231,22 @@ async function inspectInventory(
       String(created) !== time ||
       created > now ||
       !stat.isFile() ||
-      !ownerOnly(stat, 0o600) ||
-      stat.nlink !== 1
+      !ownerOnly(stat, 0o600)
     ) {
       return { reason: 'cleanup' } as const;
+    }
+    if (stat.nlink !== 1) {
+      if (stat.nlink !== 2 || (path !== stagedPath && path !== finalPath)) {
+        return { reason: 'cleanup' } as const;
+      }
+      linkedStage ??= await interruptedLink(stagedPath, finalPath);
+      if (!linkedStage) {
+        return { reason: 'cleanup' } as const;
+      }
+      // The stage and report occupy one inode and one report slot.
+      if (path === stagedPath || purge.has(session)) {
+        continue;
+      }
     }
     if (
       purge.has(id) ||
@@ -237,13 +272,25 @@ async function inspectInventory(
     }
     bytes += stat.size;
   }
+  if (linkedStage && purge.has(session)) {
+    if (
+      !(await removeVerified(stagedPath, effects.remove)) ||
+      !(await removeVerified(finalPath, effects.remove))
+    ) {
+      return { reason: 'cleanup' } as const;
+    }
+    return { reason: 'authority' } as const;
+  }
+  if (linkedStage && !found) {
+    return { reason: 'cleanup' } as const;
+  }
   if (
     count + Number(!found) > input.limits.maxCount ||
     (!found && expectedBytes > input.limits.maxBytes - bytes)
   ) {
     return { reason: 'capacity' } as const;
   }
-  return { found };
+  return { found, linkedStage };
 }
 
 async function acknowledge(
@@ -382,12 +429,13 @@ export async function publishPrivateReport(
     if ('reason' in inventory) {
       return withheld(inventory.reason);
     }
+    const { found, linkedStage } = inventory;
     if (purge.has(session)) {
       return withheld('authority');
     }
     const bytes = Buffer.from(projection.markdown, 'utf8');
     const generation = projection.generation;
-    if (!inventory.found) {
+    if (!found) {
       try {
         await files.writeStage(stagedPath, bytes);
       } catch {
@@ -402,7 +450,7 @@ export async function publishPrivateReport(
     } catch {
       publication = withheld('privacy');
     }
-    if (!inventory.found && !(await removeVerified(stagedPath, files.remove))) {
+    if (!found && !(await removeVerified(stagedPath, files.remove))) {
       return withheld('cleanup');
     }
     return publication;
@@ -417,7 +465,7 @@ export async function publishPrivateReport(
       ) {
         return withheld('privacy');
       }
-      if (!inventory.found) {
+      if (!found) {
         const stage = await lstat(stagedPath);
         if (
           !stage.isFile() ||
@@ -451,14 +499,33 @@ export async function publishPrivateReport(
       ) {
         return withheld('authority');
       }
-      if (!inventory.found) {
+      if (!found) {
         try {
           await files.commitNoReplace(stagedPath, finalPath);
         } catch {
           // A lost acknowledgement and a competing file both require readback.
         }
       }
-      return acknowledge(finalPath, bytes, files.readPublished);
+      const readback = await acknowledge(finalPath, bytes, files.readPublished);
+      if (readback.kind !== 'published' || !linkedStage) {
+        return readback;
+      }
+      const pair = await interruptedLink(stagedPath, finalPath);
+      if (pair?.dev !== linkedStage.dev || pair.ino !== linkedStage.ino) {
+        return withheld('privacy');
+      }
+      if (!(await removeVerified(stagedPath, files.remove))) {
+        return withheld('cleanup');
+      }
+      const final = await lstat(finalPath, { bigint: true });
+      if (
+        final.dev !== pair.dev ||
+        final.ino !== pair.ino ||
+        final.nlink !== 1n
+      ) {
+        return withheld('cleanup');
+      }
+      return readback;
     }
   }
 }
