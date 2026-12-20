@@ -4,14 +4,15 @@
 
 - The owner authorized the independent RED phase for [Issue #49](https://github.com/strakhovdenya/job-scout/issues/49) in this session. The published UTF-8 body matches SHA-256 `088b20fea89f0c0ff77e37043ec786acf99fe050ff80664e87b8dd15a10838f2` and passed the canonical Issue validator.
 - The base is `main` at `56926f4c6dc7a7161100461cc73780b6c3d4d6b4`, the #48 merge that delivered Issue #47. The local PRD and plan match pinned revision `3b5beb2d2bd674b8b8ca38a19978b0adbe4add8c`. [PRD](m3-early-ranking-prd.md) · [Technical plan](m3-early-ranking-technical-plan.md)
-- Branch `feat/49-private-markdown-report` contains candidate `9c894d0d1524d862ee74325574f3feed83ef85e7`. The handoff is a separate local commit. The candidate awaits owner review. [Frozen baseline procedure](test-baseline.md)
+- Branch `feat/49-private-markdown-report` contains corrected candidate `b66885f39e3a745a187f237a8002da86a62a7a0a`. It supersedes `9c894d0d1524d862ee74325574f3feed83ef85e7` under the owner's explicit authorization to correct two gaps before freeze. Both candidates remain in branch history. [Frozen baseline procedure](test-baseline.md)
 
 ## Candidate protected files
 
 | Path                                                                  | Git blob                                   |
 | --------------------------------------------------------------------- | ------------------------------------------ |
 | `apps/worker/src/screening/private-report.test.ts`                    | `7580c4ab02398c1017a4b6f4a6f6b636077e0495` |
-| `apps/worker/src/screening/private-report-publication.test.ts`        | `53ee0dba97c94683977e00a089aa2a6fbe9c49d2` |
+| `apps/worker/src/screening/private-report-publication.test.ts`        | `65a7da818e1de8af529dd14787bb754f43085680` |
+| `apps/worker/src/screening/private-report.integration.test.ts`        | `c400d85e35b517b1fd89fb23370909bc19909c1c` |
 | `apps/worker/src/screening/test-fixtures/private-report/records.ts`   | `f8afc63b11e268119db4003ed02401efe54f32f6` |
 | `packages/firestore/src/screening/private-report.integration.test.ts` | `4918bd3825d16bd6b125f8211f2a5880863f2474` |
 
@@ -19,8 +20,8 @@ The owner authorized minimal declarations and throw-only scaffolding in this ses
 
 | Scaffold path                                             | Git blob at candidate                      |
 | --------------------------------------------------------- | ------------------------------------------ |
-| `apps/worker/src/screening/private-report.ts`             | `1f4655f85baf44400a33c24393891564f1e4042e` |
-| `apps/worker/src/screening/private-report-publication.ts` | `7b635c914a5ac07cdd9ca699f6f6378b83bc2522` |
+| `apps/worker/src/screening/private-report.ts`             | `55cd9263d40cca6c7de1e3b232c8c97fbc36064b` |
+| `apps/worker/src/screening/private-report-publication.ts` | `35251e13e7eea9da0cd5a461ca351402c50db44c` |
 | `packages/firestore/src/screening/source-ranking.ts`      | `69f33493538d232d4c6304ef4cf510bfa80274b3` |
 
 ## Acceptance criteria and RED evidence
@@ -53,7 +54,20 @@ pnpm.cmd test:integration packages/firestore/src/screening/private-report.integr
 
 These are missing-behavior scaffold failures after successful discovery and fixture setup. The product assertions beyond those boundaries await GREEN.
 
-## Baseline validation
+## Owner-authorized correction and focused RED
+
+- **AC-4 / TR-2** · “publishes only a complete currently authorized private snapshot” now holds the publisher at a deterministic barrier after an exclusive write of the projected bytes to a real private staging file. The test observes an early authority check, withdraws verification, then releases the write. It requires another authority read and a withheld result with zero commit attempts, no final report and preserved durable progress. The cleanup refusal remains a separate case. The affected file moved from blob `53ee0dba97c94683977e00a089aa2a6fbe9c49d2` to the blob listed above.
+- **AC-1 / AC-2 / AC-4** · “projects the bounded durable view with a compatible accepted rank and a displayable unranked vacancy” settles one rank through the existing offline fixture and proves the other retained vacancy is on the continuation page. The source-backed projection receives a real repository with pass-through spies on its bounded report read and accepted-rank lookup. It must include both titles and stored references, one ranked and one unranked entry, the rounded priority and the unranked reason. The fixture verifies no additional model request during projection.
+- One stage-write effect supplies the exact point where authority changes. It uses real exclusive file creation and promise ordering. The Worker integration adds one throw-only report boundary and reuses the existing ranking fixture, with no additional settlement or compatibility scenarios or foreground activation. The three other protected paths from the preceding candidate are byte-identical.
+
+| Correction command                                                                                                                                                                                                        | Observed result                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm.cmd exec vitest run --project unit apps/worker/src/screening/private-report.test.ts apps/worker/src/screening/private-report-publication.test.ts source-ranking ranking-decisions --maxWorkers 2`                   | 42 passed and six expected failures at the projection and publication scaffolds.                                                                                                                                                                                                                                |
+| `pnpm.cmd test:integration apps/worker/src/screening/private-report.integration.test.ts packages/firestore/src/screening/private-report.integration.test.ts apps/worker/src/screening/source-ranking.integration.test.ts` | Seven historical tests passed. The new scenario reached `Issue #49 RED: source-backed private report projection is missing` after real rank settlement and the continuation assertion. The Firestore empty-view test reached its existing missing-read scaffold. The disposable port 8080 Emulator was removed. |
+| Prettier and ESLint with `--max-warnings=0` on all four corrected paths, `pnpm.cmd lint:architecture`, `pnpm.cmd lint:skills`, `pnpm.cmd typecheck`, `pnpm.cmd build`, and `git diff --check`                             | Passed.                                                                                                                                                                                                                                                                                                         |
+| `pnpm.cmd check`                                                                                                                                                                                                          | Stopped on the same unrelated untracked Task M draft formatting.                                                                                                                                                                                                                                                |
+
+## Preceding candidate validation
 
 Windows PowerShell, Node `24.22.3`, pnpm `12.23.0`.
 
@@ -80,4 +94,4 @@ Integration used a disposable prebuilt Emulator container with no mounted data f
 
 ## Owner review and readiness
 
-The local candidate is ready for independent review. The owner should review the approved body, observable assertions and frozen inventory before starting a fresh Implementation Engineer session. Use the existing branch and compare committed, index and unfiltered working bytes for each protected path. Production behavior, the final PR and merge remain outside this session.
+The corrected candidate is ready for independent review before freeze. Compare committed, indexed and unfiltered working bytes for all five proposed protected paths on the existing branch. Implementation remains a separate owner-started session.
