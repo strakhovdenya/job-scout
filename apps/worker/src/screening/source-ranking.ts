@@ -220,7 +220,12 @@ async function rankCandidate(
     );
   }
   const original = await readRank();
-  if (original?.generating.accepted && current()) {
+  if (
+    original?.generating.accepted &&
+    current() &&
+    sourceRankingCompatibility(original.generating.identity) ===
+      sourceRankingCompatibility(identity)
+  ) {
     return {
       kind: 'ranked',
       recordId,
@@ -245,9 +250,12 @@ async function rankCandidate(
   let row = await screening.readCase(lookup);
   for (let attempt = 0; row && current() && attempt < 2; attempt += 1) {
     if (
-      row.eligibleAtMs !== null &&
-      !budget.take({ reads: 112, writes: 44, deletes: 0 })
+      sourceRankingCompatibility(row.identity) !==
+      sourceRankingCompatibility(identity)
     ) {
+      return unranked('incompatible_analysis');
+    }
+    if (!budget.take({ reads: 134, writes: 44, deletes: 0 })) {
       return { kind: 'omitted' } as const;
     }
     const outcome = await executeDecisionsOpportunity(
@@ -268,7 +276,12 @@ async function rankCandidate(
       );
     }
     const updated = await readRank();
-    if (updated?.generating.accepted && current()) {
+    if (
+      updated?.generating.accepted &&
+      current() &&
+      sourceRankingCompatibility(updated.generating.identity) ===
+        sourceRankingCompatibility(identity)
+    ) {
       return {
         kind: 'ranked',
         recordId,
@@ -311,17 +324,12 @@ export async function runSourceRanking(
     ...(maintenance ? { maintenance } : {}),
     ...(closeUnconfirmed ? { closeUnconfirmed: true } : {}),
   });
-  const limit = Math.min(
-    sourceRankingLimit,
-    command.itemLimit,
-    Math.floor((budget.remaining.reads - 3) / 2),
-  );
   const capability = sourceCapability.safeParse(effects.capability);
   if (
     !available() ||
     !Number.isFinite(cutoff) ||
-    !Number.isSafeInteger(limit) ||
-    limit < 1 ||
+    !Number.isSafeInteger(command.itemLimit) ||
+    command.itemLimit < 1 ||
     !Object.values(command.remaining).every(
       (count) => Number.isSafeInteger(count) && count >= 0,
     ) ||
@@ -344,18 +352,28 @@ export async function runSourceRanking(
       authorityContinuation: command.authorityCleanupContinuation ?? null,
     });
   }
+  const limit = Math.min(
+    sourceRankingLimit,
+    command.itemLimit,
+    Math.floor((budget.remaining.reads - 3) / 2),
+  );
+  if (
+    limit < 1 ||
+    !budget.take({ reads: 3 + limit * 2, writes: 0, deletes: 0 })
+  ) {
+    return report(true);
+  }
   let page: Awaited<ReturnType<SourceRankingRepository['listCandidates']>>;
   try {
     page = await effects.source.listCandidates({
       ...command,
-      remaining: budget.remaining,
+      remaining: { reads: 3 + limit * 2, writes: 0, deletes: 0 },
       deadlineMs: cutoff,
       limit,
     });
   } catch {
     return report(true);
   }
-  budget.take({ reads: 3 + page.candidates.length * 2, writes: 0, deletes: 0 });
   let lease: ScreeningLease | null = null;
   const utc = effects.utcNow();
   if (
@@ -399,19 +417,23 @@ export async function runSourceRanking(
         break;
       }
       const readAuthority = effects.source.readCurrentAuthority;
-      const needsRecheck =
-        result.kind !== 'unavailable' && readAuthority && candidate.authority;
+      const needsRecheck = result.kind !== 'unavailable' && candidate.authority;
       if (needsRecheck && !budget.take({ reads: 5, writes: 0, deletes: 0 })) {
         interrupted = true;
         break;
       }
-      const displayable =
-        !needsRecheck ||
-        (await readAuthority({
-          member: needsRecheck.member,
-          deadlineMs: cutoff,
-          remaining: { reads: 5, writes: 0, deletes: 0 },
-        }));
+      let displayable = !needsRecheck;
+      if (needsRecheck && typeof readAuthority === 'function') {
+        try {
+          displayable = await readAuthority({
+            member: needsRecheck.member,
+            deadlineMs: cutoff,
+            remaining: { reads: 5, writes: 0, deletes: 0 },
+          });
+        } catch {
+          displayable = false;
+        }
+      }
       if (!displayable) {
         unavailable++;
       } else if (result.kind === 'ranked') {

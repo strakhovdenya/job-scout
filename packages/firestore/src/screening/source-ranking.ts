@@ -76,7 +76,7 @@ export interface SourceRankingRepository {
     },
   ): Promise<SourceRankingSlice>;
   recordFixtureAuthority(authority: FixtureSourceAuthority): Promise<void>;
-  readCurrentAuthority?(
+  readCurrentAuthority(
     input: SourceRankingAccess & { readonly member: SourceRankingMember },
   ): Promise<boolean>;
   readCurrentRank(

@@ -21,6 +21,22 @@ anchored to the approved main base. The owner draft is outside the task diff.
 
 ## Acceptance evidence
 
+The owner approved a frozen fixture correction during PR #48 review. Original
+baseline `929a1b88ca33c472828f4b8c162ac489ba7684af` is superseded by
+`b05f6ccc7609239f952ebd2f740de944bbba72e2`. The only protected change adds
+`readCurrentAuthority: vi.fn().mockResolvedValue(true),` to the Worker
+fixture. Its replacement Git blob is
+`34ac7972d226f4f3a060159ad44594c19210d381`. The other five #47 blobs,
+eleven #45 blobs, and both historical supplementary tests match their respective
+baselines.
+
+The review fixes require fresh authority for every displayed member, compare
+the current requested compatibility before returning either a reused or newly
+settled rank, and reserve storage before page reads and each opportunity. The
+opportunity allowance is 134 reads and 44 writes, including the subsequent rank
+and case readbacks. Focused supplementary tests cover lost authority, a previous
+profile rank, and insufficient storage for an initial opportunity.
+
 | Criterion     | Evidence                                                                                                                                                                                                                                                                       |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | AC-1 and AC-2 | Frozen Worker unit cases exercise bounded page continuation, the five-second close boundary, applied status gates and provider-time freshness. Worker and Firestore budget work separately from the protected close.                                                           |
@@ -59,7 +75,7 @@ handoff so the evidence can refer to the exact verified commit.
   scan. Terminal fixture evidence can hold a still-retained vacancy until the
   separate bounded authority sweep verifies the source row is gone.
 - **Review bounds.** A selection of `n` members charges at most `3 + 2n` reads
-  including the lookahead. A Worker opportunity reserves 112 reads and 44 writes
+  including the lookahead. A Worker opportunity reserves 134 reads and 44 writes
   per attempt, covering the ordinary attempt plus reconciliation and exact
   readback at the bounded retry limit. The Worker also reserves 43 reads and six
   writes for registration and its initial readbacks and five reads for final
