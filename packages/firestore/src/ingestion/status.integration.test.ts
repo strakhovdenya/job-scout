@@ -80,6 +80,7 @@ function storage() {
     repository: createIngestionRepository(db, clocks, faults.seam),
     replacement: () => createIngestionRepository(db, clocks),
     health: verifier.doc(healthPath),
+    control: verifier.doc('ingestionControl/worker'),
     run: verifier.doc(`ingestionRuns/${firstRunId}`),
     vacancy: (id: string) => verifier.doc(`ingestionVacancies/${id}`),
     faults,
@@ -441,7 +442,9 @@ it('recovers interrupted status application only after full retained-set verific
 it.each([
   'reserve feed',
   'write new vacancy',
-  'reserve fixed retained set',
+  'claim the full set before applying status',
+  'reserve a batch containing an unrelated ID',
+  'reserve a bounded batch of the retained set',
 ] as const)(
   'restricts recovery after a committed receipt: %s',
   async (action) => {
@@ -455,7 +458,12 @@ it.each([
     expect((await health.get()).get('statusApplication.recoveryRequired')).toBe(
       true,
     );
-    const sweep = statusReservation(nextLease, secondRunId, ids, 0);
+    const sweep = statusReservation(
+      nextLease,
+      secondRunId,
+      [first.identity.recordId],
+      0,
+    );
     if (action === 'reserve feed') {
       expect(
         await next.reserveAttempt({
@@ -475,6 +483,30 @@ it.each([
           fetchedDelta: noFetched,
         }),
       ).toMatchObject({ kind: 'refused' });
+    } else if (action === 'claim the full set before applying status') {
+      expect(
+        await next.finishStatusRecovery({
+          lease: nextLease,
+          source: 'jobicy',
+          runId: secondRunId,
+          coveredIds: ids,
+        }),
+      ).toMatchObject({ kind: 'pending' });
+      expect(
+        (await health.get()).get('statusApplication.recoveryRequired'),
+      ).toBe(true);
+    } else if (action === 'reserve a batch containing an unrelated ID') {
+      const unrelatedId = fixtureObservation(secondRunId, '19').identity
+        .recordId;
+      const mixed = statusReservation(
+        nextLease,
+        secondRunId,
+        [first.identity.recordId, unrelatedId],
+        0,
+      );
+      expect(
+        await next.reserveAttempt(mixed.input, mixed.context),
+      ).toMatchObject({ ok: false });
     } else {
       expect(
         await next.reserveAttempt(sweep.input, sweep.context),
@@ -485,6 +517,66 @@ it.each([
     }
   },
 );
+
+it('credits a removed retained member only after its removal is verified', async () => {
+  const { repository, replacement, health, control, vacancy, clock } =
+    storage();
+  const lease = await retained(repository);
+  await receipt(repository, statusReservation(lease, firstRunId, ids, 1));
+  clock.now = lease.expiresAt;
+  const next = replacement();
+  const nextLease = await start(next, clock.now, secondRunId, secondToken);
+  const sweep = statusReservation(
+    nextLease,
+    secondRunId,
+    [first.identity.recordId],
+    0,
+  );
+  await receipt(next, sweep);
+  expect(
+    await next.commitStatus({
+      lease: nextLease,
+      batchId: sweep.batchId,
+      sequence: 2,
+      checks: [check(first.identity.recordId, 'unknown', clock.now, clock.now)],
+    }),
+  ).toMatchObject({ kind: 'committed', delta: { appliedCount: 1 } });
+  const recovery = {
+    lease: nextLease,
+    source: 'jobicy' as const,
+    runId: secondRunId,
+    coveredIds: ids,
+  };
+  const member = vacancy(second.identity.recordId);
+  expect((await member.get()).exists).toBe(true);
+  expect(await next.finishStatusRecovery(recovery)).toMatchObject({
+    kind: 'pending',
+  });
+
+  // Model an incomplete cleanup: the document is gone but retained accounting
+  // still includes it. A missing document alone is insufficient proof.
+  await member.delete();
+  expect((await member.get()).exists).toBe(false);
+  expect((await health.get()).get('retainedCount')).toBe(2);
+  expect((await control.get()).get('retainedCounts.jobicy')).toBe(2);
+  expect((await next.finishStatusRecovery(recovery)).kind).not.toBe(
+    'confirmed',
+  );
+  expect((await health.get()).get('statusApplication.recoveryRequired')).toBe(
+    true,
+  );
+
+  // Use the fixture client to model the durable state after reconciled cleanup.
+  const cleanup = control.firestore.batch();
+  cleanup.delete(member);
+  cleanup.update(health, { retainedCount: 1 });
+  cleanup.update(control, { 'retainedCounts.jobicy': 1 });
+  await cleanup.commit();
+  expect(await next.finishStatusRecovery(recovery)).toMatchObject({
+    kind: 'confirmed',
+  });
+  expect((await health.get()).get('statusApplication')).toEqual(unavailable);
+});
 
 it.each([
   {
