@@ -85,10 +85,24 @@ export interface SourceRankingRepository {
   cleanDerivatives(input: SourceCleanupInput): Promise<SourceCleanupResult>;
 }
 
+export type PrivateReportSourceView =
+  | {
+      readonly kind: 'complete';
+      readonly generation: string;
+      readonly candidates: readonly SourceRankingCandidate[];
+    }
+  | { readonly kind: 'incomplete' | 'unverified' };
+
+export interface PrivateReportSourceReader {
+  readPrivateReportView(
+    input: SourceRankingAccess & { readonly limit: number },
+  ): Promise<PrivateReportSourceView>;
+}
+
 export function createSourceRankingRepository(
   target: ScreeningTarget,
   controls: ScreeningRepositoryControls,
-): SourceRankingRepository {
+): SourceRankingRepository & PrivateReportSourceReader {
   if (
     target.role !== 'fixtures' ||
     target.config.providerMode !== 'offline' ||
@@ -104,6 +118,11 @@ export function createSourceRankingRepository(
   const records = sourceRankingRecords(db, namespace, datasetId);
   const { ingestion, authorityRef } = records;
   return {
+    readPrivateReportView(_input) {
+      throw new Error(
+        'Issue #49 RED: verified private report source read is missing',
+      );
+    },
     async listCandidates(input) {
       const { continuation, remaining } = input;
       const limit = Math.min(
