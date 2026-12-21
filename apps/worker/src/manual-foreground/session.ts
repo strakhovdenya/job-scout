@@ -1,0 +1,89 @@
+import type { RuntimeConfig, SourcePolicy } from '@job-scout/core';
+import type { SettingsFor } from '../ingestion/config.ts';
+import type { HttpAttemptDeps } from '../ingestion/http.ts';
+import type { DecisionsEffects } from '../screening/ranking-evaluation-contracts.ts';
+import type { ReportPublicationEffects } from '../screening/private-report-publication.ts';
+
+export interface ForegroundInput {
+  readonly mode: string;
+  readonly sessionId: string;
+  readonly datasetId: string;
+  readonly target: RuntimeConfig;
+  readonly settings: Omit<SettingsFor<'jobicy'>, 'policy'> & {
+    readonly policy:
+      | (Omit<SourcePolicy, 'ai'> & {
+          readonly ai: SourcePolicy['ai'] | 'allowed';
+        })
+      | null;
+  };
+  readonly profilePath: string;
+  readonly privateRoot: string;
+  readonly collectionOnly?: boolean;
+  readonly limits: {
+    readonly elapsedMs: number;
+    readonly finalizationMs: number;
+    readonly records: number;
+    readonly reportEntries: number;
+    readonly reportBytes: number;
+    readonly requests: number;
+  };
+  readonly activation?: {
+    readonly ownerApproval: string;
+    readonly sourcePermission: string;
+    readonly providerTerms: string;
+    readonly dataHandling: string;
+    readonly quotaContinuity: string;
+    readonly credentialReference: string;
+  };
+}
+
+export interface ForegroundEffects {
+  readonly utcNow: () => number;
+  readonly now: () => number;
+  readonly wait: (ms: number) => Promise<void>;
+  readonly signal: AbortSignal;
+  readonly lookupSource: HttpAttemptDeps['lookup'];
+  readonly dispatchSource: HttpAttemptDeps['dispatch'];
+  readonly offlineTransport?: DecisionsEffects['offlineTransport'];
+  readonly loadCredential: (reference: string) => Promise<string>;
+  readonly readEvidence?: (reference: string) => Promise<unknown>;
+  readonly sendDecisions?: (request: {
+    url: string;
+    address: string;
+    method: string;
+    body: Uint8Array;
+  }) => Promise<string>;
+  readonly lookupDecisions?: HttpAttemptDeps['lookup'];
+  readonly reportFiles?: Partial<
+    Pick<
+      ReportPublicationEffects,
+      'commitNoReplace' | 'readPublished' | 'remove'
+    >
+  >;
+}
+
+export interface ForegroundResult {
+  readonly outcome:
+    | 'complete'
+    | 'deferred'
+    | 'refused'
+    | 'withheld'
+    | 'interrupted'
+    | 'close_uncertain';
+  readonly publication: 'published' | 'reconciled' | 'withheld' | 'none';
+  readonly coverage: {
+    readonly observed: number;
+    readonly freshAvailable: number;
+    readonly freshUnavailable: number;
+    readonly newlyRanked: number;
+    readonly reused: number;
+    readonly unranked: number;
+  };
+}
+
+export function runForeground(
+  _input: ForegroundInput,
+  _effects: ForegroundEffects,
+): Promise<ForegroundResult> {
+  throw new Error('Issue #52 foreground scaffold');
+}
