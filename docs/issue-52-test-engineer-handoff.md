@@ -1,5 +1,27 @@
 # Issue #52 Test Engineer handoff
 
+## Owner-approved replacement baseline
+
+The owner approved a one-line correction to the synthetic Jobicy description in
+`apps/worker/src/manual-foreground/fixtures.ts`. The replacement frozen baseline
+is `8dd8540e7fe97611464293e5ef3aaa51ad49e4d5`. The original candidate and
+handoff remain in branch history. The fixture blob is now
+`7e82508e8d5a1e42e75ea96ae57eef4172d3ac45`. Every other protected blob below
+retains its recorded hash.
+
+The original feed description produced only `sentence_1`, while the shared
+Decisions reply selected `sentence_2`. That invalidated accepted-ranking
+assertions under AC-2 and the synthetic advisory path under AC-9. Running the
+corrected description through the existing projection, request builder, and
+decoder offered `sentence_1`, `sentence_2`, and `insufficient`. The unchanged
+reply decoded as `valid` with excerpt `sentence_2` at span `[1, 38, 46]`.
+The shared response, decoder, and all test assertions retain their original bytes.
+
+The focused RED command below was rerun on the replacement baseline. It exited
+1 with 21 expected scaffold failures and 43 passing dependency regressions
+across 12 files. Both disposable Emulator instances were removed. The run did
+not use port 8082.
+
 ## Approved scope and Git references
 
 - [Published Issue #52](https://github.com/strakhovdenya/job-scout/issues/52) and the owner's continuation request govern this candidate. SHA-256 over the published UTF-8 body, including its trailing newline, matched `d107886090d166493e34c44991ec248494de02d0a223e6ec16c8a60fc4fea124`.
