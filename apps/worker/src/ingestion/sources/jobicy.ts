@@ -1,8 +1,17 @@
+import {
+  ingestionInstantSchema,
+  type Instant,
+  type SourceIdentity,
+  type StatusMemberCheck,
+  type UUID,
+} from '@job-scout/core';
+import { z } from 'zod';
 import type {
   FeedPageInput,
   FeedSourceAdapter,
   PageResult,
   SettingsFor,
+  SourceError,
   SourceGet,
 } from '../config.ts';
 import type { AttemptRequest } from '../http-contracts.ts';
@@ -81,7 +90,142 @@ export async function readJobicyPage(
   return { ok: true, returnedCount, items, next: page.next };
 }
 
-export const jobicyFeedAdapter: FeedSourceAdapter<'jobicy'> = {
+export interface StatusCheckInput {
+  records: readonly SourceIdentity[];
+  observedAt: Instant;
+  runId: UUID;
+  policyRevision: string;
+}
+
+export type StatusResult =
+  | { ok: true; checks: readonly StatusMemberCheck[] }
+  | { ok: false; error: SourceError };
+
+const statusEnvelope = z.object({
+  success: z.literal(true),
+  statusCode: z.literal(200),
+  checkedAt: z.unknown(),
+  jobCount: z.int().nonnegative(),
+  jobs: z.array(z.unknown()).min(1).max(100),
+  total_request_cost: z.never().optional(),
+});
+const statusMember = z.object({ id: z.int().positive(), status: z.unknown() });
+const statusValues = {
+  active: { state: 'open', reason: 'jobicy_active' },
+  closed: { state: 'closed', reason: 'jobicy_closed' },
+  unknown: { state: 'unknown', reason: 'jobicy_unknown' },
+} as const;
+const providerStatus = z.enum(['active', 'closed', 'unknown']);
+
+async function checkJobicyStatus(
+  { records }: StatusCheckInput,
+  get: SourceGet,
+): Promise<StatusResult> {
+  const invalid = { ok: false, error: { kind: 'invalid_envelope' } } as const;
+  if (records.length > 100) {
+    return invalid;
+  }
+  const ids = new Set<number>();
+  const recordIds = new Set<string>();
+  for (const { source, externalId, recordId } of records) {
+    const id = Number(externalId);
+    if (
+      source !== 'jobicy' ||
+      !Number.isSafeInteger(id) ||
+      id <= 0 ||
+      String(id) !== externalId ||
+      !/^[a-f0-9]{64}$/u.test(recordId) ||
+      ids.has(id) ||
+      recordIds.has(recordId)
+    ) {
+      return invalid;
+    }
+    ids.add(id);
+    recordIds.add(recordId);
+  }
+  if (ids.size === 0) {
+    return { ok: true, checks: [] };
+  }
+
+  const url = new URL('https://jobicy.com/api/jobs/status');
+  url.searchParams.set('ids', [...ids].join(','));
+  const response = await get({
+    source: 'jobicy',
+    phase: 'status',
+    url: url.href,
+    statusMemberCount: ids.size,
+  });
+  if (!response.ok) {
+    const parsed = sourceErrorSchema.safeParse(response.error);
+    return {
+      ok: false,
+      error: parsed.success ? parsed.data : { kind: 'transport' },
+    };
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(response.body),
+    );
+  } catch {
+    return invalid;
+  }
+  const parsed = statusEnvelope.safeParse(raw);
+  if (
+    !parsed.success ||
+    parsed.data.jobCount !== parsed.data.jobs.length ||
+    parsed.data.jobCount > ids.size
+  ) {
+    return invalid;
+  }
+  const statuses = new Map<number, unknown>();
+  for (const item of parsed.data.jobs) {
+    const member = statusMember.safeParse(item);
+    if (!member.success) {
+      continue;
+    }
+    const { id, status } = member.data;
+    if (!ids.has(id) || statuses.has(id)) {
+      return invalid;
+    }
+    statuses.set(id, status);
+  }
+  const providerTime = ingestionInstantSchema.safeParse(parsed.data.checkedAt);
+  const receiptTime = ingestionInstantSchema.safeParse(response.headersAt);
+  const checks = records.map(({ recordId, externalId }): StatusMemberCheck => {
+    const id = Number(externalId);
+    if (!statuses.has(id)) {
+      return { recordId, kind: 'pending', reason: 'missing_member' };
+    }
+    const status = providerStatus.safeParse(statuses.get(id));
+    if (!status.success) {
+      return { recordId, kind: 'pending', reason: 'invalid_member' };
+    }
+    if (
+      !providerTime.success ||
+      !receiptTime.success ||
+      providerTime.data > receiptTime.data
+    ) {
+      return { recordId, kind: 'pending', reason: 'invalid_provider_time' };
+    }
+    return {
+      recordId,
+      kind: 'evidence',
+      evidence: {
+        ...statusValues[status.data],
+        checkedAt: receiptTime.data,
+        providerCheckedAt: providerTime.data,
+      },
+    };
+  });
+  return { ok: true, checks };
+}
+
+export const jobicyFeedAdapter: FeedSourceAdapter<'jobicy'> & {
+  checkStatus(input: StatusCheckInput, get: SourceGet): Promise<StatusResult>;
+} = {
   key: 'jobicy',
   readPage: readJobicyPage,
+  checkStatus: checkJobicyStatus,
 };

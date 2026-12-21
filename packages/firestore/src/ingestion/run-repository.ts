@@ -93,6 +93,13 @@ export function sourceGate(
   if (phase === 'feed' && source.suspensionReason !== null) {
     refuse('blocked');
   }
+  if (
+    phase === 'feed' &&
+    (source.statusApplication.recoveryRequired ||
+      source.statusApplication.batch !== null)
+  ) {
+    refuse('blocked');
+  }
   // The validated profile covers status attempts and bytes up to this capacity.
   if (source.retainedCount > snapshot.budgets.maxRetainedRecords) {
     refuse('invalid_settings');

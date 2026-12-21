@@ -7,7 +7,7 @@ import {
   type Instant,
   type StopCode,
 } from '@job-scout/core';
-import type { Lease } from '@job-scout/firestore';
+import type { Lease, StatusBatchContext } from '@job-scout/firestore';
 import type {
   AttemptInput,
   AttemptRequest,
@@ -123,7 +123,7 @@ function unsent(reason: AttemptFailure): AttemptResult {
   return { kind: 'not_dispatched', reason, bytesRead: 0, response: null };
 }
 
-export async function runFeedAttempt({
+export async function runDurableAttempt({
   deps,
   state,
   lease,
@@ -135,6 +135,7 @@ export async function runFeedAttempt({
   maxBodyBytes,
   deadlineMs,
   currentBlock,
+  batch,
 }: {
   deps: RunIngestionDeps;
   state: FeedAttempts;
@@ -147,12 +148,16 @@ export async function runFeedAttempt({
   maxBodyBytes: number;
   deadlineMs: number;
   currentBlock: () => StopCode | null;
+  batch?: StatusBatchContext;
 }): Promise<AttemptOutcome> {
-  if (request.source !== 'jobicy' || request.phase !== 'feed') {
+  if (
+    request.source !== 'jobicy' ||
+    (request.phase === 'status') !== (batch !== undefined)
+  ) {
     return { kind: 'unconfirmed', reason: 'invalid_target', uncertain: false };
   }
   const { repository } = deps;
-  const reservation = await repository.reserveAttempt({
+  const input = {
     lease,
     runId,
     source: 'jobicy',
@@ -160,9 +165,17 @@ export async function runFeedAttempt({
     requestOrdinal,
     attemptNumber,
     maxBodyBytes,
-    phase: 'feed',
-    statusMemberCount: null,
-  });
+  } as const;
+  const reservation = await repository.reserveAttempt(
+    request.phase === 'status'
+      ? {
+          ...input,
+          phase: 'status',
+          statusMemberCount: request.statusMemberCount,
+        }
+      : { ...input, phase: 'feed', statusMemberCount: null },
+    batch,
+  );
   if (!reservation.ok) {
     return {
       kind: 'unconfirmed',
@@ -175,7 +188,7 @@ export async function runFeedAttempt({
   if (
     reservation.attemptId.runId !== runId ||
     reservation.attemptId.source !== 'jobicy' ||
-    reservation.attemptId.phase !== 'feed' ||
+    reservation.attemptId.phase !== request.phase ||
     reservation.attemptId.requestOrdinal !== requestOrdinal ||
     reservation.attemptId.attemptNumber !== attemptNumber ||
     reservation.maxBodyBytes !== maxBodyBytes
@@ -285,7 +298,10 @@ export async function runFeedAttempt({
     return { kind: 'unconfirmed', reason: commit.reason, uncertain: true };
   }
   state.sequence += 1;
-  state.bytes += commit.delta.feedBytes;
+  state.bytes +=
+    request.phase === 'feed'
+      ? commit.delta.feedBytes
+      : commit.delta.statusBytes;
   const knownWait = commit.delta.retryNotBefore;
   if (
     knownWait !== null &&

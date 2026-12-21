@@ -17,7 +17,7 @@ import type {
   SourceGet,
 } from './config.ts';
 import { createPageHistory } from './preview.ts';
-import { runFeedAttempt, type FeedAttempts } from './run-attempt.ts';
+import { runDurableAttempt, type FeedAttempts } from './run-attempt.ts';
 import type { RunIngestionDeps } from './run-contracts.ts';
 import { sourceErrorSchema } from './source-error.ts';
 import { readJobicyPage } from './sources/jobicy.ts';
@@ -26,6 +26,8 @@ type Ready = Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }>;
 interface FeedResult {
   conclusion: SourceConclusion;
   uncertain: boolean;
+  state: FeedAttempts;
+  nextOrdinal: number;
 }
 interface AttemptStop {
   kind: 'stop';
@@ -155,6 +157,7 @@ export async function runFixtureFeed({
   const seen = new Set<string>();
   const pageHistory = createPageHistory();
   let pages = 0;
+  let nextOrdinal = 0;
   let recordsReturned = 0;
   let useful = false;
   const delivery = { hasCapacityDeferrals: false };
@@ -380,7 +383,8 @@ export async function runFixtureFeed({
       repeat: null,
     };
     const get: SourceGet = async (request) => {
-      const reply = await runFeedAttempt({
+      const before = state.count;
+      const reply = await runDurableAttempt({
         deps,
         state,
         lease,
@@ -393,6 +397,9 @@ export async function runFixtureFeed({
         deadlineMs,
         currentBlock,
       });
+      if (state.count > before && attemptNumber === 1) {
+        nextOrdinal += 1;
+      }
       if (
         reply.kind === 'completed' &&
         reply.stop === null &&
@@ -408,6 +415,9 @@ export async function runFixtureFeed({
         reply.kind === 'unconfirmed'
           ? reply.reason
           : (reply.stop ?? 'transport');
+      if (state.count > before && attemptNumber === 1) {
+        nextOrdinal += 1;
+      }
       if (
         reply.kind === 'completed' &&
         reply.retryable &&
@@ -516,7 +526,12 @@ export async function runFixtureFeed({
   }
 
   function finish(stops: readonly StopCode[], uncertain = false): FeedResult {
-    return { conclusion: feedConclusion(stops, useful), uncertain };
+    return {
+      conclusion: feedConclusion(stops, useful),
+      uncertain,
+      state,
+      nextOrdinal,
+    };
   }
 
   async function checkMaintenance(): Promise<FeedResult | null> {

@@ -95,6 +95,8 @@ export const ATTEMPT_ADMISSION_COST = operationCost(4);
 export const RECEIPT_COST = operationCost(10, 4);
 export const observationCost = (size: number) =>
   operationCost(10 + 2 * size, 6 + 2 * size);
+export const statusApplicationCost = (size: number) =>
+  operationCost(10 + 2 * size, 4 + 2 * size);
 
 export function feedOpportunityCost(pageSize: number): OperationCost {
   const fetched = observationCost(0);
@@ -125,7 +127,36 @@ export async function withIngestionOpportunity<T>(
   pageSize: number,
   run: () => Promise<T>,
 ): Promise<T | null> {
-  const hold = command.tryReserve('work', feedOpportunityCost(pageSize));
+  return withOpportunity(command, feedOpportunityCost(pageSize), run);
+}
+
+export async function withStatusOpportunity<T>(
+  command: CommandResources,
+  members: number,
+  run: () => Promise<T>,
+): Promise<T | null> {
+  const chunks = Math.ceil(members / 25);
+  const cost = operationCost(
+    2 *
+      (1 +
+        RESERVE_ATTEMPT_COST.reads +
+        ATTEMPT_ADMISSION_COST.reads +
+        RECEIPT_COST.reads) +
+      10 * chunks +
+      2 * members,
+    2 * (RESERVE_ATTEMPT_COST.writes + RECEIPT_COST.writes) +
+      4 * chunks +
+      2 * members,
+  );
+  return withOpportunity(command, cost, run);
+}
+
+async function withOpportunity<T>(
+  command: CommandResources,
+  cost: OperationCost,
+  run: () => Promise<T>,
+): Promise<T | null> {
+  const hold = command.tryReserve('work', cost);
   if (hold === null) {
     return null;
   }

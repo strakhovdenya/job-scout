@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  availabilityEvidenceSchema,
+  statusPendingReasonSchema,
+  type AvailabilityEvidence,
+  type StatusPendingReason,
+} from './availability.ts';
 import { hashIngestionJson } from './canonical-json.ts';
 import {
   projectSignificantContent,
@@ -37,14 +43,9 @@ export type IngestedVacancy = Omit<VacancyObservation, 'diagnostics'> & {
   contentHash: Hash;
   changedAt: Instant | null;
   changeFields: readonly ChangeField[];
-  availability: {
-    state: 'unknown';
-    reason: 'unchecked';
-    checkedAt: null;
-    providerCheckedAt: null;
-  };
-  lastStatusAttemptAt: null;
-  statusPendingReason: null;
+  availability: AvailabilityEvidence;
+  lastStatusAttemptAt: Instant | null;
+  statusPendingReason: StatusPendingReason | null;
   deleteAt: Instant;
   duplicate: null;
   noveltyEvidence: NoveltyEvidence;
@@ -78,14 +79,9 @@ export const ingestedVacancySchema = z
     contentHash: hash,
     changedAt: instantSchema.nullable(),
     changeFields: z.array(z.enum(significantChangeFields)),
-    availability: z.strictObject({
-      state: z.literal('unknown'),
-      reason: z.literal('unchecked'),
-      checkedAt: z.null(),
-      providerCheckedAt: z.null(),
-    }),
-    lastStatusAttemptAt: z.null(),
-    statusPendingReason: z.null(),
+    availability: availabilityEvidenceSchema,
+    lastStatusAttemptAt: instantSchema.nullable(),
+    statusPendingReason: statusPendingReasonSchema.nullable(),
     deleteAt: instantSchema,
     duplicate: z.null(),
     noveltyEvidence: noveltyEvidenceSchema,

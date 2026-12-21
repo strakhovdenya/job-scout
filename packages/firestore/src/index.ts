@@ -4,6 +4,7 @@ export {
   createIngestionCommand,
   FINALIZATION_TIME_MS,
   withIngestionOpportunity,
+  withStatusOpportunity,
 } from './ingestion/command-resources.ts';
 export * from './ingestion/repository.ts';
 export * from './seed.ts';

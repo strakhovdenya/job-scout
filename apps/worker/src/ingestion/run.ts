@@ -18,8 +18,15 @@ import type {
   VerifiedFixtureTarget,
 } from './run-contracts.ts';
 import { feedConclusion, runFixtureFeed } from './run-feed.ts';
+import { synchronizeJobicyStatus } from './run-status.ts';
+import { bindStatusGet } from './run-status-attempt.ts';
 
 export type * from './run-contracts.ts';
+
+export {
+  synchronizeJobicyStatus,
+  type StatusSyncResult,
+} from './run-status.ts';
 
 export function isVerifiedFixtureTarget(
   value: unknown,
@@ -145,6 +152,7 @@ export async function runIngestionPass(
   }
   const { repository } = deps;
   const { signal } = input;
+  const startedMs = deps.elapsedMs();
   const workDeadlineMs = deps.command.deadlineMs - FINALIZATION_TIME_MS;
   if (!Number.isFinite(workDeadlineMs) || !Number.isFinite(deps.elapsedMs())) {
     return { kind: 'refused', reason: 'invalid_input', exitCode: 1 };
@@ -201,19 +209,67 @@ export async function runIngestionPass(
       const health = (await repository.readHealth()).find(
         (source) => source.source === 'jobicy',
       );
-      const feed = await runFixtureFeed({
-        deps,
-        lease,
-        runId: id,
-        settings: input.settings,
-        signal,
-        health,
-        workDeadlineMs,
-      });
-      if (feed.uncertain) {
+      const settings = input.settings;
+      const feed = health?.statusApplication.recoveryRequired
+        ? null
+        : await runFixtureFeed({
+            deps,
+            lease,
+            runId: id,
+            settings,
+            signal,
+            health,
+            workDeadlineMs,
+          });
+      if (feed?.uncertain) {
         return uncertain(feed.conclusion.stopCodes[0] ?? 'commit_uncertain');
       }
-      conclusion = feed.conclusion;
+      conclusion = feed?.conclusion ?? {
+        ...feedConclusion(['blocked']),
+        collection: { outcome: 'not_applicable', errorClass: null },
+      };
+      if (
+        deps.statusRepository !== undefined &&
+        !conclusion.stopCodes.includes('cleanup_pending')
+      ) {
+        const deadlineMs = Math.min(
+          workDeadlineMs,
+          startedMs + settings.settings.budgets.maxElapsedMs,
+        );
+        const status = await synchronizeJobicyStatus(
+          { lease, runId: id, settings, signal },
+          {
+            repository: deps.statusRepository,
+            now: deps.now,
+            elapsedMs: deps.elapsedMs,
+            deadlineMs,
+            command: deps.command,
+            firstOrdinal: feed?.nextOrdinal ?? 0,
+            ...bindStatusGet({
+              deps,
+              lease,
+              runId: id,
+              signal,
+              settings,
+              deadlineMs,
+              feedState: feed?.state ?? null,
+              health,
+            }),
+          },
+        );
+        const statusStop = status.stopCodes[0] ?? 'exhausted';
+        if (statusStop === 'commit_uncertain') {
+          return uncertain(statusStop);
+        }
+        conclusion = {
+          ...conclusion,
+          status: feedConclusion([statusStop], status.appliedCount > 0)
+            .collection,
+          stopCodes: [
+            ...new Set([...conclusion.stopCodes, ...status.stopCodes]),
+          ],
+        };
+      }
     }
     const cancelled =
       signal.aborted || conclusion.collection.outcome === 'cancelled';
