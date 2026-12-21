@@ -4,6 +4,7 @@
 
 - [Issue #10 revision 3](https://github.com/strakhovdenya/job-scout/issues/10) · published UTF-8 body SHA-256 `05b3f80a40211e28c3d98b6756c875f9f7c0caf35b76f35039536fd02a8781c4`.
 - Branch `feat/10-jobicy-status`, base `2f528aeb1f02925783c1eb011f01755ce4b48756`, frozen RED `1b934bdf2885304965930bb9bbeaf30b61823cc6`, Test Engineer handoff `9dbfbf8187f0c77bd91b4b022c62a0a82c764086`. [Protected path list](issue-10-test-engineer-handoff.md#protected-files)
+- Implementation code commit `cd4c6152fdd4dbe4d0d8e415bf6efb1e1e623212`.
 - Verified ancestry and checked literal paths with `git diff --exit-code --no-ext-diff --no-textconv --no-renames` across the candidate, branch head, index and working tree. Compared the nine listed blobs against `git rev-parse` and unfiltered `git hash-object --no-filters`. Reviewed 166 protected and historical paths, including discovery, CI, earlier tests, fixtures and handoffs. The Test Engineer handoff matches its separate handoff commit.
 
 ## Acceptance and verification
@@ -27,6 +28,7 @@ pnpm.cmd exec vitest run --project integration packages/firestore/src/ingestion/
 ```
 
 - Focused unit passed all 25 cases. The six-file Emulator run passed all 66 cases. The supplementary `packages/firestore/src/ingestion/status-allowance.integration.test.ts` exercises the durable 56-attempt ceiling with 28 retained synthetic IDs and no HTTP transport.
+- `pnpm.cmd test --maxWorkers=2 --reporter=dot` passed 752 cases with one existing skip across 81 files. An earlier concurrent run with three workers timed out in nine screening and craftsmanship cases. The retry passed with the same tests and discovery.
 - Docker inspection and a live loopback probe verified the disposable Emulator at `127.0.0.1:8080`, project `demo-job-scout-test`, with persistence disabled and zero mounts. Local integration used only the explicit paths above.
 - `pnpm.cmd exec node --conditions=@job-scout/source apps/worker/src/ingestion/fixture-cli.ts run` exited 0 on that fixture with two feed attempts, one status attempt, one open check and zero pending. The separate `health` call reported a closed batch and clear recovery marker.
 - `docker build --file apps/worker/Dockerfile --tag job-scout-worker:issue-10 .` and `sh scripts/smoke-worker.sh job-scout-worker:issue-10 job-scout-firestore-emulator:local` passed during local development. The smoke used an internal disposable network and the built Worker bootstrap. The hosted container job verifies the exact PR head.
