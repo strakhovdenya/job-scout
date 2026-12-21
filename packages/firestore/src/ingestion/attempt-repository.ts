@@ -222,11 +222,19 @@ function receiptHealth(
 export function createAttemptOperations(
   storage: IngestionStorage,
   docs: Documents,
+  contextState: StatusContext,
 ) {
-  let statusContext: {
-    fingerprint: string;
-    fence: ReserveAttemptInput['lease'];
-  } | null = null;
+  async function sourceNeedsRecovery(): Promise<boolean> {
+    return storage.inspect(
+      operationCost(1),
+      async (hold) => {
+        hold.charge(operationCost(1));
+        const source = readSource(await docs.source('jobicy').get(), 'jobicy');
+        return source?.statusApplication.recoveryRequired ?? false;
+      },
+      true,
+    );
+  }
 
   async function reserveAttempt(
     input: ReserveAttemptInput,
@@ -300,13 +308,46 @@ export function createAttemptOperations(
       attemptId: attempt,
       maxBodyBytes,
     };
+    const batchId = {
+      runId: attempt.runId,
+      source: attempt.source,
+      requestOrdinal: attempt.requestOrdinal,
+    };
+    let recovery = contextState.recoveryFor(lease, attempt.runId);
+    // Reserve the one bounded recovery scan outside request opportunities.
+    let needsRecoveryScan = false;
+    const binding = { batch: false, priorDispatch: false };
+    if (
+      attempt.phase === 'status' &&
+      attempt.attemptNumber === 1 &&
+      recovery === null
+    ) {
+      try {
+        needsRecoveryScan = await sourceNeedsRecovery();
+      } catch (error) {
+        return {
+          ok: false,
+          reason:
+            error instanceof IngestionRepositoryError
+              ? error.reason
+              : 'storage_failure',
+        };
+      }
+    }
     const result = await storage.mutate<AttemptReserved>({
       bucket: 'work',
-      useOpportunity: true,
-      cost: RESERVE_ATTEMPT_COST,
+      useOpportunity: !needsRecoveryScan,
+      cost: needsRecoveryScan
+        ? {
+            ...RESERVE_ATTEMPT_COST,
+            reads: RESERVE_ATTEMPT_COST.reads + 2 * statusScanCost('jobicy'),
+          }
+        : RESERVE_ATTEMPT_COST,
       reference: ref,
       confirm: leaseRecheck(storage, docs.control, lease),
       async execute(tx) {
+        binding.batch = false;
+        binding.priorDispatch = false;
         const { control, run } = await readActiveRun(
           tx,
           docs,
@@ -337,10 +378,42 @@ export function createAttemptOperations(
         let marker: StatusApplication = source.statusApplication;
         let previousAttemptPossiblyDispatched = null;
         if (attempt.phase === 'status') {
+          if (marker.recoveryRequired && attempt.attemptNumber === 1) {
+            if (recovery === null && needsRecoveryScan) {
+              const retained = await scanStatusCandidates(
+                docs,
+                'jobicy',
+                (query, limit) => tx.query(query, limit),
+              );
+              if (retained.length !== source.retainedCount) {
+                throw new IngestionRepositoryError('unusable_record');
+              }
+              recovery = {
+                lease,
+                runId: attempt.runId,
+                retained: new Set(
+                  retained.map(({ identity }) => identity.recordId),
+                ),
+                accounted: new Map(),
+              };
+            }
+            if (
+              recovery === null ||
+              members === null ||
+              members.some(
+                (id) =>
+                  !recovery?.retained.has(id) || recovery.accounted.has(id),
+              )
+            ) {
+              throw new IngestionRepositoryError('blocked');
+            }
+          }
+          const statusContext = contextState.batchFor(lease, batchId);
           if (
             attempt.attemptNumber === 1 &&
-            marker.batch === null &&
-            !marker.recoveryRequired &&
+            (marker.batch === null ||
+              (marker.recoveryRequired &&
+                marker.batch.id.runId !== attempt.runId)) &&
             statusMemberCount !== null &&
             batchFingerprint !== null
           ) {
@@ -354,22 +427,21 @@ export function createAttemptOperations(
                 memberCount: statusMemberCount,
                 appliedCount: 0,
               },
-              recoveryRequired: false,
+              recoveryRequired: marker.recoveryRequired,
             };
-            statusContext = { fingerprint: batchFingerprint, fence: lease };
+            binding.batch = true;
           } else if (
             attempt.attemptNumber === 2 &&
             prior !== null &&
             marker.batch !== null &&
-            !marker.recoveryRequired &&
             marker.batch.id.runId === attempt.runId &&
             marker.batch.id.requestOrdinal === attempt.requestOrdinal &&
             marker.batch.memberCount === statusMemberCount &&
-            statusContext?.fingerprint === batchFingerprint &&
-            sameFence(statusContext.fence, lease)
+            statusContext?.fingerprint === batchFingerprint
           ) {
             previousAttemptPossiblyDispatched =
               prior.outcome !== 'not_dispatched';
+            binding.priorDispatch = previousAttemptPossiblyDispatched;
           } else {
             throw new IngestionRepositoryError('blocked');
           }
@@ -429,6 +501,28 @@ export function createAttemptOperations(
         return step.kind === 'next' ? { kind: 'absent' } : { kind: 'mismatch' };
       },
     });
+    if (
+      result.kind === 'confirmed' &&
+      batchFingerprint !== null &&
+      members !== null
+    ) {
+      if (binding.batch) {
+        contextState.rememberBatch({
+          fingerprint: batchFingerprint,
+          lease,
+          id: batchId,
+          members,
+          previousAttemptPossiblyDispatched: false,
+        });
+      }
+      const current = contextState.batchFor(lease, batchId);
+      if (current !== null && binding.priorDispatch) {
+        current.previousAttemptPossiblyDispatched = true;
+      }
+      if (recovery !== null) {
+        contextState.rememberRecovery(recovery);
+      }
+    }
     return result.kind === 'confirmed'
       ? result.result
       : { ok: false, reason: mutationReason(result) };
@@ -675,3 +769,5 @@ export function createAttemptOperations(
   }
   return { reserveAttempt, checkAttemptAdmission, commitAttemptReceipt };
 }
+import { scanStatusCandidates, statusScanCost } from './status-candidates.ts';
+import type { StatusContext } from './status-context.ts';

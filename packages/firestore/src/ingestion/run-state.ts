@@ -232,7 +232,6 @@ export function settleRun(
     collectionOutcome: collection.outcome,
     statusOutcome: status.outcome,
     stopCodes: conclusion.stopCodes,
-    pendingStatusCount: source.retainedCount,
     deferredFeedCount:
       conclusion.feedRemainder === 'known' ? summary.deferredFeedCount : null,
     accountingIncomplete: incomplete,

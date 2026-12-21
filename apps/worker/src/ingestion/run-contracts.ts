@@ -2,6 +2,7 @@ import type { IngestionRun, Instant, StopCode, UUID } from '@job-scout/core';
 import type {
   CommandResources,
   IngestionRepository,
+  createIngestionRepository,
   Lease,
 } from '@job-scout/firestore';
 import type { EffectiveSourceSettings } from './config.ts';
@@ -31,6 +32,13 @@ export type DueMaintenanceResult =
 
 export interface RunIngestionDeps {
   repository: IngestionRepository;
+  statusRepository?: Pick<
+    ReturnType<typeof createIngestionRepository>,
+    | 'readHealth'
+    | 'listStatusCandidates'
+    | 'commitStatus'
+    | 'finishStatusRecovery'
+  >;
   command: CommandResources;
   attempt: (input: AttemptInput) => Promise<AttemptResult>;
   now: () => Instant;

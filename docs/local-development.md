@@ -67,10 +67,17 @@ pnpm ingest resume --source jobicy
 These commands require `offline` mode and the exact fixture address
 `127.0.0.1:8080`. Use `demo-job-scout` locally or `demo-job-scout-test` in test
 mode. The CLI verifies the environment, project and address before probing the
-Emulator or opening an SDK connection. Requests use the same synthetic Jobicy
-feed as preview. The run saves vacancies, safe counts and source health in the
-fixture database. Each new pass starts at page one and preserves earlier
-commits and first observations.
+Emulator or opening an SDK connection. The run uses the synthetic Jobicy feed
+from preview and a scripted status response. It saves vacancies, safe counts
+and separate collection and status health in the fixture database. Collection
+starts at page one and preserves earlier commits and first observations.
+
+The status pass checks retained IDs with never-attempted records first, then
+oldest attempt, first-seen time and ID. It sends at most 28 batches of 100
+IDs, allows one retry within the shared allowance, and applies at most 25
+results in each transaction. Jobicy freshness expires 24 hours after the
+accepted provider check time. A missing or invalid result leaves the previous
+confirmation as history and records a pending check.
 
 Feed and source time limits include database work. After expiration, an
 already received response can still contribute confirmed receipt and returned
@@ -94,8 +101,13 @@ Diagnose a suspension or access block before running `resume`. The command
 requires eligible fixture policy, an exclusive lease and no active provider
 wait or unresolved receipt. A wait remains in health after its expiry.
 Receipt uncertainty survives a lease replacement and can clear only with
-exact durable evidence. Status application recovery remains visible in
-health. Fixture status synchronization is outside this command.
+exact durable evidence. Health shows when status application is still open or
+requires recovery. In recovery, a replacement run checks the fixed retained
+set while collection and new admissions stay blocked. A matching list of IDs
+alone cannot clear recovery. Existing records need qualifying committed status
+evidence from the sweep, and removals require matching retained counts in
+source health and control. An uncertain receipt still requires its own
+reconciliation before another request.
 
 ## Offline screening evaluation
 

@@ -105,6 +105,31 @@ function createFixtureReader(bytes: Uint8Array): DispatchBodyReader {
   };
 }
 
+function fixtureStatusIds(
+  url: URL,
+  endpoint: string,
+): readonly number[] | null {
+  const ids = url.searchParams.get('ids')?.split(',') ?? [];
+  if (
+    url.origin + url.pathname !== endpoint ||
+    url.hash !== '' ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.searchParams.size !== 1 ||
+    ids.length < 1 ||
+    ids.length > 100 ||
+    new Set(ids).size !== ids.length ||
+    ids.some(
+      (id) =>
+        !Number.isSafeInteger(Number(id)) ||
+        Number(id) <= 0 ||
+        String(Number(id)) !== id,
+    )
+  ) {
+    return null;
+  }
+  return ids.map(Number);
+}
 function bindFixtureAttempt(
   settings: SettingsFor<'jobicy'>,
   now: () => string,
@@ -132,11 +157,26 @@ function bindFixtureAttempt(
 
   return createHttpAttempt({
     isAllowedTarget: ({ source, phase, url }) =>
-      source === 'jobicy' && phase === 'feed' && pages.has(url.href),
+      source === 'jobicy' &&
+      (phase === 'feed'
+        ? pages.has(url.href)
+        : fixtureStatusIds(url, settings.statusEndpoint) !== null),
     // A synthetic address exercises the T1a guard without calling a resolver.
     lookup: () => Promise.resolve(['93.184.215.14']),
     dispatch: ({ url }) => {
-      const bytes = pages.get(url);
+      const ids = fixtureStatusIds(new URL(url), settings.statusEndpoint);
+      let bytes = pages.get(url);
+      if (ids !== null) {
+        bytes = new TextEncoder().encode(
+          JSON.stringify({
+            success: true,
+            statusCode: 200,
+            checkedAt: now(),
+            jobCount: ids.length,
+            jobs: ids.map((id) => ({ id, status: 'active' })),
+          }),
+        );
+      }
       if (bytes === undefined) {
         throw new Error('Unknown fixture request');
       }
@@ -206,7 +246,7 @@ try {
       createDatasetId: randomUUID,
       jitterMs: () => randomInt(251),
       async sleep(delayMs, signal) {
-        await sleep(delayMs, undefined, { signal });
+        await sleep(Math.ceil(delayMs), undefined, { signal });
       },
       async connect(runtime, clocks, signal) {
         const verify = () => {
@@ -248,6 +288,7 @@ try {
           const repository = createIngestionRepository(db, clocks);
           return {
             repository,
+            statusRepository: repository,
             async close() {
               await db.terminate();
             },

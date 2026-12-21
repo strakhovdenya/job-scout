@@ -17,6 +17,7 @@ import {
   isVerifiedFixtureTarget,
   runIngestionPass,
   type VerifiedFixtureTarget,
+  type RunIngestionDeps,
 } from './run.ts';
 import type { AttemptInput, AttemptResult } from './http-contracts.ts';
 
@@ -30,6 +31,7 @@ type Command =
 
 export interface PersistentCliConnection {
   repository: IngestionRepository;
+  statusRepository?: NonNullable<RunIngestionDeps['statusRepository']>;
   close(): Promise<void>;
 }
 
@@ -292,6 +294,9 @@ export async function runPersistentIngestionCli(
         { mode: 'offline', target, settings, signal },
         {
           repository,
+          ...(connection.statusRepository === undefined
+            ? {}
+            : { statusRepository: connection.statusRepository }),
           command: resources,
           now,
           elapsedMs,

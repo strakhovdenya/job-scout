@@ -20,6 +20,8 @@ import { ingestionDocuments } from './documents.ts';
 import { createLeaseOperations } from './fence.ts';
 import { createObservationOperations } from './observation-repository.ts';
 import { createReadOperations, createRunOperations } from './run-repository.ts';
+import { createStatusContext } from './status-context.ts';
+import { createStatusOperations } from './status-repository.ts';
 import { createIngestionStorage } from './transaction.ts';
 
 export * from './contracts.ts';
@@ -53,20 +55,13 @@ export function createIngestionRepository(
 ): IngestionRepository & StatusOperations {
   const storage = createIngestionStorage(db, clocks, transactionIo);
   const documents = ingestionDocuments(db);
+  const statusContext = createStatusContext();
   return {
     ...createLeaseOperations(storage, documents),
     ...createRunOperations(storage, documents),
-    ...createAttemptOperations(storage, documents),
+    ...createAttemptOperations(storage, documents, statusContext),
     ...createObservationOperations(storage, documents),
     ...createReadOperations(storage, documents),
-    listStatusCandidates() {
-      throw new Error('Issue #10: listStatusCandidates is not implemented');
-    },
-    commitStatus() {
-      throw new Error('Issue #10: commitStatus is not implemented');
-    },
-    finishStatusRecovery() {
-      throw new Error('Issue #10: finishStatusRecovery is not implemented');
-    },
+    ...createStatusOperations(storage, documents, statusContext),
   };
 }

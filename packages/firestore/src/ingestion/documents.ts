@@ -61,6 +61,12 @@ export type Witness = WitnessBase &
         result: ReceiptDelta;
       }
     | { operation: 'commit_observations'; result: ObservationDelta }
+    | {
+        operation: 'commit_status';
+        responseUsable: boolean;
+        attempted: boolean;
+        result: { appliedCount: number; pendingCount: number };
+      }
   );
 export interface Outstanding {
   attemptId: AttemptId;
@@ -310,6 +316,8 @@ function readWitness(value: unknown): Witness | null {
   const shared = ['sequence', 'payloadFingerprint', 'operation', 'result'];
   if (value.operation === 'commit_attempt_receipt') {
     shared.push('attemptId', 'receipt');
+  } else if (value.operation === 'commit_status') {
+    shared.push('responseUsable', 'attempted');
   }
   const data = exactFields(value, shared);
   const sequence = parseStored(ingestionCountSchema, data.sequence);
@@ -360,6 +368,24 @@ function readWitness(value: unknown): Witness | null {
               result.retryNotBefore >= receipt.retryNotBefore)),
         { ...common, operation: value.operation, attemptId, receipt, result },
       );
+    }
+    case 'commit_status': {
+      const { appliedCount, pendingCount } = exactFields(data.result, [
+        'appliedCount',
+        'pendingCount',
+      ]);
+      const result = {
+        appliedCount: parseStored(ingestionCountSchema, appliedCount),
+        pendingCount: parseStored(ingestionCountSchema, pendingCount),
+      };
+      const size = result.appliedCount + result.pendingCount;
+      return validated(size > 0 && size <= 25, {
+        ...common,
+        operation: value.operation,
+        responseUsable: boolean(data.responseUsable),
+        attempted: boolean(data.attempted),
+        result,
+      });
     }
     case 'commit_observations': {
       const { fetched, committed, capacityDeferredRecords } = exactFields(
