@@ -17,6 +17,7 @@ import {
 } from '@job-scout/core';
 import type {
   DecisionsAuthorize,
+  DecisionsReserve,
   ScreeningMutation,
   ScreeningLease,
   ScreeningRepository,
@@ -29,6 +30,7 @@ import { decisionsCapabilitySchema } from './ranking-evaluation-contracts.ts';
 import type {
   DecisionsCapability,
   DecisionsEffects,
+  DecisionsTransportChoice,
 } from './ranking-evaluation-contracts.ts';
 
 export interface SourceRankingCommand extends SourceRankingAccess {
@@ -41,32 +43,43 @@ export interface SourceRankingCommand extends SourceRankingAccess {
   readonly continuation: string | null;
   readonly cleanupContinuation?: string | null;
   readonly authorityCleanupContinuation?: string | null;
+  readonly existingRankIds?: ReadonlySet<string>;
 }
 
-export interface SourceRankingEffects extends Pick<
+export type SourceRankingEffects = Pick<
   DecisionsEffects,
-  'now' | 'utcNow' | 'signal' | 'offlineTransport' | 'loadCredential' | 'wait'
-> {
-  readonly source: Omit<SourceRankingRepository, 'recordFixtureAuthority'>;
-  readonly screening: Pick<
-    ScreeningRepository,
-    | 'acquire'
-    | 'close'
-    | 'readAllowance'
-    | 'registerWork'
-    | 'readCase'
-    | 'claimAndReserve'
-    | 'confirmDispatch'
-    | 'settleAttempt'
-  > & {
-    markDispatchAuthorized(
-      input: DecisionsAuthorize,
-    ): Promise<ScreeningMutation<DecisionsProof>>;
+  'now' | 'utcNow' | 'signal' | 'loadCredential' | 'wait'
+> &
+  DecisionsTransportChoice & {
+    readonly source: Omit<SourceRankingRepository, 'recordFixtureAuthority'>;
+    readonly screening: Pick<
+      ScreeningRepository,
+      | 'acquire'
+      | 'close'
+      | 'readAllowance'
+      | 'registerWork'
+      | 'readCase'
+      | 'confirmDispatch'
+      | 'settleAttempt'
+    > & {
+      claimAndReserve(
+        input: DecisionsReserve,
+      ): Promise<ScreeningMutation<DecisionsProof>>;
+      markDispatchAuthorized(
+        input: DecisionsAuthorize,
+      ): Promise<ScreeningMutation<DecisionsProof>>;
+    };
+    readonly capability: Omit<DecisionsCapability, 'role' | 'mode'> &
+      (
+        | { readonly role: 'fixtures'; readonly mode: 'controlled_offline' }
+        | {
+            readonly role: 'owner_first_test';
+            readonly mode: 'owner_activated';
+          }
+      );
+    readonly verifyCapability?: () => Promise<boolean>;
+    readonly hasDispatchBudget?: () => boolean;
   };
-  readonly capability: Omit<DecisionsCapability, 'role'> & {
-    readonly role: 'fixtures';
-  };
-}
 
 export interface SourceRankingResult {
   readonly ranked: readonly {
@@ -89,9 +102,13 @@ export interface SourceRankingResult {
   >;
 }
 
-const sourceCapability = decisionsCapabilitySchema.extend({
-  role: z.literal('fixtures'),
-});
+const sourceCapability = z.union([
+  decisionsCapabilitySchema.extend({ role: z.literal('fixtures') }),
+  decisionsCapabilitySchema.extend({
+    role: z.literal('owner_first_test'),
+    mode: z.literal('owner_activated'),
+  }),
+]);
 
 function commandStorage(input: SourceRankingAccess['remaining']) {
   const reads = Math.min(input.reads, 25_000);
@@ -180,7 +197,10 @@ async function rankCandidate(
       deadlineMs: cutoff,
       remaining: { reads: 11, writes: 0, deletes: 0 },
     });
-  if (!lease) {
+  if (!lease || effects.hasDispatchBudget?.() === false) {
+    if (command.existingRankIds && !command.existingRankIds.has(recordId)) {
+      return unranked('ownership_unavailable');
+    }
     if (!budget.take({ reads: 11, writes: 0, deletes: 0 })) {
       return { kind: 'omitted' } as const;
     }
@@ -266,7 +286,18 @@ async function rankCandidate(
       screening,
       lease,
       effects,
-      { cutoff, current, verify: () => Promise.resolve(current()) },
+      {
+        cutoff,
+        current,
+        async verify() {
+          return (
+            current() &&
+            (effects.verifyCapability === undefined ||
+              (await effects.verifyCapability())) &&
+            current()
+          );
+        },
+      },
       authority,
     );
     if ('reason' in outcome) {
@@ -335,6 +366,9 @@ export async function runSourceRanking(
     ) ||
     !screeningQuotaIdSchema.safeParse(command.logicalCommandId).success ||
     !capability.success ||
+    (capability.data.role === 'owner_first_test' &&
+      (!effects.liveTransport || !effects.verifyCapability)) ||
+    (capability.data.role === 'fixtures' && !effects.offlineTransport) ||
     capability.data.datasetId !== command.datasetId
   ) {
     return report(true);
@@ -417,7 +451,14 @@ export async function runSourceRanking(
         break;
       }
       const readAuthority = effects.source.readCurrentAuthority;
-      const needsRecheck = result.kind !== 'unavailable' && candidate.authority;
+      const deferredForReport =
+        command.existingRankIds &&
+        result.kind === 'unranked' &&
+        result.reason === 'ownership_unavailable';
+      const needsRecheck =
+        result.kind === 'unavailable' || deferredForReport
+          ? null
+          : candidate.authority;
       if (needsRecheck && !budget.take({ reads: 5, writes: 0, deletes: 0 })) {
         interrupted = true;
         break;

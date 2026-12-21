@@ -66,4 +66,5 @@ export { decodeRankingDecisionsResponseV1 } from './ranking-decisions-response.t
 export {
   prepareRankingDecisionsAttemptV1,
   runRankingDecisionsAttemptV1,
+  type LiveDecisionsTransport,
 } from './ranking-decisions.ts';

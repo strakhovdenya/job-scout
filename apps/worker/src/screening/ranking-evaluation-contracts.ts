@@ -1,4 +1,7 @@
-import type { GroqOfflineTransport } from '@job-scout/agent';
+import type {
+  GroqOfflineTransport,
+  LiveDecisionsTransport,
+} from '@job-scout/agent';
 import {
   rankingPins,
   rankingDecisionsInputLimit,
@@ -93,6 +96,15 @@ export const decisionsCapabilitySchema = rankingCapabilitySchema.extend({
 });
 export type DecisionsCommand = z.output<typeof decisionsCommandSchema>;
 export type DecisionsCapability = z.output<typeof decisionsCapabilitySchema>;
+export type DecisionsTransportChoice =
+  | {
+      readonly offlineTransport: GroqOfflineTransport;
+      readonly liveTransport?: never;
+    }
+  | {
+      readonly offlineTransport?: never;
+      readonly liveTransport: LiveDecisionsTransport;
+    };
 export interface DecisionsEffects extends Omit<
   RankingEffects,
   'verifyApplicability'

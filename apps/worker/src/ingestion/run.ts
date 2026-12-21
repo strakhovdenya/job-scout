@@ -16,6 +16,7 @@ import type {
   RunIngestionInput,
   RunPassResult,
   VerifiedFixtureTarget,
+  VerifiedOwnerFirstTestTarget,
 } from './run-contracts.ts';
 import { feedConclusion, runFixtureFeed } from './run-feed.ts';
 import { synchronizeJobicyStatus } from './run-status.ts';
@@ -45,6 +46,22 @@ export function isVerifiedFixtureTarget(
   return (
     (value.environment === 'local' && value.projectId === 'demo-job-scout') ||
     (value.environment === 'test' && value.projectId === 'demo-job-scout-test')
+  );
+}
+
+export function isVerifiedOwnerFirstTestTarget(
+  value: unknown,
+): value is VerifiedOwnerFirstTestTarget {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Object.keys(value).length === 3 &&
+    'environment' in value &&
+    (value.environment === 'local' || value.environment === 'test') &&
+    'emulatorHost' in value &&
+    value.emulatorHost === '127.0.0.1:8083' &&
+    'projectId' in value &&
+    value.projectId === 'demo-job-scout-first-test'
   );
 }
 
@@ -139,13 +156,15 @@ export async function runIngestionPass(
   deps: RunIngestionDeps,
 ): Promise<RunPassResult> {
   if (
-    !z.literal('offline').safeParse(input.mode).success ||
+    !z.enum(['offline', 'owner_first_test']).safeParse(input.mode).success ||
     input.settings.mode !== 'offline'
   ) {
     return { kind: 'refused', reason: 'live_mode_blocked', exitCode: 1 };
   }
   if (
-    !isVerifiedFixtureTarget(input.target) ||
+    !(input.mode === 'offline'
+      ? isVerifiedFixtureTarget(input.target)
+      : isVerifiedOwnerFirstTestTarget(input.target)) ||
     input.settings.source !== 'jobicy'
   ) {
     return { kind: 'refused', reason: 'invalid_input', exitCode: 1 };
@@ -203,6 +222,11 @@ export async function runIngestionPass(
       conclusion = feedConclusion(['cancelled']);
     } else if (maintenance.kind === 'cleanup_pending') {
       conclusion = feedConclusion(['cleanup_pending', maintenance.reason]);
+    } else if (maintenance.kind === 'maintenance_only') {
+      conclusion = {
+        ...feedConclusion(['exhausted']),
+        collection: { outcome: 'not_applicable', errorClass: null },
+      };
     } else if (input.settings.kind !== 'fixture_ready') {
       conclusion = feedConclusion([input.settings.blockReason]);
     } else {
@@ -210,23 +234,33 @@ export async function runIngestionPass(
         (source) => source.source === 'jobicy',
       );
       const settings = input.settings;
-      const feed = health?.statusApplication.recoveryRequired
-        ? null
-        : await runFixtureFeed({
-            deps,
-            lease,
-            runId: id,
-            settings,
-            signal,
-            health,
-            workDeadlineMs,
-          });
+      const lastCollection = health?.collection.lastAttemptAt;
+      const cadenceDeferred =
+        deps.foregroundCadence === true &&
+        lastCollection !== null &&
+        lastCollection !== undefined &&
+        Date.parse(deps.now()) - Date.parse(lastCollection) < 86_400_000;
+      const feed =
+        health?.statusApplication.recoveryRequired || cadenceDeferred
+          ? null
+          : await runFixtureFeed({
+              deps,
+              lease,
+              runId: id,
+              settings,
+              signal,
+              health,
+              workDeadlineMs,
+            });
       if (feed?.uncertain) {
         return uncertain(feed.conclusion.stopCodes[0] ?? 'commit_uncertain');
       }
       conclusion = feed?.conclusion ?? {
-        ...feedConclusion(['blocked']),
-        collection: { outcome: 'not_applicable', errorClass: null },
+        ...feedConclusion([cadenceDeferred ? 'rate_wait' : 'blocked']),
+        collection: {
+          outcome: cadenceDeferred ? 'deferred' : 'not_applicable',
+          errorClass: null,
+        },
       };
       if (
         deps.statusRepository !== undefined &&
@@ -244,6 +278,7 @@ export async function runIngestionPass(
             elapsedMs: deps.elapsedMs,
             deadlineMs,
             command: deps.command,
+            ...(deps.foregroundCadence ? { respectCadence: true } : {}),
             firstOrdinal: feed?.nextOrdinal ?? 0,
             ...bindStatusGet({
               deps,

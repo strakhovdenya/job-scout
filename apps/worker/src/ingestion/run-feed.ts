@@ -547,6 +547,9 @@ export async function runFixtureFeed({
     if (result.kind === 'ready') {
       return null;
     }
+    if (result.kind === 'maintenance_only') {
+      return finish(['exhausted']);
+    }
     return finish(['cleanup_pending', result.reason]);
   }
 

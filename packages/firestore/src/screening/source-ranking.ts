@@ -1,4 +1,4 @@
-import { FieldPath } from '@google-cloud/firestore';
+import { FieldPath, type Firestore } from '@google-cloud/firestore';
 import {
   fixtureSourceAuthoritySchema,
   fixtureSourceAuthorityRecordSchema,
@@ -11,6 +11,7 @@ import {
   screeningRequestDigestSchema,
   sourceRankingLimit,
   sourceRankingMember,
+  sourceInventorySchema,
   sourceRankingRetention,
   type IngestedVacancy,
   type RankingDecisionsRequest,
@@ -106,20 +107,32 @@ export interface PrivateReportSourceReader {
 export function createSourceRankingRepository(
   target: ScreeningTarget,
   controls: ScreeningRepositoryControls,
+  database?: Firestore,
 ): SourceRankingRepository & PrivateReportSourceReader {
   if (
-    target.role !== 'fixtures' ||
+    (target.role !== 'fixtures' && target.role !== 'owner_first_test') ||
     target.config.providerMode !== 'offline' ||
     target.store.continuity !== 'current'
   ) {
     throw new Error('Source ranking requires a current offline fixture store');
   }
   const { namespace, snapshot } = screeningStoreIds(target);
-  const storage = createScreeningStorage(target, controls, namespace, snapshot);
+  const storage = createScreeningStorage(
+    target,
+    controls,
+    namespace,
+    snapshot,
+    database,
+  );
   const db = storage.documents.ownerRef.firestore;
   const ranking = createRankingOperations(storage, true);
   const { datasetId } = target;
-  const records = sourceRankingRecords(db, namespace, datasetId);
+  const records = sourceRankingRecords(
+    db,
+    namespace,
+    datasetId,
+    target.committedJobicyStatus,
+  );
   const { ingestion, authorityRef } = records;
   const retainedJobicy = ingestion.vacancies
     .where('source', '==', 'jobicy')
@@ -151,6 +164,9 @@ export function createSourceRankingRepository(
               if (
                 control?.datasetId !== datasetId ||
                 control.cleanup.kind !== 'clear' ||
+                (target.committedJobicyStatus &&
+                  (source?.statusApplication.recoveryRequired ||
+                    source?.statusApplication.batch !== null)) ||
                 source?.retainedCount !== control.retainedCounts.jobicy
               ) {
                 return { kind: 'unverified' };
@@ -167,7 +183,12 @@ export function createSourceRankingRepository(
               }
               const health = publicHealth(source);
               const evidence = [];
-              for (const doc of page.docs) {
+              const inventoryDocs = page.empty
+                ? []
+                : await tx.getAll(
+                    ...page.docs.map(({ id }) => records.inventoryRef(id)),
+                  );
+              for (const [index, doc] of page.docs.entries()) {
                 if (!open()) {
                   return { kind: 'incomplete' };
                 }
@@ -177,10 +198,20 @@ export function createSourceRankingRepository(
                 }
                 const authority = await records.readEvidence(
                   tx,
-                  doc.id,
+                  vacancy,
                   source.lastPolicyFingerprint,
+                  controls.utcNow(),
                 );
-                const inventory = await records.inventory(tx, doc.id);
+                const inventoryDoc = inventoryDocs[index];
+                if (
+                  inventoryDoc?.ref.path !== records.inventoryRef(doc.id).path
+                ) {
+                  return { kind: 'unverified' };
+                }
+                const inventory = documentValue(
+                  inventoryDoc,
+                  sourceInventorySchema,
+                );
                 if (inventory?.erasing) {
                   return { kind: 'unverified' };
                 }
@@ -305,8 +336,9 @@ export function createSourceRankingRepository(
               if (vacancy) {
                 const authority = await records.readEvidence(
                   tx,
-                  doc.id,
+                  vacancy,
                   source.lastPolicyFingerprint,
+                  controls.utcNow(),
                 );
                 candidates.push({ vacancy, health, authority });
               }
@@ -325,6 +357,9 @@ export function createSourceRankingRepository(
       return slice;
     },
     async recordFixtureAuthority(value) {
+      if (target.committedJobicyStatus) {
+        throw new Error('Committed Jobicy status is required');
+      }
       const authority = fixtureSourceAuthoritySchema.parse(value);
       const utc = storage.utcNow();
       const checkedAt = Date.parse(authority.providerCheckedAt);

@@ -51,9 +51,14 @@ export interface FixtureSourceAuthority {
 }
 
 export interface ScreeningTarget {
-  readonly role: 'fixtures' | 'evaluation';
+  readonly role: 'fixtures' | 'evaluation' | 'owner_first_test';
   readonly config: RuntimeConfig;
   readonly datasetId: string;
+  readonly committedJobicyStatus?: {
+    readonly policyRevision: string;
+    readonly policyFingerprint: string;
+    readonly validUntilMs: number;
+  };
   readonly store: {
     readonly processId: string;
     readonly volumeId: string;

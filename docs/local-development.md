@@ -415,10 +415,9 @@ authority and exact content before removing the stage and acknowledging the
 existing report. Treat unrecognized files, unsafe paths and uncertain cleanup
 as withheld outcomes.
 
-Task L owns foreground composition, durable session identity, root and
-deletion-policy verification, and measuring admission and finalization
-reserves. Task M exposes an offline library boundary with synthetic fixture
-coverage. There is no report CLI, live data path or production activation.
+Task M exposes the offline report library. The [manual foreground entry](#manual-foreground-jobicy-session)
+binds it to durable session identity, root and deletion-policy verification,
+and measured admission and finalization reserves.
 
 ## Verification and troubleshooting
 
@@ -433,3 +432,100 @@ sh scripts/smoke-worker.sh
 The Worker smoke test uses a new emulator container on an internal Docker network with no published ports. It runs the compiled image with an offline synthetic test project and removes the test resources it started. The shell script can run from Git Bash on Windows with Docker CLI access. Local commands, integration tests and the Worker smoke test set `METADATA_SERVER_DETECTION=none` to disable Google SDK metadata probing in their respective processes. CI also checks the compiled Web image with `/api/health` and confirms that a production Worker rejects an emulator setting.
 
 For startup failures, inspect `docker compose ps` and `docker compose logs firestore-emulator`; first build downloads emulator binaries. If a port is occupied, identify its owner before stopping anything. For invalid runtime configuration, read the listed fields and check the shell and root `.env`. If the Worker cannot connect, confirm the target host and emulator health. A refused reset or seed means the required local target has not been verified.
+
+## Manual foreground Jobicy session
+
+Run the foreground entry from the repository root with Node and pnpm from the
+workspace pins. The default uses invented Jobicy responses, an offline provider
+mode and a disposable Firestore Emulator. Set `JOBSCOUT_ENV=test`,
+`JOBSCOUT_PROVIDER_MODE=offline`, `GOOGLE_CLOUD_PROJECT=demo-job-scout-test`, and
+`FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`. Verify port 8080 and Hub port 4400 and
+confirm the Emulator project and loopback bindings before starting a disposable
+instance. Leave the evaluation target on port 8082 under its owner's control.
+
+```powershell
+pnpm foreground --profile '<absolute-private-profile.json>' --report-root '<absolute-private-report-root>' --collection-only
+```
+
+Use the existing candidate profile JSON contract with synthetic contents for
+development. Put the profile under an owner-private directory and the output
+under a separate, owner-private directory outside the repository, build, CI and
+sync roots. The output directory is reserved for managed reports and staging.
+Directories use `0700` and files use `0600` on POSIX. On Windows give the owner
+an exclusive effective ACL on managed directories and files. Remove grants to
+other identities, including inherited grants, before use. Verify that every
+ancestor resolves to its canonical local path without junctions or other reparse
+points. Use the same volume for staging and publication. Rehearse on a disposable
+root with synthetic data before using the intended owner directories.
+
+The foreground ceiling is 30 minutes. Internal screening commands have a
+420-second ceiling, a fixed 480-second ownership fence and a protected
+five-second close. The default finalization reserve is 30 seconds. Set the
+operating reserve at or above the measured cleanup, write and exact readback
+bound. The admitted retained and report-entry caps are independently bounded at
+300 records, and the foreground Markdown byte ceiling is 4 MiB. Reports expire
+after 72 elapsed hours or earlier required removal. Source availability and
+retention determine the entries in a current report. Every available,
+policy-permitted entry remains copyable, including low-ranked and unranked entries.
+
+The command emits a safe JSON outcome and aggregate counts. `complete` and
+`deferred` distinguish completed or safely parked work. `refused` means
+admission failed. `withheld` means final authority, cleanup, lineage or output
+could not be confirmed. `close_uncertain` stops continuation after unconfirmed
+screening close. `interrupted` retains committed work and conservative charges.
+Use the same `--session-id` with the same configuration to reconcile an exact
+snapshot or resume current durable progress. Keep the report root and store in
+place. A reset, older checkpoint or unverifiable allowance provides no credit.
+
+### Dedicated target for one owner-authorized first test
+
+Actual operation requires separate owner authorization and current practical
+evidence. The approved pinned Gemini Decision 2 Variant B route can be tested
+once before formal Q or the three later source-coverage measurements. Treat the
+report's rankings as advisory and formally unqualified. Confirm Jobicy permission
+for collection, status, storage, private display and AI transfer. Verify that the
+exact Gemini project, model and endpoint enforce Free access with billing disabled.
+Confirm applicable data processing, retention and transfer terms for the intended
+use, exclusive spend authority and intact quota lineage with conservative input
+headroom. The first-test configuration requires explicit activation on the command.
+
+The opt-in persistent service uses project `demo-job-scout-first-test` and
+loopback ports 8083 and 4403. Verify both ports are available and the local Emulator
+image identity matches the reviewed image before startup. Start only the
+`firestore-first-test` service with `docker compose --profile owner-first-test up
+--detach --wait firestore-first-test`. The default fixture service stays separate.
+Before a continuity rehearsal, verify the container identity, loopback bindings,
+project, Hub response and the dedicated volume. Use a clean `docker compose stop
+-t 60 firestore-first-test` and `docker compose start firestore-first-test` to
+export and import the same volume. Confirm the current dataset and remaining
+allowance after restart. Generic reset and seed commands refuse this role.
+Firebase writes atomically into the volume's `checkpoint` child directory. The
+metadata alias at the volume root points to the completed export in that directory.
+
+Store the private JSON configuration and evidence files in an owner-only
+directory. The configuration supplies the session and dataset UUIDs, container
+ID, private profile and report paths, bounded limits, Jobicy source policy and
+the practical verification reference. In `activation`, supply the local evidence
+filenames `ownerApproval`, `sourcePermission`, `providerTerms`, `dataHandling`,
+and `quotaContinuity`. Bind each record to the same purpose, dataset, project,
+paths, volume, Hub and validity interval. The approval further binds the session,
+provider route, credential reference and credential digest. The allowance
+evidence supplies the applicable windows or finite local authorization and the
+UTF-8 byte estimate with framing headroom. The practical verification refers to
+the tested revision, maximum report, measured reserve, restart results and
+Windows root and publication rehearsal. Keep all evidence, local markers,
+credentials, checkpoints and reports outside Git.
+
+```powershell
+pnpm foreground --owner-config '<absolute-private-first-test.json>' --activate-first-test
+```
+
+The credential reference is `env:JOBSCOUT_FIRST_TEST_API_KEY`. Supply the value
+privately only in a separately authorized owner run. Credential access follows a
+durable reservation. An opening enrollment leaves a private ledger binding marker
+next to the profile. Preserve it together with the intact dedicated store. If
+quota or store continuity is lost, obtain independent evidence of the remaining
+allowance and reconcile under the guarded recovery operation before any further
+dispatch. A missing marker, lost ledger or guessed reset grants no additional
+authority. Review every available permitted entry manually and copy chosen entries
+to JobFlow.

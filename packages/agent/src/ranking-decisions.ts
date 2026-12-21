@@ -24,17 +24,37 @@ import type {
   GroqScreeningControls,
   GroqScreeningProfile,
 } from './screening-transport/groq-contracts.ts';
-import { boundedResponse } from './screening-transport/groq-https.ts';
+import {
+  boundedResponse,
+  isPublicProviderIpv4,
+} from './screening-transport/groq-https.ts';
 import { controlCutoff } from './screening-request.ts';
 import { decodeRankingDecisionsResponseV1 } from './ranking-decisions-response.ts';
 
 type Wire = NonNullable<
   ReturnType<typeof reconstructRankingDecisionsRequestV1>
 >;
+export interface LiveDecisionsTransport {
+  readonly resolve: (hostname: string, signal: AbortSignal) => Promise<string>;
+  readonly send?: (request: {
+    url: string;
+    address: string;
+    method: 'POST';
+    body: Uint8Array;
+  }) => Promise<string>;
+}
 type Controls = Omit<GroqScreeningControls, 'basis' | 'offlineTransport'> & {
-  readonly offlineTransport: GroqOfflineTransport;
   readonly attemptId: string;
-};
+} & (
+    | {
+        readonly offlineTransport: GroqOfflineTransport;
+        readonly liveTransport?: never;
+      }
+    | {
+        readonly offlineTransport?: never;
+        readonly liveTransport: LiveDecisionsTransport;
+      }
+  );
 
 interface PreparedDecisions {
   readonly request: RankingDecisionsRequest;
@@ -114,6 +134,7 @@ export async function runRankingDecisionsAttemptV1(
     signal: parent,
     now,
     offlineTransport,
+    liveTransport,
     executionDeadlineMs: deadline,
     cleanupDeadlineMs,
     attemptId,
@@ -136,9 +157,11 @@ export async function runRankingDecisionsAttemptV1(
   const beganAt = now();
   if (
     !state ||
-    !offlineCa(offlineTransport) ||
+    (!liveTransport && !offlineCa(offlineTransport)) ||
     !screeningQuotaIdSchema.safeParse(attemptId).success ||
-    !/^synthetic-[\w-]{1,128}$/u.test(controls.credential) ||
+    !(
+      liveTransport ? /^[A-Za-z0-9_-]{1,256}$/u : /^synthetic-[\w-]{1,128}$/u
+    ).test(controls.credential) ||
     ![beganAt, deadline, cleanupDeadlineMs].every(Number.isFinite) ||
     deadline <= beganAt ||
     cleanupDeadlineMs < deadline ||
@@ -172,9 +195,18 @@ export async function runRankingDecisionsAttemptV1(
   try {
     const address = await Promise.race([
       cutoff.promise,
-      offlineTransport.resolve(rankingDecisionsAuthority, signal),
+      (liveTransport ?? offlineTransport).resolve(
+        rankingDecisionsAuthority,
+        signal,
+      ),
     ]);
-    if (address !== '127.0.0.1' || !open()) {
+    if (
+      address === null ||
+      !(liveTransport
+        ? isPublicProviderIpv4(address)
+        : address === '127.0.0.1') ||
+      !open()
+    ) {
       return unsent;
     }
     await Promise.race([
@@ -191,9 +223,36 @@ export async function runRankingDecisionsAttemptV1(
         }
         allowed = false;
         dispatch.started = true;
+        const send = liveTransport?.send;
+        if (send) {
+          dispatch.sent = true;
+          void send({
+            url: rankingDecisionsEndpoint,
+            address,
+            method: 'POST',
+            body: Buffer.from(body),
+          }).then(
+            (reply) => {
+              if (Buffer.byteLength(reply) > 64 * 1024) {
+                response.resolve(null);
+                return;
+              }
+              response.resolve({
+                status: 200,
+                interrupted: false,
+                retryAfter: undefined,
+                body: Buffer.from(reply),
+              });
+            },
+            () => {
+              response.resolve(null);
+            },
+          );
+          return true;
+        }
         const outgoing = request({
           hostname: address,
-          port: offlineTransport.port,
+          port: offlineTransport?.port ?? 443,
           servername: rankingDecisionsAuthority,
           path: rankingDecisionsPath,
           method: 'POST',
@@ -206,7 +265,7 @@ export async function runRankingDecisionsAttemptV1(
             connection: 'close',
           },
           agent: false,
-          ca: offlineTransport.ca,
+          ...(offlineTransport ? { ca: offlineTransport.ca } : {}),
           rejectUnauthorized: true,
           maxHeaderSize: 16 * 1024,
           signal: AbortSignal.any([signal, permit.signal]),
@@ -222,7 +281,7 @@ export async function runRankingDecisionsAttemptV1(
               return;
             }
             try {
-              offlineTransport.observeStart({
+              offlineTransport?.observeStart({
                 method: 'POST',
                 origin: 'https://' + rankingDecisionsAuthority,
                 path: rankingDecisionsPath,

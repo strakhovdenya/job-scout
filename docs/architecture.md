@@ -77,7 +77,9 @@ policy, exact retained records, freshness dispositions and rank inventory.
 Worker reuses the accepted rank and evidence read to build a single private
 Markdown snapshot with ranked and unranked entries. A separate local publisher
 rechecks the generation and cleanup, then links the verified private stage
-atomically to its session filename. Task L owns foreground composition and
-publication reserves. [Private Markdown report](local-development.md#offline-private-markdown-report)
+atomically to its session filename. Task L composes this publisher with committed
+Jobicy status and one local foreground session. It preserves compatible work,
+durable quota and a separate publication reserve. The first-test target uses its
+own persistent demo dataset and explicit private activation. [Private Markdown report](local-development.md#offline-private-markdown-report) · [Foreground entry](local-development.md#manual-foreground-jobicy-session)
 
-Issue #41 shipped controlled synthetic GPT-OSS `ranking-v1` through the durable evaluation CLI. Preserve that ADK execution, categorical v1–v3 paths, historical evaluators, receipts and frozen evidence. J (#10) supplies status for L. Separately authorized exact-route Q and L precede D and explicit activation. S/K retain deferred source-specific physical lifecycle. [Revision 8 PRD](m3-early-ranking-prd.md) · [Technical plan](m3-early-ranking-technical-plan.md) · [Historical local ranking entry](local-development.md#controlled-offline-early-m3-singleton-ranking)
+Issue #41 shipped controlled synthetic GPT-OSS `ranking-v1` through the durable evaluation CLI. Preserve that ADK execution, categorical v1–v3 paths, historical evaluators, receipts and frozen evidence. J (#10) supplies status for L. After L, one bounded private Jobicy test may proceed with verified source permission, Free access with billing disabled, acceptable data handling, quota continuity and explicit owner activation. Formal Q and the three later source-coverage measurements retain their separate evidence requirements. S/K retain deferred source-specific physical lifecycle. [Revision 8 PRD](m3-early-ranking-prd.md) · [Technical plan](m3-early-ranking-technical-plan.md) · [Historical local ranking entry](local-development.md#controlled-offline-early-m3-singleton-ranking)

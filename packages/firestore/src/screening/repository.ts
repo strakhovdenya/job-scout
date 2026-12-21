@@ -24,12 +24,13 @@ export type { RankingRequestWitness } from '@job-scout/core';
 export function screeningStoreIds(target: ScreeningTarget) {
   const { config, role, datasetId } = target;
   const { baseUrl, projectId } = assertLocalEmulatorTarget(config);
+  const targets = {
+    evaluation: ['demo-job-scout-eval', 'http://127.0.0.1:8082'],
+    fixtures: ['demo-job-scout-test', 'http://127.0.0.1:8080'],
+    owner_first_test: ['demo-job-scout-first-test', 'http://127.0.0.1:8083'],
+  };
   const validTarget =
-    role === 'evaluation'
-      ? projectId === 'demo-job-scout-eval' &&
-        baseUrl.origin === 'http://127.0.0.1:8082'
-      : projectId === 'demo-job-scout-test' &&
-        baseUrl.origin === 'http://127.0.0.1:8080';
+    targets[role][0] === projectId && targets[role][1] === baseUrl.origin;
   const { processId, volumeId, hubUrl, continuity } = target.store;
   const hub = new URL(hubUrl);
   const validMode =
@@ -47,7 +48,9 @@ export function screeningStoreIds(target: ScreeningTarget) {
     hub.protocol !== 'http:' ||
     hub.hostname !== '127.0.0.1' ||
     hub.href !== hub.origin + '/' ||
-    !['current', 'reset', 'restored'].includes(continuity)
+    !['current', 'reset', 'restored'].includes(continuity) ||
+    (role === 'owner_first_test' &&
+      (hub.origin !== 'http://127.0.0.1:4403' || !target.committedJobicyStatus))
   ) {
     throw new Error('Invalid screening repository target');
   }

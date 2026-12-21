@@ -21,6 +21,7 @@
     "eval:screening": "pnpm --filter @job-scout/worker run eval:screening",
     "screening:evaluate": "node --conditions=@job-scout/source apps/worker/src/screening/durable-evaluation-cli.ts",
     "worker:run": "pnpm --filter @job-scout/worker run start:local",
+    "foreground": "node --conditions=@job-scout/source apps/worker/src/manual-foreground/cli.ts",
     "build": "pnpm --recursive --workspace-concurrency=1 run build",
     "build:packages": "pnpm --filter \"./packages/*\" run build",
     "typecheck": "tsc -p tsconfig.json && pnpm --recursive run typecheck",
@@ -33,7 +34,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run --project unit",
     "test:watch": "vitest --project unit",
-    "test:integration": "vitest run --project integration",
+    "test:integration": "pnpm --filter @job-scout/worker... build && vitest run --project integration",
     "check": "pnpm run format:check && pnpm run lint && pnpm run lint:architecture && pnpm run lint:skills && pnpm run typecheck && pnpm run test",
     "clean": "pnpm --recursive run clean"
   },
