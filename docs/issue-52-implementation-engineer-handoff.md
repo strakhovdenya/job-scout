@@ -111,3 +111,16 @@ request-window binding, and the ACL and readback boundaries. Neither the CLI
 output nor the child processes used for ACL and Docker inspection include the
 provider credential. The default Worker and deployment entries retain their
 existing behavior. No dependencies or lockfile entries changed.
+
+The architecture check caught a circular type dependency from the coordinator
+through its collection and activation modules. The follow-up moved the shared
+input and effect types into one contracts module while keeping the frozen entry
+imports valid. The local Worker image built and passed its internal-network
+smoke test. The published Issue body passed `pnpm lint:issue`.
+
+`pnpm check` locally stopped at Prettier on the unchanged untracked
+`docs/early-m3-task-m-issue-draft.md`. Changed-file format verification and the
+other gates run independently. The general historical evaluation suite remains
+a CI check because its local fixture launches an Emulator on port 8082. The
+foreground suite and its directly related local regressions use separate
+disposable fixture ports.

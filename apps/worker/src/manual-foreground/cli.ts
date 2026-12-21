@@ -202,11 +202,14 @@ async function runCommand(signal: AbortSignal) {
 }
 
 const controller = new AbortController();
-const interrupt = () => {
-  controller.abort();
+const onInterrupt = () => {
+  controller.abort(130);
 };
-process.once('SIGINT', interrupt);
-process.once('SIGTERM', interrupt);
+const onTerminate = () => {
+  controller.abort(143);
+};
+process.once('SIGINT', onInterrupt);
+process.once('SIGTERM', onTerminate);
 try {
   const result = await runCommand(controller.signal);
   console.log(JSON.stringify(result));
@@ -227,6 +230,9 @@ try {
   );
   process.exitCode = 1;
 } finally {
-  process.removeListener('SIGINT', interrupt);
-  process.removeListener('SIGTERM', interrupt);
+  if (controller.signal.aborted) {
+    process.exitCode = controller.signal.reason === 143 ? 143 : 130;
+  }
+  process.removeListener('SIGINT', onInterrupt);
+  process.removeListener('SIGTERM', onTerminate);
 }

@@ -9,7 +9,7 @@ import {
 } from '@job-scout/core';
 import { z } from 'zod';
 import { boundedEffect } from '../screening/durable/admission.ts';
-import type { ForegroundInput, ForegroundEffects } from './session.ts';
+import type { ForegroundInput, ForegroundEffects } from './contracts.ts';
 
 const hub = 'http://127.0.0.1:4403';
 const reference = z.string().min(1).max(256);

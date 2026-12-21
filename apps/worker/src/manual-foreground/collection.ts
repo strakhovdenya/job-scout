@@ -11,7 +11,7 @@ import type { EffectiveSourceSettings } from '../ingestion/config.ts';
 import { createHttpAttempt } from '../ingestion/http.ts';
 import { runIngestionPass } from '../ingestion/run.ts';
 import type { RunIngestionInput } from '../ingestion/run-contracts.ts';
-import type { ForegroundEffects } from './session.ts';
+import type { ForegroundEffects } from './contracts.ts';
 
 export function collectForeground(
   db: ReturnType<typeof createFirestore>,

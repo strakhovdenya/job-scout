@@ -473,6 +473,8 @@ The command emits a safe JSON outcome and aggregate counts. `complete` and
 admission failed. `withheld` means final authority, cleanup, lineage or output
 could not be confirmed. `close_uncertain` stops continuation after unconfirmed
 screening close. `interrupted` retains committed work and conservative charges.
+Completed and deferred runs exit 0. Refusal, withholding and uncertain close
+exit 1. SIGINT exits 130 and SIGTERM exits 143 after the close attempt.
 Use the same `--session-id` with the same configuration to reconcile an exact
 snapshot or resume current durable progress. Keep the report root and store in
 place. A reset, older checkpoint or unverifiable allowance provides no credit.
