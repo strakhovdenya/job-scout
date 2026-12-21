@@ -1,4 +1,5 @@
 import type { RuntimeConfig, SourcePolicy } from '@job-scout/core';
+import type { TransactionIo } from '@job-scout/firestore';
 import type { SettingsFor } from '../ingestion/config.ts';
 import type { HttpAttemptDeps } from '../ingestion/http.ts';
 import type { DecisionsEffects } from '../screening/ranking-evaluation-contracts.ts';
@@ -17,6 +18,11 @@ export interface ForegroundInput {
       | null;
   };
   readonly profilePath: string;
+  readonly store?: {
+    readonly hubUrl: string;
+    readonly storageRoot: string;
+    readonly checkpointPath?: string;
+  };
   readonly privateRoot: string;
   readonly collectionOnly?: boolean;
   readonly limits: {
@@ -47,6 +53,13 @@ export interface ForegroundEffects {
   readonly offlineTransport?: DecisionsEffects['offlineTransport'];
   readonly loadCredential: (reference: string) => Promise<string>;
   readonly readEvidence?: (reference: string) => Promise<unknown>;
+  readonly inspectStore?: () => Promise<{
+    readonly processId: string;
+    readonly volumeId: string;
+    readonly hubUrl: string;
+    readonly storageRoot: string;
+  }>;
+  readonly screeningIo?: TransactionIo;
   readonly sendDecisions?: (request: {
     url: string;
     address: string;
@@ -57,7 +70,7 @@ export interface ForegroundEffects {
   readonly reportFiles?: Partial<
     Pick<
       ReportPublicationEffects,
-      'commitNoReplace' | 'readPublished' | 'remove'
+      'writeStage' | 'commitNoReplace' | 'readPublished' | 'remove'
     >
   >;
 }
@@ -71,6 +84,7 @@ export interface ForegroundResult {
     | 'interrupted'
     | 'close_uncertain';
   readonly publication: 'published' | 'reconciled' | 'withheld' | 'none';
+  readonly progress?: 'current' | 'unavailable';
   readonly coverage: {
     readonly observed: number;
     readonly freshAvailable: number;
