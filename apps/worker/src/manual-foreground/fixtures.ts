@@ -26,7 +26,7 @@ export function vacancies(count: number) {
     id: 100 + index,
     jobTitle: `Synthetic vacancy ${100 + index}`,
     url: `https://jobicy.com/jobs/${100 + index}-fixture`,
-    jobDescription: '<p>Maintain the synthetic café platform.</p>',
+    jobDescription: '<p>Maintain the synthetic café platform. Test it.</p>',
   }));
 }
 
