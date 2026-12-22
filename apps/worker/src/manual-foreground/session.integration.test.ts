@@ -1,15 +1,28 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { link, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { expect, it, vi } from 'vitest';
-import { reply } from '../screening/test-fixtures/ranking-decisions/campaign.ts';
+import { rankingDecisionsAllowanceSchema } from '@job-scout/core';
+import { createFirestore } from '@job-scout/firestore';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { z } from 'zod';
+import {
+  meterBinding,
+  openingAllowance,
+  reply,
+  syntheticKey,
+} from '../screening/test-fixtures/ranking-decisions/campaign.ts';
 import { sourceFixture } from '../screening/test-fixtures/source-ranking/emulator.ts';
 import { observation } from '../screening/test-fixtures/source-ranking/records.ts';
 import { foregroundFixture, vacancies } from './fixtures.ts';
-import { runForeground } from './session.ts';
+import { persistentFixture } from './persistent-fixture.ts';
+import {
+  runForeground,
+  type ForegroundEffects,
+  type ForegroundInput,
+} from './session.ts';
 
 async function readReport(root: string) {
   const files = (await readdir(root)).filter((file) => file.endsWith('.md'));
@@ -335,3 +348,239 @@ syncBuiltinESMExports();
     expect(stdout + stderr).not.toContain('Synthetic vacancy');
   },
 );
+
+it('keeps owner ledger synchronized when a command closes with zero debit', async () => {
+  const dayMs = 86_400_000;
+  const initialRemaining = 76;
+  const fixture = await foregroundFixture(vacancies(2));
+  const emulator = await persistentFixture();
+  vi.stubEnv('FIRESTORE_EMULATOR_HOST', '127.0.0.1:8083');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const firstUtc = fixture.effects.utcNow();
+  const activation = {
+    ownerApproval: 'synthetic-owner-approval',
+    sourcePermission: 'synthetic-source-permission',
+    providerTerms: 'synthetic-provider-terms',
+    dataHandling: 'synthetic-data-handling',
+    quotaContinuity: 'synthetic-quota-continuity',
+    credentialReference: 'synthetic-credential-reference',
+  };
+  const input: ForegroundInput = {
+    ...fixture.input,
+    mode: 'owner_first_test',
+    target: emulator.target,
+    activation,
+    store: {
+      hubUrl: emulator.store.hubUrl,
+      storageRoot: emulator.store.storageRoot,
+    },
+    settings: {
+      ...fixture.input.settings,
+      policy: fixture.input.settings.policy
+        ? { ...fixture.input.settings.policy, ai: 'allowed' }
+        : null,
+    },
+    limits: { ...fixture.input.limits, requests: 2 },
+  };
+  const bounds = {
+    purpose: 'owner_first_test',
+    datasetId: input.datasetId,
+    projectId: input.target.googleCloudProject,
+    profilePath: input.profilePath,
+    privateRoot: input.privateRoot,
+    volumeId: emulator.store.volumeId,
+    hubUrl: emulator.store.hubUrl,
+    storageRoot: emulator.store.storageRoot,
+    startsAtMs: firstUtc - 1_000,
+    expiresAtMs: firstUtc + 4 * dayMs,
+  };
+  const opening = openingAllowance(initialRemaining);
+  const allowance = {
+    ...opening,
+    nextEligibleAtMs: firstUtc,
+    meters: opening.meters
+      .filter(
+        (meter) => meter.id === 'requests-day' || meter.id === 'combined-grant',
+      )
+      .map((meter) => ({
+        ...meter,
+        id: meter.unit === 'requests' ? 'first-test-request-grant' : meter.id,
+        startsAtMs: firstUtc - 1_000,
+        endsAtMs: firstUtc + 3 * dayMs,
+        localAuthorizationId: 'synthetic-finite-grant',
+        localAuthorizationCeiling: meter.remaining,
+      })),
+  };
+  const credentialDigest = createHash('sha256')
+    .update(syntheticKey)
+    .digest('hex');
+  const approval = {
+    ...bounds,
+    ...meterBinding,
+    credentialReference: activation.credentialReference,
+    credentialDigest,
+    sessionId: input.sessionId,
+  };
+  const evidence = new Map<string, unknown>([
+    [activation.ownerApproval, approval],
+    [
+      activation.sourcePermission,
+      {
+        ...bounds,
+        source: 'jobicy',
+        revision: input.settings.policy?.revision,
+        operations: ['collect', 'status', 'store', 'display', 'ai'],
+      },
+    ],
+    [
+      activation.providerTerms,
+      { ...bounds, ...meterBinding, tier: 'free', billingEnabled: false },
+    ],
+    [activation.dataHandling, { ...bounds, ...meterBinding, allowed: true }],
+    [
+      activation.quotaContinuity,
+      {
+        ...bounds,
+        ...meterBinding,
+        allowance,
+        inputHeadroom: { unit: 'utf8_bytes_with_framing', framingTokens: 762 },
+      },
+    ],
+  ]);
+
+  const ledgerPath = join(
+    dirname(input.profilePath),
+    '.jobscout-first-test-ledger',
+  );
+  async function readLedgerRemaining() {
+    const raw = await readFile(ledgerPath, 'ascii');
+    return parseInt(raw.slice(64), 10);
+  }
+  async function readQuotaRemaining() {
+    const db = createFirestore(input.target);
+    try {
+      const snapshot = await db.collection('screeningQuota').get();
+      expect(snapshot.size).toBe(1);
+      const doc = snapshot.docs[0];
+      if (!doc) {
+        throw new Error('Expected screeningQuota document');
+      }
+      const parsed = rankingDecisionsAllowanceSchema.parse(
+        doc.get('allowance'),
+      );
+      const meter = parsed.meters.find((entry) => entry.unit === 'requests');
+      if (!meter) {
+        throw new Error('Expected requests meter in screeningQuota');
+      }
+      return { ref: doc.ref, allowance: parsed, remaining: meter.remaining };
+    } finally {
+      await db.terminate();
+    }
+  }
+
+  const sendDecisions = vi.fn<NonNullable<ForegroundEffects['sendDecisions']>>(
+    () => Promise.resolve(reply()),
+  );
+  const baseEffects: ForegroundEffects = {
+    ...fixture.effects,
+    readEvidence: (reference) => Promise.resolve(evidence.get(reference)),
+    inspectStore: emulator.inspectStore,
+    lookupDecisions: () => Promise.resolve(['93.184.215.14']),
+    sendDecisions,
+  };
+
+  // Phase 1: Force a pre-dispatch abort after reservation (76 -> 75) by
+  // returning an empty credential so the command closes with debit = 0 and
+  // abandon() refunds screeningQuota back to 76.
+  await runForeground(input, {
+    ...baseEffects,
+    loadCredential: vi.fn(() => Promise.resolve('')),
+  });
+  expect(sendDecisions).not.toHaveBeenCalled();
+
+  const afterZeroDebit = await readQuotaRemaining();
+  expect(afterZeroDebit.remaining).toBe(initialRemaining);
+  const ledgerAfterZeroDebit = await readLedgerRemaining();
+  expect
+    .soft(
+      ledgerAfterZeroDebit,
+      'owner ledger must stay synchronized with refunded screeningQuota (76)',
+    )
+    .toBe(initialRemaining);
+
+  // Phase 2: The subsequent run must be admitted instead of withheld with
+  // progress: 'unavailable'.
+  const secondSessionId = randomUUID();
+  evidence.set(activation.ownerApproval, {
+    ...approval,
+    sessionId: secondSessionId,
+  });
+  fixture.advance(1_000);
+  const second = await runForeground(
+    { ...input, sessionId: secondSessionId },
+    {
+      ...baseEffects,
+      loadCredential: vi.fn(() => Promise.resolve(syntheticKey)),
+    },
+  );
+  expect.soft(second.outcome).not.toBe('withheld');
+  expect.soft(second.progress).not.toBe('unavailable');
+  expect.soft(sendDecisions).toHaveBeenCalled();
+
+  // Phase 3: Genuine quota rollback (raising remaining above the ledger value)
+  // must still fail closed with diagnostics.reasonCode === 'ledger_mismatch'.
+  const currentLedger = await readLedgerRemaining();
+  const db = createFirestore(input.target);
+  try {
+    const quotaSnapshot = await db.collection('screeningQuota').get();
+    const doc = quotaSnapshot.docs[0];
+    if (!doc) {
+      throw new Error('Expected screeningQuota document for rollback check');
+    }
+    const currentAllowance = rankingDecisionsAllowanceSchema.parse(
+      doc.get('allowance'),
+    );
+    await doc.ref.update({
+      allowance: {
+        ...currentAllowance,
+        meters: currentAllowance.meters.map((meter) =>
+          meter.unit === 'requests'
+            ? { ...meter, remaining: currentLedger + 1 }
+            : meter,
+        ),
+      },
+    });
+  } finally {
+    await db.terminate();
+  }
+
+  const thirdSessionId = randomUUID();
+  evidence.set(activation.ownerApproval, {
+    ...approval,
+    sessionId: thirdSessionId,
+  });
+  fixture.advance(1_000);
+  const tampered = await runForeground(
+    { ...input, sessionId: thirdSessionId },
+    {
+      ...baseEffects,
+      loadCredential: vi.fn(() => Promise.resolve(syntheticKey)),
+    },
+  );
+  expect.soft(tampered.outcome).toBe('withheld');
+  expect.soft(tampered.publication).toBe('withheld');
+  expect.soft(tampered.progress).toBe('unavailable');
+  const tamperedDiagnostics: unknown = Reflect.get(tampered, 'diagnostics');
+  const parsedTamperedDiagnostics = z
+    .object({ reasonCode: z.string() })
+    .safeParse(tamperedDiagnostics);
+  expect.soft(parsedTamperedDiagnostics.success).toBe(true);
+  if (parsedTamperedDiagnostics.success) {
+    expect
+      .soft(parsedTamperedDiagnostics.data.reasonCode)
+      .toBe('ledger_mismatch');
+  }
+});
