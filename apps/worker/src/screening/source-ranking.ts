@@ -111,8 +111,8 @@ const sourceCapability = z.union([
 ]);
 
 function commandStorage(input: SourceRankingAccess['remaining']) {
-  const reads = Math.min(input.reads, 25_000);
-  const writes = Math.min(input.writes, 6_000);
+  const reads = Math.min(input.reads, 120_000);
+  const writes = Math.min(input.writes, 30_000);
   const deletes = Math.min(input.deletes, 3_000);
   const remaining = { reads, writes, deletes };
   return {
@@ -340,7 +340,7 @@ export async function runSourceRanking(
   let unavailable = 0;
   let continuation = command.continuation;
   const started = effects.now();
-  const cutoff = Math.min(started + 420_000, command.deadlineMs) - 5_000;
+  const cutoff = Math.min(started + 2_400_000, command.deadlineMs) - 5_000;
   const available = () => !effects.signal.aborted && effects.now() < cutoff;
   const budget = commandStorage(command.remaining);
   let maintenance: SourceRankingResult['maintenance'];

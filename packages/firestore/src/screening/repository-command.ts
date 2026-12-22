@@ -26,8 +26,8 @@ import {
 import { holdStorage, initialStorageBudget } from './storage-budget.ts';
 import { documentValue, refuse } from './transactions.ts';
 
-const ownershipMs = 480_000;
-const commandMs = 420_000;
+const ownershipMs = 2_460_000;
+const commandMs = 2_400_000;
 
 export function createCommandOperations(
   storage: ScreeningStorage,

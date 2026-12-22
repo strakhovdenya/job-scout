@@ -259,11 +259,29 @@ it.each([
   [
     'embedded link',
     'Work eligibility exceptions are defined at https://unknown.example.invalid/terms.',
+    'Work eligibility exceptions are defined at [url].',
   ],
   [
     'embedded email',
     'An authorization exception applies to staff identified by private@example.invalid.',
+    'An authorization exception applies to staff identified by [email].',
   ],
+])(
+  'sanitizes %s in model text without dropping the vacancy',
+  (_case, description, expected) => {
+    const actual = prepareRankingInputV1(
+      example.profile,
+      vacancyDescription(description),
+    );
+    expect(actual.kind).toBe('ok');
+    if (actual.kind === 'ok') {
+      expect(actual.value.rankingInputText).toContain(expected);
+      expect(actual.value.rankingInputText).not.toContain('example.invalid');
+    }
+  },
+);
+
+it.each([
   [
     'embedded phone',
     'Eligibility is limited to the team reached by phone +48 123 456 789.',

@@ -517,6 +517,16 @@ function contactOnly(text: string): boolean {
   );
 }
 
+const publicUrlPattern =
+  /\b(?:(?:https?|ftp):\/\/|www\.)[^\s<>()]+?(?=[.,;:!?"']*(?:[\s<>()]|$))/giu;
+const publicEmailPattern = /(?:[\w.+-]+)?@[\w.-]+\.[a-z]{2,}/giu;
+
+function sanitizePublicContacts(text: string): string {
+  return text
+    .replace(publicUrlPattern, '[url]')
+    .replace(publicEmailPattern, '[email]');
+}
+
 export function projectScreeningVacancy(
   content: VacancyObservation['content'],
 ): Result<ScreeningInputV1['vacancy']> {
@@ -542,7 +552,7 @@ export function projectScreeningVacancy(
       segments.push({
         field: 'description',
         segmentId: 'd-' + String(index + 1),
-        text: paragraph,
+        text: sanitizePublicContacts(paragraph),
       });
     }
   }

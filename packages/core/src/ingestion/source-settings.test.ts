@@ -165,7 +165,7 @@ it.each([
   { maxBytes: 18_612_225 },
   { maxElapsedMs: 210_001 },
   { feedElapsedMs: 30_001 },
-  { attemptTimeoutMs: 4_001 },
+  { attemptTimeoutMs: 15_001 },
   { maxRetainedRecords: 2_801 },
   { maxRetries: 2 },
 ])('rejects a hard ceiling violation %j', (change) => {

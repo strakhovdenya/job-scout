@@ -178,7 +178,7 @@ export async function runOwnerCommand(
       maxBytes: 16 * 1024 ** 2 + 192 * 1024,
       maxElapsedMs: 210_000,
       feedElapsedMs: 30_000,
-      attemptTimeoutMs: 4_000,
+      attemptTimeoutMs: 15_000,
       minRequestSpacingMs: 1_000,
       maxRetainedRecords: 300,
       confirmationIntervalMs: 86_400_000,

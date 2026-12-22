@@ -497,3 +497,39 @@ it('accepts exactly 64 KiB of UTF-8 and rejects only the oversized supplied sibl
     observation: { identity: { externalId: '19' } },
   });
 });
+
+it('accepts the exact allowed geo filter set regardless of order', async () => {
+  for (const geo of ['anywhere,europe,germany', 'germany,europe,anywhere']) {
+    const page = await jobicyFeedAdapter.readPage(
+      pageInput,
+      getReturningEnvelope({
+        ...feedEnvelope([]),
+        appliedFilters: { ...fixtureSettings.filters, geo },
+      }),
+    );
+    expect(page).toStrictEqual({
+      ok: true,
+      returnedCount: 0,
+      items: [],
+      next: null,
+    });
+  }
+
+  for (const geo of [
+    'anywhere,europe,germany,france',
+    'anywhere,europe',
+    'anywhere,anywhere,europe',
+  ]) {
+    const page = await jobicyFeedAdapter.readPage(
+      pageInput,
+      getReturningEnvelope({
+        ...feedEnvelope([]),
+        appliedFilters: { ...fixtureSettings.filters, geo },
+      }),
+    );
+    expectSafeFailure(page, 0);
+    if (!page.ok) {
+      expect(page.error.kind).toBe('invalid_envelope');
+    }
+  }
+});

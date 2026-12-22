@@ -31,7 +31,13 @@ const envelopeSchema = countableEnvelope.extend({
   appliedFilters: z
     .object({
       count: z.literal(50).optional(),
-      geo: z.literal('germany,europe,anywhere').optional(),
+      geo: z
+        .string()
+        .refine(
+          (value) =>
+            value.split(',').sort().join(',') === 'anywhere,europe,germany',
+        )
+        .optional(),
       industry: z.literal('engineering').optional(),
       cursor: cursorSchema.nullable().optional(),
       tag: z.literal(['', null]).optional(),

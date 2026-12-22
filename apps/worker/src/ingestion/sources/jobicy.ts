@@ -105,7 +105,8 @@ const statusEnvelope = z.object({
   success: z.literal(true),
   statusCode: z.literal(200),
   checkedAt: z.unknown(),
-  jobCount: z.int().nonnegative(),
+  jobCount: z.int().nonnegative().optional(),
+  count: z.int().nonnegative().optional(),
   jobs: z.array(z.unknown()).min(1).max(100),
   total_request_cost: z.never().optional(),
 });
@@ -172,10 +173,17 @@ async function checkJobicyStatus(
     return invalid;
   }
   const parsed = statusEnvelope.safeParse(raw);
+  const count = parsed.success
+    ? (parsed.data.jobCount ?? parsed.data.count)
+    : undefined;
   if (
     !parsed.success ||
-    parsed.data.jobCount !== parsed.data.jobs.length ||
-    parsed.data.jobCount > ids.size
+    count === undefined ||
+    (parsed.data.jobCount !== undefined &&
+      parsed.data.count !== undefined &&
+      parsed.data.jobCount !== parsed.data.count) ||
+    count !== parsed.data.jobs.length ||
+    count > ids.size
   ) {
     return invalid;
   }
@@ -191,7 +199,14 @@ async function checkJobicyStatus(
     }
     statuses.set(id, status);
   }
-  const providerTime = ingestionInstantSchema.safeParse(parsed.data.checkedAt);
+  const parsedCheckedAt = z.iso
+    .datetime({ offset: true })
+    .safeParse(parsed.data.checkedAt);
+  const providerTime = ingestionInstantSchema.safeParse(
+    parsedCheckedAt.success
+      ? new Date(parsedCheckedAt.data).toISOString()
+      : undefined,
+  );
   const receiptTime = ingestionInstantSchema.safeParse(response.headersAt);
   const checks = records.map(({ recordId, externalId }): StatusMemberCheck => {
     const id = Number(externalId);
