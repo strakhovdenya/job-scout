@@ -160,7 +160,7 @@ export async function runRankingDecisionsAttemptV1(
     (!liveTransport && !offlineCa(offlineTransport)) ||
     !screeningQuotaIdSchema.safeParse(attemptId).success ||
     !(
-      liveTransport ? /^[A-Za-z0-9_-]{1,256}$/u : /^synthetic-[\w-]{1,128}$/u
+      liveTransport ? /^[A-Za-z0-9._-]{1,256}$/u : /^synthetic-[\w-]{1,128}$/u
     ).test(controls.credential) ||
     ![beganAt, deadline, cleanupDeadlineMs].every(Number.isFinite) ||
     deadline <= beganAt ||

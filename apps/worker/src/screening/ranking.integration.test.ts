@@ -401,7 +401,7 @@ it('defers before the five-second close reserve and does not retry invalid or re
     await invoke(boundary.command, {
       ...controls,
       async readInputs() {
-        env.advance(415_000);
+        env.advance(2_395_000);
         return controls.readInputs();
       },
     }),

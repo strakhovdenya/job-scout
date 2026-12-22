@@ -353,8 +353,30 @@ it('projects only model-safe text and retains evidence tiers and explicit unknow
       vacancy: { ...prepared.input.vacancy, unauthorized: true },
     }).success,
   ).toBe(false);
-  const dangerous =
+  const withLink =
     'Use the API at https://tasks.example for all substantive duties.';
+  const sanitizedBasis = prepareScreeningBasis(data('profile.json'), {
+    observation: {
+      ...observation,
+      content: {
+        ...content,
+        description: {
+          coverage: 'full_as_supplied',
+          format: 'text',
+          text: withLink,
+          original: withLink,
+        },
+      },
+    },
+    revision: 1,
+  });
+  expect(sanitizedBasis.kind).toBe('ok');
+  if (sanitizedBasis.kind === 'ok') {
+    expect(sanitizedBasis.value.input.vacancy.segments[1]?.text).toBe(
+      'Use the API at [url] for all substantive duties.',
+    );
+  }
+  const dangerous = 'Use the API <script>alert(1)</script> for duties.';
   expect(
     prepareScreeningBasis(data('profile.json'), {
       observation: {

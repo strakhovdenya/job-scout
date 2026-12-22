@@ -81,7 +81,7 @@ export const jobicyBudgetsSchema = z
     maxBytes: positiveInt.max(17.75 * MEBIBYTE),
     maxElapsedMs: positiveInt.max(210_000),
     feedElapsedMs: positiveInt.max(30_000),
-    attemptTimeoutMs: positiveInt.max(4_000),
+    attemptTimeoutMs: positiveInt.max(15_000),
     minRequestSpacingMs: positiveInt.min(1_000),
     maxRetainedRecords: positiveInt.max(2_800),
     confirmationIntervalMs: positiveInt.max(86_400_000),

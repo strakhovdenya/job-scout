@@ -198,8 +198,8 @@ it('defers an incompatible successor until predecessor retirement is verified', 
   const blocking = blockMutation(env);
   const repo = env.screening(blocking.io);
   let lease = await env.acquire(repo, 'source-retirement');
-  expect(lease.commandDeadlineMs).toBe(420_000);
-  expect(lease.expiresAtMs).toBe(480_000);
+  expect(lease.commandDeadlineMs).toBe(2_400_000);
+  expect(lease.expiresAtMs).toBe(2_460_000);
   const opening = work(first.record, first.evidence);
   expect(opening.request.bodyBytes).toBeLessThanOrEqual(64 * 1024);
   confirmed(

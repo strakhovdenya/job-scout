@@ -716,8 +716,8 @@ it('reserves confirms and settles one attempted charge without unsupported credi
     await env.db.collection('screeningCommands').get()
   ).docs[0]?.data();
   const storage = record(record(command).storage);
-  expect(storage.reads).toBeLessThanOrEqual(25_000 - 128);
-  expect(storage.writes).toBeLessThanOrEqual(6_000 - 16);
+  expect(storage.reads).toBeLessThanOrEqual(120_000 - 128);
+  expect(storage.writes).toBeLessThanOrEqual(30_000 - 16);
   expect(storage.finalReads).toBeLessThanOrEqual(128);
   expect(storage.finalWrites).toBeLessThanOrEqual(16);
 }, 60_000);
@@ -745,8 +745,8 @@ it('recovers exact acknowledgements and fences stale publication while retaining
   expect(commands.size).toBe(1);
   const command: unknown = commands.docs[0]?.data();
   expect(command).toMatchObject({ storage: null });
-  expect(lease.commandDeadlineMs).toBe(420_000);
-  expect(lease.expiresAtMs).toBe(480_000);
+  expect(lease.commandDeadlineMs).toBe(2_400_000);
+  expect(lease.expiresAtMs).toBe(2_460_000);
   const settlement = {
     ...attempt,
     operationId: 'lost-reply-settlement',

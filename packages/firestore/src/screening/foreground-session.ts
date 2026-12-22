@@ -84,7 +84,7 @@ function parseSession(input: unknown) {
     active: active === null ? null : parseActive(active),
     snapshot: snapshot === null ? null : parseSnapshot(snapshot),
     commandCount: parseStored(ingestionCountSchema.max(301), commandCount),
-    durationMs: parseStored(ingestionCountSchema.max(1_800_000), durationMs),
+    durationMs: parseStored(ingestionCountSchema.max(2_400_000), durationMs),
   };
 }
 

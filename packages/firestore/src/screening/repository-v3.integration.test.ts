@@ -128,7 +128,7 @@ function allowance(requests: number): ScreeningAllowance {
     meters: balances.map((meter) => ({
       ...meter,
       startsAtMs: timeOrigin,
-      endsAtMs: timeOrigin + 900_000,
+      endsAtMs: timeOrigin + 3_600_000,
     })),
   };
 }

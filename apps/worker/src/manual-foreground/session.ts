@@ -52,7 +52,7 @@ export type {
 } from './contracts.ts';
 
 const limitsSchema = z.strictObject({
-  elapsedMs: z.int().positive().max(1_800_000),
+  elapsedMs: z.int().positive().max(2_400_000),
   finalizationMs: z.int().min(30_000),
   records: z.int().positive().max(300),
   reportEntries: z.int().positive().max(300),
@@ -279,7 +279,7 @@ export async function runForeground(
     const access = {
       limit: limits.records,
       deadlineMs: end,
-      remaining: { reads: 25_000, writes: 6_000, deletes: 3_000 },
+      remaining: { reads: 120_000, writes: 30_000, deletes: 3_000 },
     };
     const preflight = { ...access, deadlineMs: workEnd - 5_000 };
     const reportIdentity = {

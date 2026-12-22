@@ -6,8 +6,8 @@ export interface StorageBudget {
 }
 
 export const initialStorageBudget: Readonly<StorageBudget> = Object.freeze({
-  reads: 25_000 - 128,
-  writes: 6_000 - 16,
+  reads: 120_000 - 128,
+  writes: 30_000 - 16,
   finalReads: 128,
   finalWrites: 16,
 });

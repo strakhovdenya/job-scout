@@ -22,6 +22,44 @@ import type {
   SourceRankingRepository,
 } from '@job-scout/firestore';
 
+type Verdict = 'APPLY' | 'MAYBE' | 'SKIP';
+
+interface VacancyVerdict {
+  readonly verdict: Verdict;
+  readonly reason: string;
+}
+
+function modelVerdict(rank: ReportEntry['rank']): VacancyVerdict | undefined {
+  if (rank.kind === 'unranked') {
+    return undefined;
+  }
+  const { accepted } = rank;
+  if (
+    accepted.eligibility === 'conflict' ||
+    accepted.technical === 'unrelated' ||
+    accepted.reason === 'hard_conflict' ||
+    accepted.reason === 'outside_scope'
+  ) {
+    return {
+      verdict: 'SKIP',
+      reason: reasonLabels[accepted.reason] ?? accepted.reason,
+    };
+  }
+  if (
+    accepted.technical === 'direct' &&
+    accepted.eligibility === 'no_conflict'
+  ) {
+    return {
+      verdict: 'APPLY',
+      reason: reasonLabels[accepted.reason] ?? accepted.reason,
+    };
+  }
+  return {
+    verdict: 'MAYBE',
+    reason: reasonLabels[accepted.reason] ?? accepted.reason,
+  };
+}
+
 export interface ReportEntry {
   readonly vacancy: IngestedVacancy;
   readonly display: 'permitted' | 'held' | 'unavailable';
@@ -156,7 +194,28 @@ function anchor(vacancy: IngestedVacancy) {
   );
 }
 
-function entryMarkdown(entry: ReportEntry) {
+function escapeCell(value: string | null | undefined, fallback = '—') {
+  const raw = Array.from(
+    (value ?? '').replaceAll(/\r?\n+/gu, ' '),
+    (character) => {
+      if (character !== '\t' && /[\p{Cc}\p{Bidi_Control}]/u.test(character)) {
+        return '';
+      }
+      return character;
+    },
+  )
+    .join('')
+    .replaceAll(/https?:\/\//giu, '')
+    .replaceAll(/[<>[\]()!|]/gu, ' ')
+    .replaceAll(/\s+/gu, ' ')
+    .trim();
+  if (!raw) {
+    return fallback;
+  }
+  return raw.slice(0, 120);
+}
+
+function entryMarkdown(entry: ReportEntry, verdict?: VacancyVerdict) {
   const { vacancy, rank, confirmedProfileFacts } = entry;
   const { content, origin, identity } = vacancy;
   const {
@@ -193,23 +252,47 @@ function entryMarkdown(entry: ReportEntry) {
     requiredLanguages.kind === 'stated' ? requiredLanguages : null;
   const eligibility =
     contractualEligibility.kind === 'stated' ? contractualEligibility : null;
+  const headingTitle = escapeCell(content.title, 'Untitled vacancy');
+  const headingCompany = escapeCell(content.employerName, 'Unknown company');
+  const badge = verdict ? `[${verdict.verdict}] ` : '';
+  const technicalDetails = [
+    field('Stored reference', identity.recordId),
+    field(
+      'Attribution destination',
+      vacancyObservationSchema.shape.origin.shape.attributionUrl.safeParse(
+        origin.attributionUrl,
+      ).data ?? null,
+    ),
+    field('Stated geographic scope', geography),
+    '**Work arrangement:** Unknown as a separate normalized field. See supplied location and description.',
+    field('Contractual eligibility', eligibility?.text ?? null),
+    '#### Source provenance',
+    field('Policy revision', origin.policyRevision),
+    field('Source run reference', origin.runId),
+    `**Stored revision:** ${vacancy.revision}`,
+    field('Source observation (UTC)', vacancy.observedAt),
+    field('Source publication (UTC)', vacancy.publishedAt),
+    field('Source update (UTC)', vacancy.sourceUpdatedAt),
+    field('Language source field', language?.field ?? null),
+    field('Eligibility source field', eligibility?.field ?? null),
+    `**Description coverage:** ${description.coverage}`,
+    '#### Confirmed profile facts',
+    field(
+      'Applicable facts',
+      confirmedProfileFacts.join('\n') || null,
+      'Not supplied',
+    ),
+  ].join('\n\n');
   const parts = [
     `<a id="${anchor(vacancy)}"></a>`,
-    '### Vacancy',
+    `### ${badge}${headingTitle} — ${headingCompany}`,
     field('Title', content.title),
-    field('Stored reference', identity.recordId),
     field('Employer', content.employerName),
     field('Source', origin.sourceName),
     field(
       'Source listing',
       sourceUrl.success ? sourceUrl.data : null,
       'Not supplied',
-    ),
-    field(
-      'Attribution destination',
-      vacancyObservationSchema.shape.origin.shape.attributionUrl.safeParse(
-        origin.attributionUrl,
-      ).data ?? null,
     ),
     field(
       applicationLabel,
@@ -231,8 +314,6 @@ function entryMarkdown(entry: ReportEntry) {
       'Not supplied',
     ),
     field('Location', content.locationText, 'Not supplied'),
-    field('Stated geographic scope', geography),
-    '**Work arrangement:** Unknown as a separate normalized field. See supplied location and description.',
     field(
       'Employment type',
       content.employmentTypes?.length
@@ -241,34 +322,17 @@ function entryMarkdown(entry: ReportEntry) {
       'Not supplied',
     ),
     field('Language requirements', language?.text ?? null),
-    field('Contractual eligibility', eligibility?.text ?? null),
-    '#### Source provenance',
-    field('Policy revision', origin.policyRevision),
-    field('Source run reference', origin.runId),
-    `**Stored revision:** ${vacancy.revision}`,
-    field('Source observation (UTC)', vacancy.observedAt),
-    field('Source publication (UTC)', vacancy.publishedAt),
-    field('Source update (UTC)', vacancy.sourceUpdatedAt),
-    field('Language source field', language?.field ?? null),
-    field('Eligibility source field', eligibility?.field ?? null),
-    `**Description coverage:** ${description.coverage}`,
-    field('Description', description.text, 'Missing'),
-    '#### Confirmed profile facts',
-    field(
-      'Applicable facts',
-      confirmedProfileFacts.join('\n') || null,
-      'Not supplied',
-    ),
   ];
   if (rank.kind === 'unranked') {
     parts.push(
       `**Ranking status:** ${unrankedLabels[rank.reason]}`,
-      '[Back to unranked vacancies](#unranked-vacancies)',
+      verdict ? `**Verdict:** ${verdict.verdict} (${verdict.reason})` : '',
     );
   } else {
     const { accepted } = rank;
     parts.push(
       `**Review priority:** ${accepted.priority.toFixed(1)} (${rank.kind === 'new' ? 'Newly ranked' : 'Reused'})`,
+      verdict ? `**Verdict:** ${verdict.verdict} (${verdict.reason})` : '',
       '#### Advisory observations',
       `**Technical relevance:** ${technicalLabels[accepted.technical] ?? 'Unknown'}`,
       `**Eligibility:** ${eligibilityLabels[accepted.eligibility] ?? 'Unknown'}`,
@@ -278,10 +342,14 @@ function entryMarkdown(entry: ReportEntry) {
         rank.selectedExcerpt,
         'Insufficient evidence',
       ),
-      '[Back to ranked vacancies](#ranked-vacancies)',
     );
   }
-  return parts.join('\n\n');
+  parts.push(
+    `<details><summary>Description</summary>\n\n${field('Description', description.text, 'Missing')}\n\n</details>`,
+    `<details><summary>Technical metadata (Stored reference, Source provenance, Policy revision)</summary>\n\n${technicalDetails}\n\n</details>`,
+    '[Back to summary](#run-summary)',
+  );
+  return parts.filter(Boolean).join('\n\n');
 }
 
 function compareText(left: string, right: string) {
@@ -291,15 +359,79 @@ function compareText(left: string, right: string) {
   return Number(left > right);
 }
 
-function section(title: string, id: string, entries: readonly ReportEntry[]) {
-  const links = entries.map(
-    ({ vacancy }, index) => `- [Vacancy ${index + 1}](#${anchor(vacancy)})`,
-  );
+function summaryTable(
+  rows: readonly { entry: ReportEntry; verdict: VacancyVerdict }[],
+) {
+  if (rows.length === 0) {
+    return 'No vacancies in `APPLY` or `MAYBE`.';
+  }
+  const header = [
+    '| # | Status | Score | Title | Company | Location | Model Note / Excerpt | Link |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+  ];
+  const lines = rows.map(({ entry, verdict }, index) => {
+    const { content } = entry.vacancy;
+    const score =
+      entry.rank.kind === 'unranked'
+        ? '—'
+        : entry.rank.accepted.priority.toFixed(1);
+    const title = escapeCell(content.title, 'Untitled');
+    const company = escapeCell(content.employerName, 'Unknown');
+    const location = escapeCell(content.locationText, 'Unknown');
+    const excerpt =
+      entry.rank.kind !== 'unranked' && entry.rank.selectedExcerpt
+        ? entry.rank.selectedExcerpt
+        : verdict.reason;
+    const note = escapeCell(excerpt);
+    return `| ${index + 1} | ${verdict.verdict} | ${score} | ${title} | ${company} | ${location} | ${note} | [Card](#${anchor(entry.vacancy)}) |`;
+  });
+  return [...header, ...lines].join('\n');
+}
+
+function skipSection(
+  rows: readonly { entry: ReportEntry; verdict: VacancyVerdict }[],
+) {
+  if (rows.length === 0) {
+    return '<a id="skipped-vacancies"></a>\n\n## SKIP (0)\n\nNo skipped vacancies.';
+  }
+  const header = [
+    '| # | Score | Title | Company | Location | Reason | Link |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+  ];
+  const lines = rows.map(({ entry, verdict }, index) => {
+    const { content } = entry.vacancy;
+    const score =
+      entry.rank.kind === 'unranked'
+        ? '—'
+        : entry.rank.accepted.priority.toFixed(1);
+    const title = escapeCell(content.title, 'Untitled');
+    const company = escapeCell(content.employerName, 'Unknown');
+    const location = escapeCell(content.locationText, 'Unknown');
+    const reason = escapeCell(verdict.reason);
+    return `| ${index + 1} | ${score} | ${title} | ${company} | ${location} | ${reason} | [Card](#${anchor(entry.vacancy)}) |`;
+  });
+  return [
+    '<a id="skipped-vacancies"></a>',
+    `<details><summary>SKIP (${rows.length}) — click to expand</summary>`,
+    [...header, ...lines].join('\n'),
+    '</details>',
+  ].join('\n\n');
+}
+
+function section(
+  title: string,
+  id: string,
+  rows: readonly { entry: ReportEntry; verdict?: VacancyVerdict }[],
+) {
+  const links = rows.map(({ entry, verdict }) => {
+    const prefix = verdict ? `${verdict.verdict} — ` : '';
+    return `- [${prefix}${escapeCell(entry.vacancy.content.title, 'Untitled')} (${escapeCell(entry.vacancy.content.employerName, 'Unknown')})](#${anchor(entry.vacancy)})`;
+  });
   return [
     `<a id="${id}"></a>`,
     `## ${title}`,
     links.join('\n') || 'No vacancies in this section.',
-    ...entries.map(entryMarkdown),
+    ...rows.map(({ entry, verdict }) => entryMarkdown(entry, verdict)),
   ].join('\n\n');
 }
 
@@ -365,15 +497,38 @@ export function projectPrivateReport(input: {
       priority(right) - priority(left) || byIdentity(left, right),
   );
   unranked.sort(byIdentity);
+  const classifiedRanked = ranked.map((entry) => ({
+    entry,
+    verdict: modelVerdict(entry.rank) ?? {
+      verdict: 'MAYBE' as const,
+      reason: 'Unranked',
+    },
+  }));
+  const unrankedRows = unranked.map((entry) => ({ entry }));
+  const applyRows = classifiedRanked.filter(
+    ({ verdict }) => verdict.verdict === 'APPLY',
+  );
+  const maybeRows = classifiedRanked.filter(
+    ({ verdict }) => verdict.verdict === 'MAYBE',
+  );
+  const skipRows = classifiedRanked.filter(
+    ({ verdict }) => verdict.verdict === 'SKIP',
+  );
+  const summaryRows = [...applyRows, ...maybeRows];
   const markdown = [
     '# Private vacancy report',
+    '<a id="run-summary"></a>',
+    '## Итоги прогона',
+    `**APPLY: ${applyRows.length} | MAYBE: ${maybeRows.length} | SKIP: ${skipRows.length} | Unranked: ${unranked.length}**`,
     `**Created (UTC):** ${new Date(createdAtMs).toISOString()}`,
     field('Run ID', runId),
     field('Coverage scope', view.scope),
     `- Ranked: ${ranked.length}\n- Unranked: ${unranked.length}\n- Held: ${held}\n- Unavailable: ${unavailable}\n- Omitted: ${view.omitted}`,
-    '[Ranked vacancies](#ranked-vacancies) · [Unranked vacancies](#unranked-vacancies)',
-    section('Ranked vacancies', 'ranked-vacancies', ranked),
-    section('Unranked vacancies', 'unranked-vacancies', unranked),
+    summaryTable(summaryRows),
+    '[APPLY & MAYBE](#ranked-vacancies) · [Unranked vacancies](#unranked-vacancies) · [SKIP](#skipped-vacancies)',
+    section('APPLY & MAYBE vacancies', 'ranked-vacancies', summaryRows),
+    section('Unranked vacancies', 'unranked-vacancies', unrankedRows),
+    skipSection(skipRows),
     '',
   ].join('\n\n');
   return {

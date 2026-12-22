@@ -155,3 +155,110 @@ it.each([
   ).resolves.toMatchObject({ ok: false });
   expect(get).not.toHaveBeenCalled();
 });
+
+it('accepts count or jobCount and rejects missing or mismatched counts', async () => {
+  const active = [{ id: 17, status: 'active' }];
+  const withCountOnly = vi.fn<SourceGet>().mockResolvedValue({
+    ok: true,
+    body: new TextEncoder().encode(
+      JSON.stringify({
+        success: true,
+        statusCode: 200,
+        checkedAt,
+        count: 1,
+        jobs: active,
+      }),
+    ),
+    headersAt,
+  });
+  await expect(
+    jobicyFeedAdapter.checkStatus(input, withCountOnly),
+  ).resolves.toMatchObject({
+    ok: true,
+    checks: [
+      { recordId: first.recordId, kind: 'evidence' },
+      { recordId: second.recordId, kind: 'pending' },
+    ],
+  });
+
+  await expect(
+    jobicyFeedAdapter.checkStatus(input, response(active)),
+  ).resolves.toMatchObject({
+    ok: true,
+    checks: [
+      { recordId: first.recordId, kind: 'evidence' },
+      { recordId: second.recordId, kind: 'pending' },
+    ],
+  });
+
+  const missingBoth = vi.fn<SourceGet>().mockResolvedValue({
+    ok: true,
+    body: new TextEncoder().encode(
+      JSON.stringify({
+        success: true,
+        statusCode: 200,
+        checkedAt,
+        jobs: active,
+      }),
+    ),
+    headersAt,
+  });
+  await expect(
+    jobicyFeedAdapter.checkStatus(input, missingBoth),
+  ).resolves.toStrictEqual({ ok: false, error: { kind: 'invalid_envelope' } });
+
+  await expect(
+    jobicyFeedAdapter.checkStatus(input, response(active, { count: 2 })),
+  ).resolves.toStrictEqual({ ok: false, error: { kind: 'invalid_envelope' } });
+});
+
+it('normalizes offset checkedAt timestamps without milliseconds and rejects invalid ones', async () => {
+  const active = [{ id: 17, status: 'active' }];
+  const withOffset = await jobicyFeedAdapter.checkStatus(
+    input,
+    response(active, { checkedAt: '2026-11-30T10:00:02+00:00' }),
+  );
+  expect(withOffset).toMatchObject({
+    ok: true,
+    checks: [
+      {
+        recordId: first.recordId,
+        kind: 'evidence',
+        evidence: { providerCheckedAt: '2026-11-30T10:00:02.000Z' },
+      },
+      { recordId: second.recordId, kind: 'pending' },
+    ],
+  });
+
+  const withMillis = await jobicyFeedAdapter.checkStatus(
+    input,
+    response(active, { checkedAt: '2026-11-30T10:00:02.000Z' }),
+  );
+  expect(withMillis).toMatchObject({
+    ok: true,
+    checks: [
+      {
+        recordId: first.recordId,
+        kind: 'evidence',
+        evidence: { providerCheckedAt: '2026-11-30T10:00:02.000Z' },
+      },
+      { recordId: second.recordId, kind: 'pending' },
+    ],
+  });
+
+  const withInvalid = await jobicyFeedAdapter.checkStatus(
+    input,
+    response(active, { checkedAt: 'not-a-timestamp' }),
+  );
+  expect(withInvalid).toMatchObject({
+    ok: true,
+    checks: [
+      {
+        recordId: first.recordId,
+        kind: 'pending',
+        reason: 'invalid_provider_time',
+      },
+      { recordId: second.recordId, kind: 'pending' },
+    ],
+  });
+});

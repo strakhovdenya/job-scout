@@ -116,10 +116,6 @@ it.each([
   ['only contact text', 'Contact: inbox@example.invalid'],
   ['255 safe sentences', 'Build APIs. '.repeat(255).trim()],
   [
-    'materially lossy redaction',
-    'The authorization exception applies to private@example.invalid only.',
-  ],
-  [
     'unsafe credential in a material sentence',
     'Onboarding requires password: synthetic-inert-secret.',
   ],
@@ -127,4 +123,18 @@ it.each([
   expect(prepare(withDescription(description))).toMatchObject({
     kind: 'unresolved',
   });
+});
+
+it('sanitizes public URLs and emails in projected model text', () => {
+  const result = projected.parse(
+    prepare(
+      withDescription(
+        'Visit www.example.invalid or https://jobs.example.invalid/apply and write to private@example.invalid or @example.invalid.',
+      ),
+    ),
+  ).value;
+  expect(result.rankingInputText).toContain(
+    'Visit [url] or [url] and write to [email] or [email].',
+  );
+  expect(result.rankingInputText).not.toContain('example.invalid');
 });
