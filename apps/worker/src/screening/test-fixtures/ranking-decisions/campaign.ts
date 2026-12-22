@@ -184,7 +184,7 @@ export function campaign(
       ledgerGeneration,
       meterBinding,
       validFromMs: utc - 1000,
-      expiresAtMs: utc + 780_000,
+      expiresAtMs: utc + 3_600_000,
       campaignDigest: hashIngestionJson([version, manifest]),
     },
     inputs,

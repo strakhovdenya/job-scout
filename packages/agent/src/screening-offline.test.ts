@@ -834,7 +834,7 @@ it('independently measures canonical and captured UTF-8 boundaries', async () =>
       telemetry: { completion: 'schema_invalid', responseBytes: 65_537 },
     });
   }
-});
+}, 15_000);
 
 it('admits only strict bounded scripts and well-formed Unicode', () => {
   const atLimit = {

@@ -288,7 +288,7 @@ it('recovers exact commits and rejects stale execution', async () => {
   });
   expect((await reader.readCase(identity))?.accepted).toBeNull();
 
-  advance(420_000);
+  advance(2_400_000);
   expect(
     (
       await first.markDispatchAuthorized({
