@@ -96,7 +96,7 @@ it('reports an unconfirmed overrun and closes its allowance on fence recovery', 
   });
 
   env.allowMutations();
-  env.advance(481_000);
+  env.advance(2_461_000);
   expect(
     await env.run(campaign('decisions-overrun-recovered-fence')),
   ).toMatchObject({

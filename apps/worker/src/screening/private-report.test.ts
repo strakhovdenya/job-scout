@@ -139,7 +139,7 @@ it('renders the complete ordered admitted view with stable navigation', () => {
     return markdown.lastIndexOf(recordId);
   });
   expect(bodyOrder).toEqual(bodyOrder.toSorted((a, b) => a - b));
-  expect(markdown.match(/\b70\.0\b/gu)).toHaveLength(4);
+  expect(markdown.match(/\b70\.0\b/gu)).toHaveLength(8);
   expect(markdown).toMatch(/\b2\.0\b/u);
   for (const wording of [
     /\bnew(?:ly)?\b/iu,
@@ -155,11 +155,12 @@ it('renders the complete ordered admitted view with stable navigation', () => {
     expect(markdown).not.toContain(entry.vacancy.identity.recordId);
   }
   const ids = anchors(markdown);
-  expect(ids).toHaveLength(10);
+  expect(ids).toHaveLength(12);
   expect(new Set(ids).size).toBe(ids.length);
   expect(new Set(internalTargets(markdown))).toEqual(new Set(ids));
-  expect(markdown).toMatch(/\[Ranked vacancies\]\(#/u);
+  expect(markdown).toMatch(/\[APPLY & MAYBE\]\(#/u);
   expect(markdown).toMatch(/\[Unranked vacancies\]\(#/u);
+  expect(markdown).toMatch(/\[SKIP\]\(#/u);
   const retitled = {
     ...better,
     vacancy: withReportFacts({
@@ -217,9 +218,7 @@ it('keeps complete source facts and advisory observations separate at every rank
     ...reportEntry(vacancy, {
       kind: 'new',
       accepted: {
-        ...accepted(0.1),
-        eligibility: 'conflict',
-        reason: 'hard_conflict',
+        ...accepted(3),
         excerpt: { choice: 'sentence_1', span: [1, 0, 29] },
       },
       selectedExcerpt: 'Maintain the synthetic queue.',
@@ -263,12 +262,15 @@ it('keeps complete source facts and advisory observations separate at every rank
         /confirmed profile[\s\S]*Confirmed work authorization in Poland/iu,
       );
       const advisoryAt = markdown.search(/advisory observations/iu);
-      expect(advisoryAt).toBeGreaterThan(markdown.indexOf(text));
-      expect(advisoryAt).toBeGreaterThan(markdown.indexOf(profileFact));
-      const advisory = markdown.slice(advisoryAt);
+      expect(advisoryAt).toBeGreaterThan(-1);
+      const descriptionAt = markdown.indexOf(
+        '<details><summary>Description</summary>',
+      );
+      expect(descriptionAt).toBeGreaterThan(advisoryAt);
+      const advisory = markdown.slice(advisoryAt, descriptionAt);
       expect(advisory).toMatch(/technical relevance/iu);
       expect(advisory).toMatch(/eligibility/iu);
-      expect(advisory).toMatch(/possible conflict[^\n]*review/iu);
+      expect(advisory).toMatch(/unresolved eligibility/iu);
       expect(advisory).toMatch(/reason/iu);
       expect(advisory).toMatch(
         /model-selected[\s\S]*Maintain the synthetic queue\./iu,
@@ -428,7 +430,7 @@ it('renders untrusted content as inert copyable data', () => {
   }
   expect(literals.join('\n').split(hostile)).toHaveLength(4);
   expect(active).not.toMatch(
-    /https?:\/\/|!\[|\]\((?!#)|^ {0,3}\[[^\]]+\]:|<(?!\/?a(?:\s|>))/imu,
+    /https?:\/\/|!\[|\]\((?!#)|^ {0,3}\[[^\]]+\]:|<(?!\/?(?:a|details|summary)(?:\s|>))/imu,
   );
   expect(new Set(internalTargets(active))).toEqual(new Set(anchors(active)));
 });

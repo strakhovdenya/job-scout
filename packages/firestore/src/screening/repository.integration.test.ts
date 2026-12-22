@@ -227,8 +227,8 @@ it('recovers exact commits and rejects stale execution', async () => {
   };
   faults.enable('lose_ack');
   const lease = confirmed(await first.acquire(acquire));
-  expect(lease.expiresAtMs).toBe(480_000);
-  expect(lease.commandDeadlineMs).toBe(420_000);
+  expect(lease.expiresAtMs).toBe(2_460_000);
+  expect(lease.commandDeadlineMs).toBe(2_400_000);
   expect(faults.readPaths.length).toBeGreaterThan(0);
   expect(faults.invocations.every((count) => count <= 2)).toBe(true);
   expect(confirmed(await first.acquire(acquire))).toStrictEqual(lease);

@@ -49,7 +49,7 @@ it('holds storage across an ordinary restart and rejects a depleted command', as
   expect((await document.ref.get()).get('storage')).toBeNull();
   confirmed(await first.close({ operationId: 'first-close', lease }));
   expect((await document.ref.get()).get('storage.reads')).toBe(
-    25_000 - 128 - 20 - 16,
+    120_000 - 128 - 20 - 16,
   );
   // Place the intact command close to exhaustion without making thousands of RPCs.
   await document.ref.update({ 'storage.reads': 19 });
