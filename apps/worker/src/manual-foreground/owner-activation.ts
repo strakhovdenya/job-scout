@@ -66,6 +66,10 @@ export async function bindOwnerLedger(
   binding: string,
   openingAllowance: ScreeningAllowance,
   currentAllowance: ScreeningAllowance | null,
+  onMismatch?: (detail: {
+    ledgerRemaining?: number;
+    quotaRemaining?: number;
+  }) => void,
 ) {
   const marker = join(dirname(profilePath), '.jobscout-first-test-ledger');
   const requestHeadroom = (allowance: ScreeningAllowance) =>
@@ -101,7 +105,10 @@ export async function bindOwnerLedger(
     }
     const file = await open(marker, 'r');
     try {
-      if (requestHeadroom(currentAllowance) > (await read(file))) {
+      const ledgerRemaining = await read(file);
+      const quotaRemaining = requestHeadroom(currentAllowance);
+      if (quotaRemaining > ledgerRemaining) {
+        onMismatch?.({ ledgerRemaining, quotaRemaining });
         return null;
       }
     } finally {
@@ -131,6 +138,7 @@ export async function bindOwnerLedger(
     }
     state = 'opening';
   }
+  let lastWrite: { previous: number; written: number } | null = null;
   return {
     state,
     async recordReservation(allowance: ScreeningAllowance) {
@@ -148,7 +156,40 @@ export async function bindOwnerLedger(
         const bytes = Buffer.from(encode(remaining), 'ascii');
         const { bytesWritten } = await file.write(bytes, 0, bytes.length, 0);
         await file.sync();
-        return bytesWritten === bytes.length;
+        if (bytesWritten === bytes.length) {
+          lastWrite = { previous, written: remaining };
+          return true;
+        }
+        return false;
+      } finally {
+        await file.close();
+      }
+    },
+    async reconcileAbortedReservation(allowance: ScreeningAllowance) {
+      if (lastWrite === null) {
+        return false;
+      }
+      const remaining = requestHeadroom(allowance);
+      if (
+        !Number.isSafeInteger(remaining) ||
+        remaining !== lastWrite.previous
+      ) {
+        return false;
+      }
+      const file = await open(marker, 'r+');
+      try {
+        const onDisk = await read(file);
+        if (onDisk !== lastWrite.written) {
+          return false;
+        }
+        const bytes = Buffer.from(encode(remaining), 'ascii');
+        const { bytesWritten } = await file.write(bytes, 0, bytes.length, 0);
+        await file.sync();
+        if (bytesWritten === bytes.length) {
+          lastWrite = null;
+          return true;
+        }
+        return false;
       } finally {
         await file.close();
       }

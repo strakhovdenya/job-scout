@@ -1,3 +1,5 @@
+import { screeningLimits } from '@job-scout/core';
+
 export interface StorageBudget {
   reads: number;
   writes: number;
@@ -6,10 +8,14 @@ export interface StorageBudget {
 }
 
 export const initialStorageBudget: Readonly<StorageBudget> = Object.freeze({
-  reads: 120_000 - 128,
-  writes: 30_000 - 16,
-  finalReads: 128,
-  finalWrites: 16,
+  reads:
+    screeningLimits.storageBudget.reads -
+    screeningLimits.finalStorageReserve.reads,
+  writes:
+    screeningLimits.storageBudget.writes -
+    screeningLimits.finalStorageReserve.writes,
+  finalReads: screeningLimits.finalStorageReserve.reads,
+  finalWrites: screeningLimits.finalStorageReserve.writes,
 });
 
 export function holdStorage(

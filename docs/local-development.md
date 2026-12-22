@@ -479,6 +479,45 @@ Use the same `--session-id` with the same configuration to reconcile an exact
 snapshot or resume current durable progress. Keep the report root and store in
 place. A reset, older checkpoint or unverifiable allowance provides no credit.
 
+### Unified screening limits and CLI diagnostics
+
+All screening and foreground limits derive from the frozen `screeningLimits`
+contract exported by `@job-scout/core` (`packages/core/src/screening/limits.ts`):
+
+| Field                   | Value                                            | Role                                                          |
+| ----------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
+| `commandMs`             | `2_400_000` (40 min)                             | Maximum screening/foreground command duration                 |
+| `ownershipMs`           | `2_460_000` (41 min)                             | Exclusive ownership lease fence (`ownershipMs > commandMs`)   |
+| `finalizationMs`        | `30_000` (30 s)                                  | Minimum finalization reserve (`commandMs > finalizationMs`)   |
+| `commandCloseReserveMs` | `5_000` (5 s)                                    | Protected close reserve before command cutoff                 |
+| `storageBudget`         | `reads: 120_000, writes: 30_000, deletes: 3_000` | Cumulative Firestore operation budget per command             |
+| `finalStorageReserve`   | `reads: 128, writes: 16`                         | Reserved finalization storage slice inside `storageBudget`    |
+| `reportMaxCount`        | `8`                                              | Maximum retained private Markdown reports                     |
+| `maxRecords`            | `300`                                            | Maximum retained vacancies and report entries                 |
+| `maxReportBytes`        | `4 * 1024 ** 2` (4 MiB)                          | Maximum private Markdown report size                          |
+| `maxRequests`           | `300`                                            | Maximum AI requests per session                               |
+| `maxCommandCount`       | `301`                                            | Maximum screening commands per session (`>= maxRequests + 1`) |
+
+When `manual-foreground/cli.ts` finishes with `outcome !== 'complete'`, it
+includes a non-sensitive `diagnostics` object in JSON stdout and prints a
+concise summary (`outcome=... reasonCode=...` plus any present numeric counters)
+to stderr. Diagnostics never emit API keys, credentials, profile paths, raw
+prompts, or vacancy text.
+
+| `reasonCode`                | Meaning                                                                           |
+| --------------------------- | --------------------------------------------------------------------------------- |
+| `ledger_mismatch`           | Owner ledger and `screeningQuota` disagree, or recovery/checkpoint check failed.  |
+| `storage_budget_exhausted`  | Cumulative Firestore operation budget was exhausted before completion.            |
+| `command_deadline_exceeded` | Elapsed time reached the command or finalization deadline window.                 |
+| `quota_cooldown`            | Work remained unranked within the active command budget (cooldown or deferral).   |
+| `unsafe_input`              | Unsafe environment, mode, target, directory/profile path, or missing owner proof. |
+| `report_capacity_exceeded`  | Projected or admitted private report exceeded the configured byte ceiling.        |
+| `cleanup_unverified`        | Cleanup, reconciliation, snapshot write, publication, or close was not confirmed. |
+| `invalid_config`            | Invalid session/dataset UUID, limit schema, timestamps, or source settings.       |
+
+Optional numeric context fields on `diagnostics` are `ledgerRemaining`,
+`quotaRemaining`, `storageUsed`, `storageLimit`, `elapsedMs`, and `deadlineMs`.
+
 ### Dedicated target for one owner-authorized first test
 
 Actual operation requires separate owner authorization and current practical
