@@ -124,3 +124,20 @@ other gates run independently. The general historical evaluation suite remains
 a CI check because its local fixture launches an Emulator on port 8082. The
 foreground suite and its directly related local regressions use separate
 disposable fixture ports.
+
+## PR #53 review follow-up
+
+- Exact historical readback now requires current source policy and clear source
+  and derivative cleanup fences. The bounded inventory check includes derivatives
+  whose vacancy has already been removed. Ordinary vacancy closure and stale
+  status leave an otherwise authorized historical report eligible for reconciliation.
+- Before collection, the existing Firestore report reader takes a bounded
+  sizing view of retained rows, including rows that a status refresh could
+  confirm. It reserves report bytes and checks the work deadline before source
+  or AI effects. The post-collection size check and publication authority
+  verification still cover changes after that preflight.
+- The supplementary review regressions cover source cleanup, pending derivative
+  erasure, reconciliation after closure, and refusal of an oversized retained
+  view with zero source requests, credential reads or AI requests. They reuse
+  the controlled foreground fixtures in a separate test file. The approved
+  replacement baseline and its seven protected files remain unchanged.

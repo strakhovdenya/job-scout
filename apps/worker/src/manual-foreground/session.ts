@@ -275,6 +275,18 @@ export async function runForeground(
     ) {
       return result('withheld', 'withheld');
     }
+    const source = createSourceRankingRepository(screeningTarget, controls, db);
+    const access = {
+      limit: limits.records,
+      deadlineMs: end,
+      remaining: { reads: 25_000, writes: 6_000, deletes: 3_000 },
+    };
+    const preflight = { ...access, deadlineMs: workEnd - 5_000 };
+    const reportIdentity = {
+      profile,
+      runId: sessionId,
+      createdAtMs: active.createdAtMs,
+    };
     if (active.snapshot) {
       if (owner && !(await owner.sourcePermission('display'))) {
         return result('withheld', 'withheld');
@@ -297,10 +309,28 @@ export async function runForeground(
         return result('withheld', 'withheld');
       }
       if (reconciliation === 'reconciled') {
+        const authority = await source.readPrivateReportView({
+          ...preflight,
+          purpose: 'reconciliation',
+        });
+        if (authority.kind !== 'complete') {
+          return result('withheld', 'withheld');
+        }
         return result('complete', 'reconciled');
       }
     }
-    const source = createSourceRankingRepository(screeningTarget, controls, db);
+    const retained = await source.readPrivateReportView({
+      ...preflight,
+      purpose: 'admission',
+    });
+    if (
+      retained.kind !== 'complete' ||
+      admittedReportSize(retained, reportIdentity) > limits.reportBytes ||
+      interrupted() ||
+      effects.now() >= preflight.deadlineMs
+    ) {
+      return result('refused');
+    }
     const collected = await collectForeground(
       db,
       {
@@ -332,22 +362,11 @@ export async function runForeground(
     if (sourceRun?.stopCodes.includes('cleanup_pending')) {
       return result('withheld', 'withheld');
     }
-    const access = {
-      limit: limits.records,
-      deadlineMs: end,
-      remaining: { reads: 25_000, writes: 6_000, deletes: 3_000 },
-    };
     const initial = await source.readPrivateReportView(access);
     if (initial.kind !== 'complete') {
       return result('withheld', 'withheld');
     }
-    if (
-      admittedReportSize(initial, {
-        profile,
-        runId: sessionId,
-        createdAtMs: active.createdAtMs,
-      }) > limits.reportBytes
-    ) {
+    if (admittedReportSize(initial, reportIdentity) > limits.reportBytes) {
       return result('withheld', 'withheld');
     }
     coverage.freshAvailable = initial.candidates.filter(
