@@ -3,6 +3,7 @@ import {
   hashIngestionJson,
   ingestionCountSchema,
   ingestionUuidSchema,
+  screeningLimits,
   screeningQuotaTimeSchema,
   screeningRequestDigestSchema,
   sourceRankingRetention,
@@ -83,8 +84,14 @@ function parseSession(input: unknown) {
     createdAtMs: parseStored(screeningQuotaTimeSchema, createdAtMs),
     active: active === null ? null : parseActive(active),
     snapshot: snapshot === null ? null : parseSnapshot(snapshot),
-    commandCount: parseStored(ingestionCountSchema.max(301), commandCount),
-    durationMs: parseStored(ingestionCountSchema.max(2_400_000), durationMs),
+    commandCount: parseStored(
+      ingestionCountSchema.max(screeningLimits.maxCommandCount),
+      commandCount,
+    ),
+    durationMs: parseStored(
+      ingestionCountSchema.max(screeningLimits.commandMs),
+      durationMs,
+    ),
   };
 }
 
@@ -266,7 +273,7 @@ export function foregroundSessionStore(
         if (
           current.active?.token !== token ||
           utcNow() >= current.active.untilMs ||
-          current.commandCount >= 301
+          current.commandCount >= screeningLimits.maxCommandCount
         ) {
           return null;
         }

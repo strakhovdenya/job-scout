@@ -75,6 +75,26 @@ export interface ForegroundEffects {
   >;
 }
 
+export type ForegroundDiagnosticReasonCode =
+  | 'ledger_mismatch'
+  | 'storage_budget_exhausted'
+  | 'command_deadline_exceeded'
+  | 'quota_cooldown'
+  | 'unsafe_input'
+  | 'report_capacity_exceeded'
+  | 'cleanup_unverified'
+  | 'invalid_config';
+
+export interface ForegroundDiagnostics {
+  readonly reasonCode: ForegroundDiagnosticReasonCode;
+  readonly ledgerRemaining?: number;
+  readonly quotaRemaining?: number;
+  readonly storageUsed?: number;
+  readonly storageLimit?: number;
+  readonly elapsedMs?: number;
+  readonly deadlineMs?: number;
+}
+
 export interface ForegroundResult {
   readonly outcome:
     | 'complete'
@@ -85,6 +105,7 @@ export interface ForegroundResult {
     | 'close_uncertain';
   readonly publication: 'published' | 'reconciled' | 'withheld' | 'none';
   readonly progress?: 'current' | 'unavailable';
+  readonly diagnostics?: ForegroundDiagnostics;
   readonly coverage: {
     readonly observed: number;
     readonly freshAvailable: number;

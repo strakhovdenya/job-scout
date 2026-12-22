@@ -5,6 +5,7 @@ import {
   rankingDecisionsVersion,
   screeningAllowanceSchema,
   screeningBoundSchema,
+  screeningLimits,
   screeningQuotaIdSchema,
 } from '@job-scout/core';
 import { preservesLocalAuthorization } from './allowance.ts';
@@ -26,8 +27,8 @@ import {
 import { holdStorage, initialStorageBudget } from './storage-budget.ts';
 import { documentValue, refuse } from './transactions.ts';
 
-const ownershipMs = 2_460_000;
-const commandMs = 2_400_000;
+const ownershipMs = screeningLimits.ownershipMs;
+const commandMs = screeningLimits.commandMs;
 
 export function createCommandOperations(
   storage: ScreeningStorage,

@@ -3,6 +3,7 @@ import {
   hashIngestionJson,
   rankingDecisionsSha256,
   rankingDecisionsVersion,
+  screeningLimits,
   type ScreeningAllowance,
 } from '@job-scout/core';
 import {
@@ -40,27 +41,27 @@ import {
 import { rankForeground } from './ranking.ts';
 
 import type {
+  ForegroundDiagnostics,
   ForegroundInput,
   ForegroundEffects,
   ForegroundResult,
 } from './contracts.ts';
 
 export type {
+  ForegroundDiagnostics,
+  ForegroundDiagnosticReasonCode,
   ForegroundInput,
   ForegroundEffects,
   ForegroundResult,
 } from './contracts.ts';
 
 const limitsSchema = z.strictObject({
-  elapsedMs: z.int().positive().max(2_400_000),
-  finalizationMs: z.int().min(30_000),
-  records: z.int().positive().max(300),
-  reportEntries: z.int().positive().max(300),
-  reportBytes: z
-    .int()
-    .min(4096)
-    .max(4 * 1024 ** 2),
-  requests: z.int().nonnegative().max(300),
+  elapsedMs: z.int().positive().max(screeningLimits.commandMs),
+  finalizationMs: z.int().min(screeningLimits.finalizationMs),
+  records: z.int().positive().max(screeningLimits.maxRecords),
+  reportEntries: z.int().positive().max(screeningLimits.maxRecords),
+  reportBytes: z.int().min(4096).max(screeningLimits.maxReportBytes),
+  requests: z.int().nonnegative().max(screeningLimits.maxRequests),
 });
 
 function verifiedTarget(input: ForegroundInput) {
@@ -129,21 +130,36 @@ export async function runForeground(
   const result = (
     outcome: ForegroundResult['outcome'],
     publication: ForegroundResult['publication'] = 'none',
-  ): ForegroundResult => ({ outcome, publication, coverage });
+    diagnostics?: ForegroundDiagnostics,
+  ): ForegroundResult => ({
+    outcome,
+    publication,
+    coverage,
+    ...(diagnostics ? { diagnostics } : {}),
+  });
   const bounds = limitsSchema.safeParse(input.limits);
   const modeTarget = verifiedTarget(input);
   const interrupted = () => effects.signal.aborted;
+  if (modeTarget === null || target.providerMode !== 'offline') {
+    return result('refused', 'none', { reasonCode: 'unsafe_input' });
+  }
   if (
-    modeTarget === null ||
-    process.env.FIRESTORE_EMULATOR_HOST !== modeTarget.target.emulatorHost ||
-    target.providerMode !== 'offline' ||
     !z.uuid().safeParse(datasetId).success ||
     !z.uuid().safeParse(sessionId).success ||
     !bounds.success ||
-    bounds.data.reportEntries < bounds.data.records ||
-    bounds.data.elapsedMs - bounds.data.finalizationMs <= 5_000
+    bounds.data.reportEntries < bounds.data.records
   ) {
-    return result('refused');
+    return result('refused', 'none', { reasonCode: 'invalid_config' });
+  }
+  if (bounds.data.elapsedMs - bounds.data.finalizationMs <= 5_000) {
+    return result('refused', 'none', {
+      reasonCode: 'command_deadline_exceeded',
+      elapsedMs: bounds.data.elapsedMs,
+      deadlineMs: bounds.data.finalizationMs,
+    });
+  }
+  if (process.env.FIRESTORE_EMULATOR_HOST !== modeTarget.target.emulatorHost) {
+    return result('refused', 'none', { reasonCode: 'unsafe_input' });
   }
   const limits = bounds.data;
   const started = effects.now();
@@ -154,7 +170,7 @@ export async function runForeground(
     utc <= 0 ||
     utc >= 10 ** 15
   ) {
-    return result('refused');
+    return result('refused', 'none', { reasonCode: 'invalid_config' });
   }
   let end = started + limits.elapsedMs;
   let workEnd = end - limits.finalizationMs;
@@ -176,29 +192,36 @@ export async function runForeground(
     now: new Date(utc).toISOString(),
   });
   if (settings.kind !== 'fixture_ready' || settings.snapshot.policy === null) {
-    return result('refused');
+    return result('refused', 'none', { reasonCode: 'invalid_config' });
   }
   let owner: Awaited<ReturnType<typeof admitOwnerActivation>> = null;
   try {
     if (!(await verifyPrivateDirectory(privateRoot))) {
-      return result('refused');
+      return result('refused', 'none', { reasonCode: 'unsafe_input' });
     }
     profile = await readPrivateProfile(profilePath);
     if (interrupted() || effects.now() >= workEnd - 5_000) {
-      return result('refused');
+      return result('refused', 'none', {
+        reasonCode: 'command_deadline_exceeded',
+        elapsedMs: Math.max(0, effects.now() - started),
+        deadlineMs: Math.max(0, workEnd - started),
+      });
     }
     await probeEmulator(assertLocalEmulatorTarget(target));
     if (modeTarget.mode === 'owner_first_test') {
       if (input.store?.checkpointPath !== undefined) {
-        return { ...result('withheld', 'withheld'), progress: 'unavailable' };
+        return {
+          ...result('withheld', 'withheld', { reasonCode: 'ledger_mismatch' }),
+          progress: 'unavailable',
+        };
       }
       owner = await admitOwnerActivation(input, effects, end);
       if (!owner || (!input.collectionOnly && !owner.aiAuthority)) {
-        return result('refused');
+        return result('refused', 'none', { reasonCode: 'unsafe_input' });
       }
     }
   } catch {
-    return result('refused');
+    return result('refused', 'none', { reasonCode: 'unsafe_input' });
   }
 
   const db = createFirestore(target);
@@ -253,7 +276,7 @@ export async function runForeground(
   try {
     const active = await ownership.acquire();
     if (active === null) {
-      return result('refused');
+      return result('refused', 'none', { reasonCode: 'unsafe_input' });
     }
     acquired = true;
     end -= active.durationMs;
@@ -263,7 +286,7 @@ export async function runForeground(
         {
           root: privateRoot,
           now: effects.utcNow,
-          maxCount: 8,
+          maxCount: screeningLimits.reportMaxCount,
           open: () => !effects.signal.aborted && effects.now() < workEnd,
         },
         {
@@ -273,13 +296,15 @@ export async function runForeground(
         },
       ))
     ) {
-      return result('withheld', 'withheld');
+      return result('withheld', 'withheld', {
+        reasonCode: 'cleanup_unverified',
+      });
     }
     const source = createSourceRankingRepository(screeningTarget, controls, db);
     const access = {
       limit: limits.records,
       deadlineMs: end,
-      remaining: { reads: 120_000, writes: 30_000, deletes: 3_000 },
+      remaining: { ...screeningLimits.storageBudget },
     };
     const preflight = { ...access, deadlineMs: workEnd - 5_000 };
     const reportIdentity = {
@@ -289,7 +314,7 @@ export async function runForeground(
     };
     if (active.snapshot) {
       if (owner && !(await owner.sourcePermission('display'))) {
-        return result('withheld', 'withheld');
+        return result('withheld', 'withheld', { reasonCode: 'unsafe_input' });
       }
       const reconciliation = await reconcilePrivateReport(
         {
@@ -306,7 +331,9 @@ export async function runForeground(
         },
       );
       if (reconciliation === 'withheld') {
-        return result('withheld', 'withheld');
+        return result('withheld', 'withheld', {
+          reasonCode: 'cleanup_unverified',
+        });
       }
       if (reconciliation === 'reconciled') {
         const authority = await source.readPrivateReportView({
@@ -314,7 +341,9 @@ export async function runForeground(
           purpose: 'reconciliation',
         });
         if (authority.kind !== 'complete') {
-          return result('withheld', 'withheld');
+          return result('withheld', 'withheld', {
+            reasonCode: 'cleanup_unverified',
+          });
         }
         return result('complete', 'reconciled');
       }
@@ -323,13 +352,26 @@ export async function runForeground(
       ...preflight,
       purpose: 'admission',
     });
-    if (
-      retained.kind !== 'complete' ||
-      admittedReportSize(retained, reportIdentity) > limits.reportBytes ||
-      interrupted() ||
-      effects.now() >= preflight.deadlineMs
-    ) {
-      return result('refused');
+    if (retained.kind !== 'complete') {
+      return result('refused', 'none', {
+        reasonCode: 'storage_budget_exhausted',
+        storageLimit: access.remaining.reads,
+      });
+    }
+    const retainedSize = admittedReportSize(retained, reportIdentity);
+    if (retainedSize > limits.reportBytes) {
+      return result('refused', 'none', {
+        reasonCode: 'report_capacity_exceeded',
+        storageUsed: retainedSize,
+        storageLimit: limits.reportBytes,
+      });
+    }
+    if (interrupted() || effects.now() >= preflight.deadlineMs) {
+      return result('refused', 'none', {
+        reasonCode: 'command_deadline_exceeded',
+        elapsedMs: Math.max(0, effects.now() - started),
+        deadlineMs: Math.max(0, preflight.deadlineMs - started),
+      });
     }
     const collected = await collectForeground(
       db,
@@ -345,13 +387,23 @@ export async function runForeground(
       owner ? authorizedSourceEffects(owner, effects) : effects,
     );
     if (interrupted()) {
-      return result('interrupted');
+      return result('interrupted', 'none', {
+        reasonCode: 'command_deadline_exceeded',
+        elapsedMs: Math.max(0, effects.now() - started),
+        deadlineMs: Math.max(0, workEnd - started),
+      });
     }
     if (effects.now() >= workEnd) {
-      return result('deferred');
+      return result('deferred', 'none', {
+        reasonCode: 'command_deadline_exceeded',
+        elapsedMs: Math.max(0, effects.now() - started),
+        deadlineMs: Math.max(0, workEnd - started),
+      });
     }
     if (collected.kind !== 'completed') {
-      return result('withheld', 'withheld');
+      return result('withheld', 'withheld', {
+        reasonCode: 'cleanup_unverified',
+      });
     }
     const sourceRun = collected.run.sources[0];
     coverage.observed = Math.max(
@@ -360,14 +412,24 @@ export async function runForeground(
         (sourceRun?.repeatItems ?? 0),
     );
     if (sourceRun?.stopCodes.includes('cleanup_pending')) {
-      return result('withheld', 'withheld');
+      return result('withheld', 'withheld', {
+        reasonCode: 'cleanup_unverified',
+      });
     }
     const initial = await source.readPrivateReportView(access);
     if (initial.kind !== 'complete') {
-      return result('withheld', 'withheld');
+      return result('withheld', 'withheld', {
+        reasonCode: 'storage_budget_exhausted',
+        storageLimit: access.remaining.reads,
+      });
     }
-    if (admittedReportSize(initial, reportIdentity) > limits.reportBytes) {
-      return result('withheld', 'withheld');
+    const initialSize = admittedReportSize(initial, reportIdentity);
+    if (initialSize > limits.reportBytes) {
+      return result('withheld', 'withheld', {
+        reasonCode: 'report_capacity_exceeded',
+        storageUsed: initialSize,
+        storageLimit: limits.reportBytes,
+      });
     }
     coverage.freshAvailable = initial.candidates.filter(
       ({ display }) => display === 'permitted',
@@ -376,7 +438,8 @@ export async function runForeground(
       ({ authority }) => authority?.state === 'unavailable',
     ).length;
 
-    let remaining = access.remaining;
+    let remaining: { reads: number; writes: number; deletes: number } =
+      access.remaining;
     const ownerAuthorization = owner;
     let meterBinding = ownerAuthorization?.meterBinding;
     let sessionCommands = Array.from(
@@ -393,6 +456,7 @@ export async function runForeground(
       const ownerQuota = ownerAuthorization?.aiAuthority;
       let allowance: ScreeningAllowance | undefined = fixtureQuota?.allowance;
       let beforeCredential: (() => Promise<boolean>) | undefined;
+      let reconcileLedger: (() => Promise<void>) | undefined;
       if (ownerAuthorization && ownerQuota && ownerTransport) {
         screening = createScreeningRepository(screeningTarget, controls);
         const opening = ownerQuota.allowance;
@@ -405,17 +469,30 @@ export async function runForeground(
           opening.scopeId,
           opening.generation,
         ]);
+        const mismatch: {
+          ledgerRemaining?: number;
+          quotaRemaining?: number;
+        } = {};
         const lineage = await bindOwnerLedger(
           profilePath,
           ledgerBinding,
           opening,
           current,
+          (detail) => {
+            Object.assign(mismatch, detail);
+          },
         );
         if (
           !lineage ||
           (current && current.generation !== opening.generation)
         ) {
-          return { ...result('withheld', 'withheld'), progress: 'unavailable' };
+          return {
+            ...result('withheld', 'withheld', {
+              reasonCode: 'ledger_mismatch',
+              ...mismatch,
+            }),
+            progress: 'unavailable',
+          };
         }
         if (lineage.state === 'opening') {
           const recovery = await screening.recoverAllowance({
@@ -427,7 +504,9 @@ export async function runForeground(
           });
           if (recovery.kind !== 'confirmed') {
             return {
-              ...result('withheld', 'withheld'),
+              ...result('withheld', 'withheld', {
+                reasonCode: 'ledger_mismatch',
+              }),
               progress: 'unavailable',
             };
           }
@@ -441,6 +520,14 @@ export async function runForeground(
             currentAllowance !== null &&
             (await lineage.recordReservation(currentAllowance))
           );
+        };
+        reconcileLedger = async () => {
+          const currentAllowance = await ownerScreening.readAllowance(
+            opening.scopeId,
+          );
+          if (currentAllowance !== null) {
+            await lineage.reconcileAbortedReservation(currentAllowance);
+          }
         };
         allowance = current ?? opening;
       }
@@ -501,19 +588,32 @@ export async function runForeground(
               if (!ownerAuthorization) {
                 return effects.loadCredential('fixture-decisions');
               }
+              const credential = await ownerAuthorization.loadCredential();
+              if (!credential) {
+                return '';
+              }
               if (!(await beforeCredential?.())) {
                 return '';
               }
-              return ownerAuthorization.loadCredential();
+              return credential;
             },
             wait: effects.wait,
           },
         );
+        if (!ranked.closeUnconfirmed && reconcileLedger) {
+          await reconcileLedger();
+        }
         if (ranked.closeUnconfirmed) {
-          return result('close_uncertain');
+          return result('close_uncertain', 'none', {
+            reasonCode: 'cleanup_unverified',
+          });
         }
         if (interrupted()) {
-          return result('interrupted');
+          return result('interrupted', 'none', {
+            reasonCode: 'command_deadline_exceeded',
+            elapsedMs: Math.max(0, effects.now() - started),
+            deadlineMs: Math.max(0, workEnd - started),
+          });
         }
         coverage.newlyRanked = ranked.ranked.filter(
           ({ reused }) => !reused,
@@ -541,19 +641,35 @@ export async function runForeground(
       },
       source,
     );
-    if (
-      projection.kind !== 'complete' ||
-      projection.byteLength > limits.reportBytes ||
-      effects.now() >= end
-    ) {
-      return result('withheld', 'withheld');
+    if (projection.kind !== 'complete') {
+      return result('withheld', 'withheld', {
+        reasonCode: 'storage_budget_exhausted',
+        storageUsed: Math.max(0, access.remaining.reads - remaining.reads),
+        storageLimit: access.remaining.reads,
+      });
+    }
+    if (projection.byteLength > limits.reportBytes) {
+      return result('withheld', 'withheld', {
+        reasonCode: 'report_capacity_exceeded',
+        storageUsed: projection.byteLength,
+        storageLimit: limits.reportBytes,
+      });
+    }
+    if (effects.now() >= end) {
+      return result('withheld', 'withheld', {
+        reasonCode: 'command_deadline_exceeded',
+        elapsedMs: Math.max(0, effects.now() - started),
+        deadlineMs: Math.max(0, end - started),
+      });
     }
     const snapshot = {
       digest: rankingDecisionsSha256(projection.markdown),
       bytes: projection.byteLength,
     };
     if (!(await ownership.recordSnapshot(snapshot))) {
-      return result('withheld', 'withheld');
+      return result('withheld', 'withheld', {
+        reasonCode: 'cleanup_unverified',
+      });
     }
     const report = await publishPrivateReport(
       {
@@ -561,7 +677,10 @@ export async function runForeground(
         sessionId,
         createdAtMs: active.createdAtMs,
         projection,
-        limits: { maxCount: 8, maxBytes: limits.reportBytes },
+        limits: {
+          maxCount: screeningLimits.reportMaxCount,
+          maxBytes: limits.reportBytes,
+        },
       },
       {
         ...effects.reportFiles,
@@ -596,14 +715,56 @@ export async function runForeground(
       },
     );
     if (report.kind !== 'published') {
-      return result('withheld', 'withheld');
+      return result('withheld', 'withheld', {
+        reasonCode: 'cleanup_unverified',
+      });
+    }
+    const isDeferred = coverage.unranked > 0 && !input.collectionOnly;
+    let deferredDiagnostics: ForegroundDiagnostics | undefined;
+    if (isDeferred) {
+      const storageUsed = Math.max(0, access.remaining.reads - remaining.reads);
+      const storageLimit = access.remaining.reads;
+      const elapsedMs = Math.max(0, effects.now() - started);
+      const deadlineMs = Math.max(0, workEnd - started);
+      if (effects.now() >= workEnd) {
+        deferredDiagnostics = {
+          reasonCode: 'command_deadline_exceeded',
+          elapsedMs,
+          deadlineMs,
+        };
+      } else if (
+        remaining.reads <= 0 ||
+        remaining.writes <= 0 ||
+        remaining.deletes <= 0
+      ) {
+        deferredDiagnostics = {
+          reasonCode: 'storage_budget_exhausted',
+          storageUsed,
+          storageLimit,
+        };
+      } else {
+        deferredDiagnostics = {
+          reasonCode: 'quota_cooldown',
+          storageUsed,
+          storageLimit,
+          elapsedMs,
+          deadlineMs,
+        };
+      }
     }
     return result(
-      coverage.unranked > 0 && !input.collectionOnly ? 'deferred' : 'complete',
+      isDeferred ? 'deferred' : 'complete',
       active.snapshot ? 'reconciled' : 'published',
+      deferredDiagnostics,
     );
   } catch {
-    return result(interrupted() ? 'interrupted' : 'withheld', 'withheld');
+    return result(interrupted() ? 'interrupted' : 'withheld', 'withheld', {
+      reasonCode: interrupted()
+        ? 'command_deadline_exceeded'
+        : 'cleanup_unverified',
+      elapsedMs: Math.max(0, effects.now() - started),
+      deadlineMs: Math.max(0, end - started),
+    });
   } finally {
     try {
       if (acquired) {

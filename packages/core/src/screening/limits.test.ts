@@ -37,8 +37,16 @@ it('exports consistent screening and foreground limit bounds', async () => {
   if (parsed.success) {
     const limits = parsed.data;
     expect.soft(Object.isFrozen(exported)).toBe(true);
-    expect.soft(Object.isFrozen(limits.storageBudget)).toBe(true);
-    expect.soft(Object.isFrozen(limits.finalStorageReserve)).toBe(true);
+    const rawStorageBudget: unknown =
+      typeof exported === 'object' && exported !== null
+        ? Reflect.get(exported, 'storageBudget')
+        : undefined;
+    const rawFinalStorageReserve: unknown =
+      typeof exported === 'object' && exported !== null
+        ? Reflect.get(exported, 'finalStorageReserve')
+        : undefined;
+    expect.soft(Object.isFrozen(rawStorageBudget)).toBe(true);
+    expect.soft(Object.isFrozen(rawFinalStorageReserve)).toBe(true);
     expect.soft(limits.ownershipMs).toBeGreaterThan(limits.commandMs);
     expect.soft(limits.commandMs).toBeGreaterThan(limits.finalizationMs);
     expect

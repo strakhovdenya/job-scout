@@ -1,12 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
-import { loadRuntimeConfig } from '@job-scout/core';
+import { loadRuntimeConfig, screeningLimits } from '@job-scout/core';
 import { createFirestore, readForegroundDataset } from '@job-scout/firestore';
 import type { SettingsFor } from '../ingestion/config.ts';
 import { isVerifiedFixtureTarget } from '../ingestion/run.ts';
 import { runOwnerCommand } from './owner-cli.ts';
-import { runForeground, type ForegroundEffects } from './session.ts';
+import {
+  runForeground,
+  type ForegroundDiagnosticReasonCode,
+  type ForegroundEffects,
+  type ForegroundResult,
+} from './session.ts';
 
 const dayMs = 86_400_000;
 const mebibyte = 1024 ** 2;
@@ -179,10 +184,10 @@ async function runCommand(signal: AbortSignal) {
       collectionOnly: values['collection-only'] ?? false,
       limits: {
         elapsedMs: 1_800_000,
-        finalizationMs: 30_000,
-        records: 300,
-        reportEntries: 300,
-        reportBytes: 4 * mebibyte,
+        finalizationMs: screeningLimits.finalizationMs,
+        records: screeningLimits.maxRecords,
+        reportEntries: screeningLimits.maxRecords,
+        reportBytes: screeningLimits.maxReportBytes,
         requests: 0,
       },
     },
@@ -201,6 +206,36 @@ async function runCommand(signal: AbortSignal) {
   );
 }
 
+function formatDiagnosticSummary(result: ForegroundResult): string {
+  const { diagnostics } = result;
+  if (!diagnostics) {
+    return `outcome=${result.outcome}`;
+  }
+  const parts = [
+    `outcome=${result.outcome}`,
+    `reasonCode=${diagnostics.reasonCode}`,
+  ];
+  if (diagnostics.ledgerRemaining !== undefined) {
+    parts.push(`ledgerRemaining=${diagnostics.ledgerRemaining}`);
+  }
+  if (diagnostics.quotaRemaining !== undefined) {
+    parts.push(`quotaRemaining=${diagnostics.quotaRemaining}`);
+  }
+  if (diagnostics.storageUsed !== undefined) {
+    parts.push(`storageUsed=${diagnostics.storageUsed}`);
+  }
+  if (diagnostics.storageLimit !== undefined) {
+    parts.push(`storageLimit=${diagnostics.storageLimit}`);
+  }
+  if (diagnostics.elapsedMs !== undefined) {
+    parts.push(`elapsedMs=${Math.round(diagnostics.elapsedMs)}`);
+  }
+  if (diagnostics.deadlineMs !== undefined) {
+    parts.push(`deadlineMs=${Math.round(diagnostics.deadlineMs)}`);
+  }
+  return parts.join(' ');
+}
+
 const controller = new AbortController();
 const onInterrupt = () => {
   controller.abort(130);
@@ -213,6 +248,9 @@ process.once('SIGTERM', onTerminate);
 try {
   const result = await runCommand(controller.signal);
   console.log(JSON.stringify(result));
+  if (result.outcome !== 'complete') {
+    process.stderr.write(formatDiagnosticSummary(result) + '\n');
+  }
   if (
     result.outcome === 'refused' ||
     result.outcome === 'withheld' ||
@@ -221,13 +259,27 @@ try {
     process.exitCode = 1;
   }
 } catch {
-  console.log(
-    JSON.stringify({
-      outcome: 'refused',
-      publication: 'none',
-      coverage: { newlyRanked: 0 },
-    }),
-  );
+  const isUnsafe =
+    process.env.JOBSCOUT_ENV === 'production' ||
+    process.env.JOBSCOUT_PROVIDER_MODE !== 'offline';
+  const reasonCode: ForegroundDiagnosticReasonCode = isUnsafe
+    ? 'unsafe_input'
+    : 'invalid_config';
+  const fallback: ForegroundResult = {
+    outcome: 'refused',
+    publication: 'none',
+    coverage: {
+      observed: 0,
+      freshAvailable: 0,
+      freshUnavailable: 0,
+      newlyRanked: 0,
+      reused: 0,
+      unranked: 0,
+    },
+    diagnostics: { reasonCode },
+  };
+  console.log(JSON.stringify(fallback));
+  process.stderr.write(formatDiagnosticSummary(fallback) + '\n');
   process.exitCode = 1;
 } finally {
   if (controller.signal.aborted) {

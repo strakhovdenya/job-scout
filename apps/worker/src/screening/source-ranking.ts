@@ -10,6 +10,7 @@ import {
   sourceRankingCompatibility,
   sourceRankingLimit,
   sourceRankingObservation,
+  screeningLimits,
   screeningQuotaIdSchema,
   type CandidateProfileV1,
   type DecisionsProof,
@@ -111,10 +112,11 @@ const sourceCapability = z.union([
 ]);
 
 function commandStorage(input: SourceRankingAccess['remaining']) {
-  const reads = Math.min(input.reads, 120_000);
-  const writes = Math.min(input.writes, 30_000);
-  const deletes = Math.min(input.deletes, 3_000);
-  const remaining = { reads, writes, deletes };
+  const remaining = {
+    reads: input.reads,
+    writes: input.writes,
+    deletes: input.deletes,
+  };
   return {
     remaining,
     take(cost: SourceRankingAccess['remaining']) {
@@ -340,7 +342,9 @@ export async function runSourceRanking(
   let unavailable = 0;
   let continuation = command.continuation;
   const started = effects.now();
-  const cutoff = Math.min(started + 2_400_000, command.deadlineMs) - 5_000;
+  const cutoff =
+    Math.min(started + screeningLimits.commandMs, command.deadlineMs) -
+    screeningLimits.commandCloseReserveMs;
   const available = () => !effects.signal.aborted && effects.now() < cutoff;
   const budget = commandStorage(command.remaining);
   let maintenance: SourceRankingResult['maintenance'];
@@ -429,7 +433,8 @@ export async function runSourceRanking(
   }
   const workCutoff = Math.min(
     cutoff,
-    (lease?.commandDeadlineMs ?? Infinity) - 5_000,
+    (lease?.commandDeadlineMs ?? Infinity) -
+      screeningLimits.commandCloseReserveMs,
   );
   let interrupted = false;
   try {
