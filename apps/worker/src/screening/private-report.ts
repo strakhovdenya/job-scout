@@ -17,6 +17,7 @@ import {
 } from '@job-scout/core';
 import type {
   PrivateReportSourceReader,
+  PrivateReportSourceView,
   SourceRankingAccess,
   SourceRankingRepository,
 } from '@job-scout/firestore';
@@ -55,6 +56,49 @@ export type ReportProjection =
       readonly byteLength: number;
     }
   | { readonly kind: 'unverified' | 'incomplete' };
+
+export function admittedReportSize(
+  view: Extract<PrivateReportSourceView, { kind: 'complete' }>,
+  input: { profile: CandidateProfileV1; runId: string; createdAtMs: number },
+) {
+  const entries: ReportEntry[] = view.candidates.map(
+    ({ vacancy, display }) => ({
+      vacancy,
+      display,
+      rank: { kind: 'unranked', reason: 'not_ranked' },
+      confirmedProfileFacts: [],
+    }),
+  );
+  const unranked = projectPrivateReport({
+    ...input,
+    view: {
+      kind: 'complete',
+      generation: view.generation,
+      scope:
+        'Private Jobicy test. Ranking is advisory and formally unqualified.',
+      entries,
+      omitted: 0,
+    },
+  });
+  if (unranked.kind !== 'complete') {
+    return Infinity;
+  }
+  let reserved = unranked.byteLength;
+  for (const { display, vacancy } of entries) {
+    if (display === 'permitted') {
+      // The selected excerpt is a substring of the projected description.
+      // Reserve its full text, two literal fences, labels and profile facts.
+      const descriptionBytes = Buffer.byteLength(
+        vacancy.content.description.text ?? '',
+      );
+      reserved +=
+        3 * descriptionBytes +
+        1024 +
+        input.profile.work.authorization.length * 64;
+    }
+  }
+  return reserved;
+}
 
 const reasonLabels: Record<string, string> = {
   direct_alignment: 'Model suggests direct alignment at a supported tier',
@@ -348,6 +392,8 @@ export async function projectPrivateReportFromSource(
     readonly createdAtMs: number;
     readonly meterBinding?: RankingDecisionsMeterBinding;
     readonly sessionCommands?: readonly string[];
+    readonly advisory?: boolean;
+    readonly useInventoryHint?: boolean;
   },
   source: PrivateReportSourceReader &
     Pick<SourceRankingRepository, 'readCurrentRank'>,
@@ -379,6 +425,10 @@ export async function projectPrivateReportFromSource(
             );
           }
         }
+      }
+      if (input.useInventoryHint && !hadAcceptedRank) {
+        entries.push({ vacancy, display, rank, confirmedProfileFacts });
+        continue;
       }
       const projected = prepareRankingDecisionsInputV1(input.profile, {
         datasetId: authority.member.datasetId,
@@ -457,7 +507,9 @@ export async function projectPrivateReportFromSource(
       kind: 'complete',
       generation: view.generation,
       entries,
-      scope: 'Durable admitted Jobicy fixture view',
+      scope: input.advisory
+        ? 'Private Jobicy test. Ranking is advisory and formally unqualified.'
+        : 'Durable admitted Jobicy fixture view',
       omitted: 0,
     },
   });

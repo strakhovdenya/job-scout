@@ -16,6 +16,7 @@ import {
   sourceRankingRetention,
   type RankingDecisionsIdentity,
   type RankingDecisionsSpanMap,
+  type IngestedVacancy,
   type FixtureSourceAuthority,
   type SourceRankingMember,
 } from '@job-scout/core';
@@ -27,6 +28,7 @@ import {
 } from '../ingestion/documents.ts';
 import { readVacancy } from '../ingestion/vacancy-write.ts';
 import { same } from './repository-storage.ts';
+import type { ScreeningTarget } from './contracts.ts';
 import {
   documentValue,
   refuse,
@@ -50,6 +52,7 @@ export function sourceRankingRecords(
   db: Firestore,
   namespace: string,
   datasetId: string,
+  committedStatus?: ScreeningTarget['committedJobicyStatus'],
 ) {
   const ingestion = ingestionDocuments(db);
   const authorityRef = (id: string) =>
@@ -59,17 +62,47 @@ export function sourceRankingRecords(
 
   async function readEvidence(
     tx: Reader,
-    id: string,
+    vacancy: IngestedVacancy,
     fingerprint: string | null,
+    utc: number,
   ) {
+    if (committedStatus) {
+      const { checkedAt, providerCheckedAt, reason } = vacancy.availability;
+      if (
+        fingerprint !== committedStatus.policyFingerprint ||
+        vacancy.origin.policyRevision !== committedStatus.policyRevision ||
+        utc >= committedStatus.validUntilMs ||
+        vacancy.statusPendingReason !== null ||
+        checkedAt === null ||
+        providerCheckedAt === null ||
+        (vacancy.changedAt !== null && checkedAt <= vacancy.changedAt) ||
+        Date.parse(providerCheckedAt) > utc ||
+        Date.parse(checkedAt) > utc ||
+        utc >= Date.parse(providerCheckedAt) + 86_400_000 ||
+        (reason !== 'jobicy_active' && reason !== 'jobicy_closed')
+      ) {
+        return null;
+      }
+      return fixtureSourceAuthoritySchema.parse({
+        member: sourceRankingMember(datasetId, vacancy),
+        permission: 'controlled_offline',
+        state: reason === 'jobicy_active' ? 'active' : 'unavailable',
+        providerCheckedAt,
+        receivedAt: checkedAt,
+      });
+    }
     const stored = documentValue(
-      await tx.get(authorityRef(id)),
+      await tx.get(authorityRef(vacancy.identity.recordId)),
       fixtureSourceAuthorityRecordSchema,
     );
     return stored?.policyFingerprint === fingerprint ? stored.evidence : null;
   }
 
-  async function readAuthority(tx: Reader, member: SourceRankingMember) {
+  async function readAuthority(
+    tx: Reader,
+    member: SourceRankingMember,
+    utc: number,
+  ) {
     if (!sourceRankingMemberSchema.safeParse(member).success) {
       return null;
     }
@@ -94,12 +127,17 @@ export function sourceRankingRecords(
     ) {
       return null;
     }
-    const authority = await readEvidence(tx, id, source.lastPolicyFingerprint);
+    const authority = await readEvidence(
+      tx,
+      vacancy,
+      source.lastPolicyFingerprint,
+      utc,
+    );
     return { vacancy, health: publicHealth(source), authority };
   }
 
   async function current(tx: Reader, member: SourceRankingMember, utc: number) {
-    const record = await readAuthority(tx, member);
+    const record = await readAuthority(tx, member, utc);
     if (
       record &&
       permitsSourceRanking(

@@ -75,10 +75,10 @@ export function createScreeningStorage(
   controls: ScreeningRepositoryControls,
   namespace: string,
   snapshot: string,
+  db = createFirestore(target.config),
 ) {
-  const { config, role, datasetId } = target;
+  const { role, datasetId } = target;
   const { continuity } = target.store;
-  const db = createFirestore(config);
   const operations = screeningTransactions(db, namespace, controls);
   const allocation = randomUUID();
   const ownerRef = db.collection('screeningOwners').doc(namespace);
@@ -210,7 +210,13 @@ export function createScreeningStorage(
     },
     fence: { readOwner, own, currentOwner },
     ledger: { readQuota, quota },
-    storeIdentity: { datasetId, snapshot, continuity, role },
+    storeIdentity: {
+      datasetId,
+      snapshot,
+      continuity,
+      role,
+      committedJobicyStatus: target.committedJobicyStatus,
+    },
   };
 }
 

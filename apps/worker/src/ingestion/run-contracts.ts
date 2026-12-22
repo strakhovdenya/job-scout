@@ -20,15 +20,24 @@ export type VerifiedFixtureTarget =
       projectId: 'demo-job-scout-test';
     };
 
-export interface RunIngestionInput {
-  mode: 'offline';
-  target: VerifiedFixtureTarget;
-  settings: EffectiveSourceSettings;
-  signal: AbortSignal;
+export interface VerifiedOwnerFirstTestTarget {
+  environment: 'local' | 'test';
+  emulatorHost: '127.0.0.1:8083';
+  projectId: 'demo-job-scout-first-test';
 }
 
+export type RunIngestionInput = {
+  settings: EffectiveSourceSettings;
+  signal: AbortSignal;
+} & (
+  | { mode: 'offline'; target: VerifiedFixtureTarget }
+  | { mode: 'owner_first_test'; target: VerifiedOwnerFirstTestTarget }
+);
+
 export type DueMaintenanceResult =
-  { kind: 'ready' } | { kind: 'cleanup_pending'; reason: StopCode };
+  | { kind: 'ready' }
+  | { kind: 'maintenance_only' }
+  | { kind: 'cleanup_pending'; reason: StopCode };
 
 export interface RunIngestionDeps {
   repository: IngestionRepository;
@@ -40,6 +49,7 @@ export interface RunIngestionDeps {
     | 'finishStatusRecovery'
   >;
   command: CommandResources;
+  foregroundCadence?: boolean;
   attempt: (input: AttemptInput) => Promise<AttemptResult>;
   now: () => Instant;
   elapsedMs: () => number;

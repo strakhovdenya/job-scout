@@ -14,6 +14,9 @@ const datasetUrl = new URL(
 try {
   const config = loadRuntimeConfig(process.env);
   const target = assertLocalEmulatorTarget(config);
+  if (target.projectId === 'demo-job-scout-first-test') {
+    throw new Error('The private first-test dataset cannot be seeded');
+  }
   await probeEmulator(target);
   const dataset = await loadSyntheticVacancyDataset(datasetUrl);
   const db = createFirestore(config);

@@ -57,14 +57,15 @@ export async function resolveGroqAddress(
     return address === '127.0.0.1' ? address : undefined;
   }
   const { address } = await lookup(groqAuthority, { family: 4 });
+  return isPublicProviderIpv4(address) ? address : undefined;
+}
+
+export function isPublicProviderIpv4(address: string) {
   const blocked = new BlockList();
   for (const [network, bits] of prohibitedNetworks) {
     blocked.addSubnet(network, bits);
   }
-  if (isIPv4(address) && !blocked.check(address)) {
-    return address;
-  }
-  return undefined;
+  return isIPv4(address) && !blocked.check(address);
 }
 
 export interface GroqHttpResponse {

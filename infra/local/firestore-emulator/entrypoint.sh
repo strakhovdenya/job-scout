@@ -12,10 +12,20 @@ esac
 DATA_DIR=/home/node/emulator/data
 set -- emulators:start --only firestore,ui --project "$PROJECT_ID"
 if [ "${EMULATOR_PERSIST:-false}" = "true" ]; then
-  if [ -f "$DATA_DIR/firebase-export-metadata.json" ]; then
-    set -- "$@" --import "$DATA_DIR"
+  EXPORT_DIR="$DATA_DIR"
+  if [ "$PROJECT_ID" = "demo-job-scout-first-test" ]; then
+    # Firebase publishes exports with a rename. A volume mount point cannot
+    # be replaced, so keep the export in a directory on the mounted volume.
+    EXPORT_DIR="$DATA_DIR/checkpoint"
+    if [ ! -e "$DATA_DIR/firebase-export-metadata.json" ] &&
+       [ ! -L "$DATA_DIR/firebase-export-metadata.json" ]; then
+      ln -s checkpoint/firebase-export-metadata.json "$DATA_DIR/firebase-export-metadata.json"
+    fi
   fi
-  set -- "$@" --export-on-exit "$DATA_DIR"
+  if [ -f "$EXPORT_DIR/firebase-export-metadata.json" ]; then
+    set -- "$@" --import "$EXPORT_DIR"
+  fi
+  set -- "$@" --export-on-exit "$EXPORT_DIR"
 fi
 
 exec firebase "$@"

@@ -11,6 +11,7 @@ import {
 import type {
   DecisionsCaseReadback,
   DecisionsAuthorize,
+  DecisionsReserve,
   FixtureSourceAuthority,
   ScreeningLease,
   ScreeningMutation,
@@ -20,6 +21,7 @@ import { boundedEffect } from './durable/admission.ts';
 import type {
   DecisionsCapability,
   DecisionsEffects,
+  DecisionsTransportChoice,
 } from './ranking-evaluation-contracts.ts';
 import { rankingDispatchWindow } from './ranking-opportunity.ts';
 
@@ -46,8 +48,11 @@ export async function executeDecisionsOpportunity(
   >,
   repository: Pick<
     ScreeningRepository,
-    'readAllowance' | 'claimAndReserve' | 'confirmDispatch' | 'settleAttempt'
+    'readAllowance' | 'confirmDispatch' | 'settleAttempt'
   > & {
+    claimAndReserve(
+      input: DecisionsReserve,
+    ): Promise<ScreeningMutation<DecisionsProof>>;
     markDispatchAuthorized(
       input: DecisionsAuthorize,
     ): Promise<ScreeningMutation<DecisionsProof>>;
@@ -55,8 +60,9 @@ export async function executeDecisionsOpportunity(
   lease: ScreeningLease,
   effects: Pick<
     DecisionsEffects,
-    'now' | 'utcNow' | 'signal' | 'wait' | 'loadCredential' | 'offlineTransport'
-  >,
+    'now' | 'utcNow' | 'signal' | 'wait' | 'loadCredential'
+  > &
+    DecisionsTransportChoice,
   window: {
     cutoff: number;
     current: () => boolean;
@@ -117,7 +123,9 @@ export async function executeDecisionsOpportunity(
     signal,
     credential,
     attemptId: attempt.attemptId,
-    offlineTransport: effects.offlineTransport,
+    ...(effects.liveTransport
+      ? { liveTransport: effects.liveTransport }
+      : { offlineTransport: effects.offlineTransport }),
     executionDeadlineMs: deadline,
     cleanupDeadlineMs: Math.min(window.cutoff, deadline + 500),
     async authorizeAndStart(start) {

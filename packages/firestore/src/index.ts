@@ -10,10 +10,18 @@ export * from './ingestion/repository.ts';
 export * from './seed.ts';
 export * from './screening/source-ranking.ts';
 export {
+  foregroundSessionStore,
+  expireForegroundVacancies,
+  finishForegroundCleanup,
+  readForegroundDataset,
+  readForegroundFixtureAllowance,
+} from './screening/foreground-session.ts';
+export {
   createScreeningRepository,
   type RankingAttemptRef,
   type DecisionsAttemptRef,
   type DecisionsAuthorize,
+  type DecisionsReserve,
   type DecisionsCaseReadback,
   type RankingCaseReadback,
   type RankingRequestWitness,

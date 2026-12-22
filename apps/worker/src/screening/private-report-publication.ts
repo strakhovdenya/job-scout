@@ -35,6 +35,7 @@ export type ReportPublication =
 export interface ReportPublicationEffects {
   readonly now: () => number;
   readonly verifyRoot: (root: string) => Promise<boolean>;
+  readonly verifyFile?: (root: string, path: string) => Promise<boolean>;
   readonly verifyCurrent: () => Promise<
     | {
         readonly kind: 'verified';
@@ -323,6 +324,119 @@ function validSession(session: string) {
   return /^[a-z0-9][a-z0-9._-]{0,127}$/iu.test(session);
 }
 
+export async function cleanExpiredPrivateReports(
+  input: {
+    readonly root: string;
+    readonly now: () => number;
+    readonly maxCount: number;
+    readonly open: () => boolean;
+  },
+  effects: Pick<ReportPublicationEffects, 'verifyRoot'> &
+    Partial<Pick<ReportPublicationEffects, 'remove' | 'verifyFile'>>,
+) {
+  const { root, now, maxCount, open } = input;
+  const lock = join(root, lockName);
+  const remove = effects.remove ?? unlink;
+  let locked = false;
+  try {
+    if (
+      !open() ||
+      !(await checkedRoot(root)) ||
+      !(await effects.verifyRoot(root))
+    ) {
+      return false;
+    }
+    await mkdir(lock, { mode: 0o700 });
+    locked = true;
+    let count = 0;
+    const directory = await opendir(root);
+    for await (const entry of directory) {
+      if (!open() || ++count > maxCount + 2) {
+        return false;
+      }
+      if (entry.name === lockName) {
+        continue;
+      }
+      const match = managedName.exec(entry.name);
+      if (!match || Number(match[1]) > now()) {
+        return false;
+      }
+      if (now() - Number(match[1]) < defaultAgeMs) {
+        continue;
+      }
+      const path = join(root, entry.name);
+      const info = await lstat(path);
+      if (
+        !info.isFile() ||
+        !ownerOnly(info, 0o600) ||
+        info.nlink !== 1 ||
+        (effects.verifyFile && !(await effects.verifyFile(root, path))) ||
+        !(await removeVerified(path, remove))
+      ) {
+        return false;
+      }
+    }
+    await rmdir(lock);
+    locked = false;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (locked) {
+      await rmdir(lock).catch(() => undefined);
+    }
+  }
+}
+
+export async function reconcilePrivateReport(
+  input: {
+    root: string;
+    createdAtMs: number;
+    sessionId: string;
+    expected: { digest: string; bytes: number };
+    now: number;
+  },
+  effects: Pick<ReportPublicationEffects, 'verifyRoot'> &
+    Partial<Pick<ReportPublicationEffects, 'readPublished' | 'verifyFile'>>,
+) {
+  if (
+    !validSession(input.sessionId) ||
+    input.createdAtMs > input.now ||
+    input.now - input.createdAtMs >= defaultAgeMs ||
+    !(await checkedRoot(input.root)) ||
+    !(await effects.verifyRoot(input.root))
+  ) {
+    return 'withheld';
+  }
+  const destination = join(
+    input.root,
+    `report-${input.createdAtMs}-${digest(input.sessionId)}.md`,
+  );
+  try {
+    const stat = await statIfPresent(destination);
+    if (stat === null) {
+      return 'missing';
+    }
+    if (stat.isFile() && stat.nlink === 2) {
+      return 'missing';
+    }
+    if (
+      !stat.isFile() ||
+      !ownerOnly(stat, 0o600) ||
+      stat.nlink !== 1 ||
+      stat.size !== input.expected.bytes ||
+      (effects.verifyFile &&
+        !(await effects.verifyFile(input.root, destination)))
+    ) {
+      return 'withheld';
+    }
+    const bytes = await (effects.readPublished ?? readFile)(destination);
+    return digest(bytes) === input.expected.digest ? 'reconciled' : 'withheld';
+  } catch {
+    return 'withheld';
+  }
+}
+
 export async function publishPrivateReport(
   input: PublicationInput,
   effects: Pick<
@@ -473,6 +587,7 @@ export async function publishPrivateReport(
           stage.dev !== currentRoot.dev ||
           stage.nlink !== 1 ||
           stage.size !== bytes.byteLength ||
+          (files.verifyFile && !(await files.verifyFile(root, stagedPath))) ||
           !bytes.equals(await readFile(stagedPath))
         ) {
           return withheld('privacy');
@@ -505,6 +620,9 @@ export async function publishPrivateReport(
         } catch {
           // A lost acknowledgement and a competing file both require readback.
         }
+      }
+      if (files.verifyFile && !(await files.verifyFile(root, finalPath))) {
+        return withheld('privacy');
       }
       const readback = await acknowledge(finalPath, bytes, files.readPublished);
       if (readback.kind !== 'published' || !linkedStage) {

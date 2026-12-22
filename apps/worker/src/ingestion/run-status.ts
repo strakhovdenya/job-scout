@@ -41,6 +41,7 @@ export interface StatusSyncDeps {
   nextSequence?: () => number;
   advanceSequence?: () => void;
   firstOrdinal?: number;
+  respectCadence?: boolean;
   dispatchStop?: () => { reason: StopCode; applyPending: boolean } | null;
 }
 
@@ -106,16 +107,24 @@ export async function synchronizeJobicyStatus(
   if (deps.dispatchStop === undefined && wait && wait > deps.now()) {
     return finish('rate_wait');
   }
-  const candidates = [
-    ...(await repository.listStatusCandidates('jobicy')),
-  ].sort(
-    (a, b) =>
-      (a.lastStatusAttemptAt ?? '').localeCompare(
-        b.lastStatusAttemptAt ?? '',
-      ) ||
-      a.firstSeenAt.localeCompare(b.firstSeenAt) ||
-      a.identity.recordId.localeCompare(b.identity.recordId),
-  );
+  const observedAt = Date.parse(deps.now());
+  const candidates = (await repository.listStatusCandidates('jobicy'))
+    .filter(
+      ({ lastStatusAttemptAt }) =>
+        recoveryRequired ||
+        !deps.respectCadence ||
+        lastStatusAttemptAt === null ||
+        observedAt - Date.parse(lastStatusAttemptAt) >=
+          settings.settings.budgets.confirmationIntervalMs,
+    )
+    .sort(
+      (a, b) =>
+        (a.lastStatusAttemptAt ?? '').localeCompare(
+          b.lastStatusAttemptAt ?? '',
+        ) ||
+        a.firstSeenAt.localeCompare(b.firstSeenAt) ||
+        a.identity.recordId.localeCompare(b.identity.recordId),
+    );
   for (let offset = 0; offset < candidates.length; offset += 100) {
     const stop = blocked();
     if (stop !== null) {

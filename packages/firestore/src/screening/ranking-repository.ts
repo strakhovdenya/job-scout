@@ -231,6 +231,7 @@ export function createRankingOperations(
     ownerRef.firestore,
     namespace,
     datasetId,
+    storage.storeIdentity.committedJobicyStatus,
   );
   function decisionsKey(identity: RankingDecisionsIdentity) {
     if (identity.campaignId === sourceRankingCampaign) {
@@ -248,7 +249,9 @@ export function createRankingOperations(
     }
     return (
       authority !== undefined &&
-      storage.storeIdentity.role === 'fixtures' &&
+      (storage.storeIdentity.role === 'fixtures' ||
+        (storage.storeIdentity.role === 'owner_first_test' &&
+          storage.storeIdentity.committedJobicyStatus !== undefined)) &&
       storage.storeIdentity.continuity === 'current'
     );
   }

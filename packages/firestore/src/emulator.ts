@@ -63,6 +63,9 @@ export async function resetEmulatorDatabase(
   fetchFn: FetchFn = fetch,
 ): Promise<void> {
   const target = assertLocalEmulatorTarget(config);
+  if (target.projectId === 'demo-job-scout-first-test') {
+    throw new Error('The private first-test dataset cannot be reset');
+  }
   await probeEmulator(target, fetchFn);
   const url = new URL(
     `/emulator/v1/projects/${encodeURIComponent(target.projectId)}/databases/(default)/documents`,

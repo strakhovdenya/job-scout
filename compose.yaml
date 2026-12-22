@@ -27,5 +27,27 @@ services:
     # Allows --export-on-exit to finish when EMULATOR_PERSIST=true.
     stop_grace_period: 60s
 
+  firestore-first-test:
+    profiles: ['owner-first-test']
+    image: job-scout-firestore-emulator:local
+    pull_policy: never
+    environment:
+      GOOGLE_CLOUD_PROJECT: demo-job-scout-first-test
+      EMULATOR_PERSIST: 'true'
+      FIREBASE_CLI_DISABLE_TELEMETRY: '1'
+    ports:
+      - '127.0.0.1:8083:8080'
+      - '127.0.0.1:4403:4400'
+    volumes:
+      - first-test-data:/home/node/emulator/data
+    healthcheck:
+      test: ['CMD', 'curl', '--fail', '--silent', 'http://127.0.0.1:8080/']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    stop_grace_period: 60s
+
 volumes:
   firestore-data:
+  first-test-data:
