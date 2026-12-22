@@ -168,8 +168,7 @@ export function createSourceRankingRepository(
               );
               if (
                 !admission &&
-                (!control ||
-                  control.cleanup.kind !== 'clear' ||
+                (control?.cleanup.kind !== 'clear' ||
                   (target.committedJobicyStatus &&
                     (source?.statusApplication.recoveryRequired ||
                       source?.statusApplication.batch !== null)))
