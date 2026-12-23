@@ -10,6 +10,7 @@ import {
   screeningAttemptSchema,
   screeningChargeSchema,
   screeningDecisionV2Schema,
+  screeningLimits,
   screeningMeterUnitSchema,
   screeningQuotaIdSchema,
   screeningQuotaTimeSchema,
@@ -82,7 +83,7 @@ export const emptySchema = decoder((value) => {
 });
 
 const claimFields = ['workKey', 'scopeId', 'attemptId'];
-type Claim = { scopeId: string; attemptId: string } & (
+export type Claim = { scopeId: string; attemptId: string } & (
   | { schemaVersion: 3; workKey?: never }
   | { schemaVersion: 'ranking-v1'; workKey?: never }
   | { schemaVersion: typeof rankingDecisionsVersion; workKey?: never }
@@ -114,6 +115,62 @@ function readClaim(value: unknown): Claim {
     scopeId: parseStored(id, claim.scopeId),
     attemptId: parseStored(digest, claim.attemptId),
   };
+}
+
+function readClaimSlot(value: unknown): Claim | Claim[] | null {
+  if (value === null) {
+    return null;
+  }
+  if (Array.isArray(value)) {
+    requireStorage(
+      value.length > 0 && value.length <= screeningLimits.maxConcurrency,
+    );
+    const claims = value.map(readClaim);
+    const seen = new Set<string>();
+    for (const claim of claims) {
+      requireStorage(!seen.has(claim.attemptId));
+      seen.add(claim.attemptId);
+    }
+    return claims.length === 1 ? (claims[0] ?? null) : claims;
+  }
+  return readClaim(value);
+}
+
+export function ownerClaims(owner: Owner | null): Claim[] {
+  if (!owner?.claimed) {
+    return [];
+  }
+  return Array.isArray(owner.claimed) ? [...owner.claimed] : [owner.claimed];
+}
+
+export function findClaim(
+  owner: Owner | null,
+  attemptId: string,
+): Claim | undefined {
+  return ownerClaims(owner).find((claim) => claim.attemptId === attemptId);
+}
+
+function packClaims(claims: Claim[]): Claim | Claim[] | null {
+  if (claims.length === 0) {
+    return null;
+  }
+  return claims.length === 1 ? (claims[0] ?? null) : claims;
+}
+
+export function withClaim(owner: Owner, next: Claim): Claim | Claim[] | null {
+  const existing = ownerClaims(owner).filter(
+    (claim) => claim.attemptId !== next.attemptId,
+  );
+  return packClaims([...existing, next]);
+}
+
+export function withoutClaim(
+  owner: Owner,
+  attemptId: string,
+): Claim | Claim[] | null {
+  return packClaims(
+    ownerClaims(owner).filter((claim) => claim.attemptId !== attemptId),
+  );
 }
 
 function readOwner(value: unknown) {
@@ -152,7 +209,7 @@ function readOwner(value: unknown) {
     };
     requireStorage(active.generation === ownerGeneration);
   }
-  const claimed = fields.claimed === null ? null : readClaim(fields.claimed);
+  const claimed = readClaimSlot(fields.claimed);
   requireStorage(!claimed || active !== null);
   return {
     generation: ownerGeneration,

@@ -1,6 +1,10 @@
+import { createPrivateKey, X509Certificate } from 'node:crypto';
+import { createServer } from 'node:https';
+import type { AddressInfo } from 'node:net';
 import type { SourceRankingCandidate } from '@job-scout/firestore';
 import { expect, it, vi } from 'vitest';
 import { decisionsCapabilitySchema } from './ranking-evaluation-contracts.ts';
+import tls from './test-fixtures/ranking-decisions/synthetic-tls.json' with { type: 'json' };
 import {
   runSourceRanking,
   type SourceRankingCommand,
@@ -222,4 +226,257 @@ it('gates retained work on applied fresh authority', async () => {
   });
   expect(env.start).toHaveBeenCalledTimes(0);
   expect(replay.reserve).toHaveBeenCalledTimes(0);
+});
+
+it('paces concurrent Gemini Decision 2 attempts within rate limits and backs off on 429', async () => {
+  const candidates = ['101', '102', '103', '104'].map(candidate);
+  const env = fixture(candidates);
+  const ids = env.ordered.map(({ vacancy }) => vacancy.identity.recordId);
+
+  const waits: number[] = [];
+  let inFlight = 0;
+  let peakConcurrency = 0;
+  let serverRequestIndex = 0;
+  const controller = new AbortController();
+
+  const ca = new X509Certificate(Buffer.from(tls.syntheticCaDer, 'base64'));
+  const cert = new X509Certificate(
+    Buffer.from(tls.syntheticServerCertDer, 'base64'),
+  );
+  const key = createPrivateKey({
+    key: Buffer.from(tls.syntheticServerKeyDer, 'base64'),
+    format: 'der',
+    type: 'pkcs8',
+  });
+
+  const server = createServer(
+    {
+      cert: cert.toString(),
+      key: key.export({ format: 'pem', type: 'pkcs8' }),
+    },
+    (request, response) => {
+      request.resume();
+      request.on('end', () => {
+        inFlight += 1;
+        peakConcurrency = Math.max(peakConcurrency, inFlight);
+        serverRequestIndex += 1;
+        const currentAttempt = serverRequestIndex;
+        const responseDelayMs = currentAttempt === 3 ? 50 : 15;
+        setTimeout(() => {
+          inFlight -= 1;
+          if (currentAttempt === 1) {
+            response.writeHead(429, {
+              'content-type': 'application/json',
+              'retry-after': '2',
+            });
+            response.end(
+              JSON.stringify({ error: { status: 'RESOURCE_EXHAUSTED' } }),
+            );
+            return;
+          }
+          if (currentAttempt === 3) {
+            controller.abort();
+          }
+          response.writeHead(200, { 'content-type': 'application/json' });
+          response.end(
+            JSON.stringify({
+              answers: {
+                'p1-priority-b': {
+                  expectedId: 'p1',
+                  rawScore: 4,
+                  reason: 'strong_fit',
+                },
+              },
+              usage: { inputTokens: 100, outputTokens: 0 },
+            }),
+          );
+        }, responseDelayMs);
+      });
+    },
+  );
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = (server.address() as AddressInfo).port;
+
+  const capability = {
+    ...decisionsCapabilitySchema.parse(campaign('source-unit').capability),
+    role: 'fixtures' as const,
+    validFromMs: epoch - 1,
+    expiresAtMs: epoch + 48 * hour,
+  };
+
+  const allowance = {
+    scopeId: capability.scopeId,
+    generation: capability.ledgerGeneration,
+    nextEligibleAtMs: epoch,
+    meters: [
+      {
+        id: 'rpm',
+        unit: 'requests' as const,
+        remaining: 10,
+        startsAtMs: epoch - 1,
+        endsAtMs: epoch + 4 * hour,
+      },
+      {
+        id: 'rpd',
+        unit: 'requests' as const,
+        remaining: 10,
+        startsAtMs: epoch - 1,
+        endsAtMs: epoch + 4 * hour,
+      },
+      {
+        id: 'tpm',
+        unit: 'inputTokens' as const,
+        remaining: 500_000,
+        startsAtMs: epoch - 1,
+        endsAtMs: epoch + 4 * hour,
+      },
+    ],
+  };
+
+  const effects: SourceRankingEffects = {
+    now: () => env.clock.elapsedMs,
+    utcNow: () => env.clock.utcMs,
+    signal: controller.signal,
+    source: {
+      listCandidates: ({ limit: pageSize, continuation }) => {
+        const after = env.ordered.findIndex(
+          ({ vacancy }) => vacancy.identity.recordId === continuation,
+        );
+        const page = env.ordered.slice(after + 1, after + 1 + pageSize);
+        return Promise.resolve({
+          candidates: page,
+          continuation:
+            after + 1 + page.length < env.ordered.length
+              ? (page.at(-1)?.vacancy.identity.recordId ?? continuation)
+              : null,
+        });
+      },
+      readCurrentAuthority: vi.fn().mockResolvedValue(true),
+      readCurrentRank: vi.fn().mockResolvedValue(null),
+      cleanDerivatives: vi.fn().mockResolvedValue({
+        kind: 'verified',
+        continuation: null,
+      }),
+    },
+    screening: {
+      acquire: vi.fn().mockResolvedValue({
+        kind: 'confirmed',
+        value: {
+          token: 'source-unit-owner',
+          generation: 1,
+          logicalCommandId: 'source-unit-command',
+          expiresAtMs: 480_000,
+          commandDeadlineMs: 420_000,
+        },
+      }),
+      close: vi.fn().mockResolvedValue({ kind: 'confirmed' }),
+      readAllowance: vi.fn().mockResolvedValue(allowance),
+      readCase: vi.fn().mockImplementation((input: { identity: unknown }) =>
+        Promise.resolve({
+          identity: input.identity,
+          eligibleAtMs: epoch,
+          nextEligibleAtMs: null,
+          participations: [],
+          accepted: null,
+        }),
+      ),
+      registerWork: vi.fn().mockResolvedValue({
+        kind: 'confirmed',
+        value: { transition: 'registered', workKey: 'a'.repeat(64) },
+      }),
+      claimAndReserve: vi.fn().mockImplementation(() => {
+        return Promise.resolve({
+          kind: 'confirmed',
+          value: { attemptId: 'b'.repeat(64), transition: 'reserved' },
+        });
+      }),
+      markDispatchAuthorized: vi.fn().mockResolvedValue({
+        kind: 'confirmed',
+        value: {
+          attemptId: 'b'.repeat(64),
+          transition: 'authorized',
+          authorizationUntilMs: 420_000,
+          authorizationUntilUtcMs: epoch + 420_000,
+        },
+      }),
+      confirmDispatch: vi.fn().mockResolvedValue(true),
+      settleAttempt: vi.fn().mockResolvedValue({
+        kind: 'confirmed',
+        value: { attemptId: 'b'.repeat(64), transition: 'settled' },
+      }),
+    },
+    capability,
+    loadCredential: vi.fn().mockResolvedValue('synthetic-offline-credential'),
+    offlineTransport: {
+      port,
+      ca: ca.toString(),
+      resolve: () => Promise.resolve('127.0.0.1'),
+      observeStart: vi.fn(),
+    },
+    wait: vi.fn().mockImplementation((ms: number) => {
+      waits.push(ms);
+      env.clock.elapsedMs += ms;
+      env.clock.utcMs += ms;
+      return Promise.resolve();
+    }),
+  };
+
+  let result: Awaited<ReturnType<typeof runSourceRanking>>;
+  try {
+    result = await runSourceRanking(
+      {
+        datasetId,
+        profile: example.profile,
+        logicalCommandId: 'source-unit-command',
+        collectionDeferred: true,
+        itemLimit: candidates.length,
+        commandLimit: limit,
+        deadlineMs: 420_000,
+        remaining: { reads: 100_000, writes: 30_000, deletes: 3_000 },
+        continuation: null,
+      },
+      effects,
+    );
+  } finally {
+    await new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+    });
+  }
+
+  // Zero dropped vacancies: every candidate is accounted for across result sets.
+  const seenIds = new Set([
+    ...result.ranked.map((entry) => entry.recordId),
+    ...result.unranked.map((entry) => entry.recordId),
+  ]);
+  expect(seenIds.size + result.unavailable).toBeLessThanOrEqual(ids.length);
+  if (result.continuation === null && !result.omitted) {
+    expect(seenIds.size + result.unavailable).toBe(ids.length);
+  }
+
+  // PR 3 concurrency requirement: eligible Gemini Decision 2 attempts must overlap.
+  expect(
+    peakConcurrency,
+    'Expected bounded concurrent Gemini Decision 2 attempts (peakConcurrency > 1)',
+  ).toBeGreaterThan(1);
+
+  // PR 3 rate-limit backoff requirement: 429 must trigger jittered backoff honoring Retry-After.
+  expect(
+    waits.some((ms) => ms >= 2_000),
+    'Expected HTTP 429 with Retry-After: 2 to trigger wait >= 2000ms',
+  ).toBe(true);
+
+  // PR 1 diagnostic requirement: non-complete outcome must surface quota_cooldown or command_deadline_exceeded.
+  const reasons = result.unranked.map((entry) => entry.reason);
+  expect(
+    reasons.some(
+      (reason) =>
+        reason === 'quota_cooldown' ||
+        reason === 'command_deadline_exceeded' ||
+        reason === 'cooldown',
+    ),
+  ).toBe(true);
 });

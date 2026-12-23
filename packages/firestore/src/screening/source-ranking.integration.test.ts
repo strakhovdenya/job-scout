@@ -15,6 +15,7 @@ import type {
 import {
   bytes,
   confirmed,
+  epoch,
   hour,
   prepare,
   profile,
@@ -24,6 +25,18 @@ import {
   setup,
   work,
 } from './test-fixtures/source-ranking/repository.ts';
+import { createIngestionCommand, createIngestionRepository } from '../index.ts';
+import {
+  datasetId,
+  fixtureObservation,
+  noFetched,
+  runSeed,
+  successfulFinish,
+} from '../ingestion/test-fixtures/run-documents.ts';
+import { readVacancy } from '../ingestion/vacancy-write.ts';
+import { vacancyObservationSchema } from '@job-scout/core';
+import { randomUUID } from 'node:crypto';
+import { authority as buildAuthority } from './test-fixtures/source-ranking/repository.ts';
 
 type Environment = Awaited<ReturnType<typeof setup>>;
 type Work = ReturnType<typeof work>;
@@ -685,4 +698,292 @@ it('fences source changes across authorization and settlement', async () => {
       expect(await env.balance()).toEqual(balanceAfterSettlement);
     }
   }
+}, 60_000);
+
+function countOperations(env: Environment) {
+  let reads = 0;
+  let writes = 0;
+  const io: TransactionIo = {
+    runTransaction(maxAttempts, action) {
+      return env.db.runTransaction(
+        (transaction) => {
+          const intercepted = new Proxy(transaction, {
+            get(target, property) {
+              const method: unknown = Reflect.get(target, property);
+              if (typeof method !== 'function') {
+                return method;
+              }
+              return (...args: unknown[]): unknown => {
+                const name = String(property);
+                if (name === 'get' || name === 'getAll') {
+                  reads += Math.max(1, args.length);
+                } else if (
+                  name === 'set' ||
+                  name === 'create' ||
+                  name === 'update' ||
+                  name === 'delete'
+                ) {
+                  writes += 1;
+                }
+                return Reflect.apply(method, target, args);
+              };
+            },
+          });
+          return action(intercepted);
+        },
+        { maxAttempts },
+      );
+    },
+    readStep: (ref) => {
+      reads += 1;
+      return ref.get();
+    },
+  };
+  return {
+    io,
+    snapshot: () => ({ reads, writes }),
+    reset() {
+      reads = 0;
+      writes = 0;
+    },
+  };
+}
+
+async function ingestSyntheticBatch(env: Environment, externalIds: string[]) {
+  const now = new Date(epoch).toISOString();
+  const runId = randomUUID();
+  const ingestionRepo = createIngestionRepository(env.db, {
+    now: () => now,
+    elapsedMs: () => 0,
+    createDatasetId: () => datasetId,
+    command: createIngestionCommand(420_000, true),
+  });
+  const acquired = await ingestionRepo.acquireLease(randomUUID());
+  if (!acquired.ok) {
+    throw new Error('Expected the fixture ingestion lease');
+  }
+  const { lease } = acquired;
+  const observations = externalIds.map((externalId) => {
+    const base = fixtureObservation(runId, externalId);
+    return vacancyObservationSchema.parse({
+      ...base,
+      observedAt: now,
+      sourceUpdatedAt: now,
+      expiresAt: null,
+      content: {
+        ...base.content,
+        title: base.content.title + ' #' + externalId,
+      },
+    });
+  });
+  let released = false;
+  try {
+    expect(
+      await ingestionRepo.startRun(lease, runSeed(runId, now)),
+    ).toMatchObject({ kind: 'started' });
+    for (let offset = 0; offset < observations.length; offset += 1) {
+      const chunk = observations.slice(offset, offset + 1);
+      expect(
+        await ingestionRepo.commitObservations({
+          lease,
+          runId,
+          source: 'jobicy',
+          sequence: offset,
+          observations: chunk,
+          fetchedDelta: noFetched,
+        }),
+      ).toMatchObject({ kind: 'committed' });
+    }
+    await ingestionRepo.finishRun(lease, runId, successfulFinish);
+    await ingestionRepo.releaseLease(lease);
+    released = true;
+  } finally {
+    if (!released) {
+      await ingestionRepo.releaseLease(lease).catch(() => undefined);
+    }
+  }
+  const results = [];
+  for (const observation of observations) {
+    const ref = env.db.doc(
+      'ingestionVacancies/' + observation.identity.recordId,
+    );
+    const record = readVacancy(await ref.get());
+    if (record === null) {
+      throw new Error(
+        'Expected ingested vacancy ' + observation.identity.recordId,
+      );
+    }
+    results.push({ ref, record, evidence: buildAuthority(record, epoch) });
+  }
+  return results;
+}
+
+it('reduces Firestore reads and writes during initial screeningWork registration', async () => {
+  const env = await setup();
+  const source = env.source();
+  const ids = Array.from({ length: 100 }, (_, i) => String(1001 + i));
+  const ingested = await ingestSyntheticBatch(env, ids);
+  for (const member of ingested) {
+    await source.recordFixtureAuthority(member.evidence);
+  }
+
+  const freshProfile = candidateProfileSchema.parse({
+    ...profile,
+    profileRevision: profile.profileRevision + '-fresh-sha256',
+  });
+
+  const counter = countOperations(env);
+  const repo = env.screening(counter.io);
+  const lease = await env.acquire(repo, 'batch-registration-reads');
+  counter.reset();
+
+  let confirmedCount = 0;
+  let refusedCount = 0;
+
+  for (let index = 0; index < ingested.length; index += 1) {
+    const item = ingested[index];
+    if (!item) {
+      throw new Error('Expected ingested vacancy at index ' + String(index));
+    }
+    if (index === 50) {
+      env.advance(1);
+      const revokedAt = new Date(
+        Date.parse(item.evidence.providerCheckedAt) + 1,
+      ).toISOString();
+      await source.recordFixtureAuthority({
+        ...item.evidence,
+        state: 'unavailable',
+        providerCheckedAt: revokedAt,
+        receivedAt: revokedAt,
+      });
+    }
+    const subject = work(item.record, item.evidence, freshProfile);
+    const result = await repo.registerWork(
+      registration(subject, lease, 'batch-reg-' + String(index + 1)),
+    );
+    if (result.kind === 'confirmed') {
+      confirmedCount += 1;
+    } else if (result.kind === 'refused') {
+      refusedCount += 1;
+    }
+  }
+
+  const totals = counter.snapshot();
+  // Mid-batch source retirement must fail closed.
+  expect(confirmedCount).toBe(99);
+  expect(refusedCount).toBe(1);
+
+  // Materially below the measured ~24k reads / ~6k writes baseline for 100 vacancies.
+  expect(
+    totals.reads,
+    'Expected batched registration reads < 600 (measured ' +
+      String(totals.reads) +
+      ' reads, ' +
+      String(totals.writes) +
+      ' writes)',
+  ).toBeLessThan(600);
+  expect(
+    totals.writes,
+    'Expected batched registration writes < 300 (measured ' +
+      String(totals.reads) +
+      ' reads, ' +
+      String(totals.writes) +
+      ' writes)',
+  ).toBeLessThan(300);
+}, 120_000);
+
+it('handles bounded concurrent claims and atomic abandon refunds without quota drift', async () => {
+  const env = await setup();
+  const source = env.source();
+  const ingested = await ingestSyntheticBatch(env, ['2001', '2002', '2003']);
+  for (const member of ingested) {
+    await source.recordFixtureAuthority(member.evidence);
+  }
+
+  const repo = env.screening();
+  const lease = await env.acquire(repo, 'concurrent-claims');
+  const subjects = ingested.map((member) =>
+    work(member.record, member.evidence),
+  );
+  for (let index = 0; index < subjects.length; index += 1) {
+    const subject = subjects[index];
+    if (!subject) {
+      throw new Error('Expected subject at index ' + String(index));
+    }
+    confirmed(
+      await repo.registerWork(
+        registration(subject, lease, 'conc-reg-' + String(index + 1)),
+      ),
+    );
+  }
+
+  const initialBalance = await env.balance();
+  const initialRpm = initialBalance?.meters.find(
+    ({ id }) => id === 'rpm',
+  )?.remaining;
+  const initialRpd = initialBalance?.meters.find(
+    ({ id }) => id === 'rpd',
+  )?.remaining;
+  expect(initialRpm).toBeDefined();
+  expect(initialRpd).toBeDefined();
+
+  // Attempt 3 overlapping claimAndReserve calls under the same lease.
+  const reservedResults = await Promise.all(
+    subjects.map((subject, index) =>
+      repo.claimAndReserve(
+        reservation(subject, lease, 'conc-reserve-' + String(index + 1)),
+      ),
+    ),
+  );
+  const confirmedClaims = reservedResults.filter(
+    (entry) => entry.kind === 'confirmed',
+  );
+  expect(
+    confirmedClaims.length,
+    'Expected all 3 bounded concurrent claims to succeed on screeningOwners',
+  ).toBe(3);
+
+  // Settle the first claim; leave the other two pre-dispatch (reserved) to be refunded on close.
+  const firstSubject = subjects[0];
+  const firstReserved = reservedResults[0];
+  if (!firstSubject || !firstReserved) {
+    throw new Error('Expected first subject and reservation');
+  }
+  const firstAttemptId = reference(confirmed(firstReserved), 'attemptId');
+  const firstReserve = reservation(firstSubject, lease, 'unused');
+  const firstAttempt = {
+    schemaVersion: firstReserve.schemaVersion,
+    source: firstReserve.source,
+    participant: firstReserve.participant,
+    request: firstReserve.request,
+    lease,
+    attemptId: firstAttemptId,
+    expectedCharge: firstReserve.charge,
+    deadlineMs: lease.commandDeadlineMs - 5_000,
+  };
+  confirmed(
+    await repo.markDispatchAuthorized({
+      ...firstAttempt,
+      operationId: 'conc-authorize-1',
+    }),
+  );
+  expect(await permit(repo, firstSubject, firstAttempt)).toBe(true);
+  confirmed(
+    await repo.settleAttempt(
+      settlement(firstAttemptId, firstSubject, lease, 'conc-settle-1'),
+    ),
+  );
+
+  // Closing the lease invokes abandon() for the 2 pre-dispatch claims.
+  confirmed(await repo.close({ lease, operationId: 'conc-close' }));
+
+  const finalBalance = await env.balance();
+  const finalRpm = finalBalance?.meters.find(
+    ({ id }) => id === 'rpm',
+  )?.remaining;
+  const finalRpd = finalBalance?.meters.find(
+    ({ id }) => id === 'rpd',
+  )?.remaining;
+  expect(finalRpm).toBe((initialRpm ?? 0) - 1);
+  expect(finalRpd).toBe((initialRpd ?? 0) - 1);
 }, 60_000);
