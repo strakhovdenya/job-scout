@@ -18,7 +18,6 @@
     "db:seed": "pnpm --filter @job-scout/firestore run seed",
     "db:reset": "pnpm --filter @job-scout/firestore run reset",
     "ingest": "pnpm --filter @job-scout/worker run ingest",
-    "eval:screening": "pnpm --filter @job-scout/worker run eval:screening",
     "screening:evaluate": "node --conditions=@job-scout/source apps/worker/src/screening/durable-evaluation-cli.ts",
     "worker:run": "pnpm --filter @job-scout/worker run start:local",
     "foreground": "node --conditions=@job-scout/source apps/worker/src/manual-foreground/cli.ts",
