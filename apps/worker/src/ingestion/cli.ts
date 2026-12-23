@@ -109,6 +109,10 @@ export async function runIngestionCli(
     deps.stderr(effective.blockReason);
     return 1;
   }
+  if (effective.source !== 'jobicy') {
+    deps.stderr('unsupported_source');
+    return 1;
+  }
 
   const summary = await previewJobicy(
     effective,

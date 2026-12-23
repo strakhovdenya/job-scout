@@ -18,6 +18,7 @@ import {
   type RankingDecisionsSpanMap,
   type IngestedVacancy,
   type FixtureSourceAuthority,
+  type SourceKey,
   type SourceRankingMember,
 } from '@job-scout/core';
 import {
@@ -39,6 +40,7 @@ type Reader = Pick<ScreeningTransaction, 'get'>;
 export interface SourceInvariantCache {
   control?: ReturnType<typeof readControl>;
   source?: ReturnType<typeof readSource>;
+  sources?: Partial<Record<SourceKey, ReturnType<typeof readSource>>>;
 }
 export function sourceWorkKey(
   namespace: string,
@@ -71,6 +73,24 @@ export function sourceRankingRecords(
     utc: number,
   ) {
     if (committedStatus) {
+      if (vacancy.identity.source === 'himalayas') {
+        const observedMs = Date.parse(vacancy.observedAt);
+        if (
+          (vacancy.expiresAt !== null &&
+            Date.parse(vacancy.expiresAt) <= utc) ||
+          observedMs > utc ||
+          utc >= observedMs + 86_400_000
+        ) {
+          return null;
+        }
+        return fixtureSourceAuthoritySchema.parse({
+          member: sourceRankingMember(datasetId, vacancy),
+          permission: 'controlled_offline',
+          state: 'active',
+          providerCheckedAt: vacancy.observedAt,
+          receivedAt: vacancy.observedAt,
+        });
+      }
       const { checkedAt, providerCheckedAt, reason } = vacancy.availability;
       if (
         fingerprint !== committedStatus.policyFingerprint ||
@@ -127,12 +147,20 @@ export function sourceRankingRecords(
       return null;
     }
     const vacancy = readVacancy(await tx.get(ingestion.vacancies.doc(id)));
-    const source =
-      cache?.source !== undefined
-        ? cache.source
-        : readSource(await tx.get(ingestion.source('jobicy')), 'jobicy');
-    if (cache && cache.source === undefined && source) {
-      cache.source = source;
+    const sourceKey = member.identity.source;
+    let source = cache?.sources?.[sourceKey];
+    if (source === undefined && sourceKey === 'jobicy') {
+      source = cache?.source;
+    }
+    if (source === undefined) {
+      source = readSource(await tx.get(ingestion.source(sourceKey)), sourceKey);
+    }
+    if (cache && cache.sources?.[sourceKey] === undefined && source) {
+      cache.sources ??= {};
+      cache.sources[sourceKey] = source;
+      if (sourceKey === 'jobicy' && cache.source === undefined) {
+        cache.source = source;
+      }
     }
     if (
       !vacancy ||

@@ -104,10 +104,9 @@ export function permitsSourceRanking(
   utc: number,
 ): authority is FixtureSourceAuthority {
   if (
-    vacancy.identity.source !== 'jobicy' ||
+    vacancy.identity.source !== health.source ||
     vacancy.identity.recordId !==
-      deriveRecordId('jobicy', vacancy.identity.externalId) ||
-    health.source !== 'jobicy' ||
+      deriveRecordId(vacancy.identity.source, vacancy.identity.externalId) ||
     health.blockedReason !== null ||
     health.suspensionReason !== null ||
     health.retryReceiptUncertain !== null ||

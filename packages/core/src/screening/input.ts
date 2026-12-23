@@ -165,14 +165,21 @@ function modelText(limit: number) {
 const compactTelephone =
   /\b(?:(?:contact|mobile|whatsapp)\s*:\s*|(?:phone|tel(?:ephone)?)(?:\s*[:.]\s*|\s+))\+?\d{7,15}\b/iu;
 
+const formattedTelephone =
+  /(?:\+[1-9]\d{0,2}[ .-]+|\b(?:call|phone|tel(?:ephone)?|mobile|contact|whatsapp)\s*[:.]?\s*)\(?\d{2,4}\)?[ .-]+\d{2,4}(?:[ .-]+\d{3,5}|[0-9]{2,5})\b/iu;
+
+export function redactTelephoneNumbers(text: string): string {
+  return text
+    .replaceAll(new RegExp(compactTelephone.source, 'giu'), '[redacted]')
+    .replaceAll(new RegExp(formattedTelephone.source, 'giu'), '[redacted]');
+}
+
 export function containsPrivateText(text: string): boolean {
   return (
     /(?:\b(?:https?|ftp):\/\/|\bwww\.|<\/?[a-z][^>]*>)/iu.test(text) ||
     /@[\w.-]+\.[a-z]{2,}/iu.test(text) ||
     compactTelephone.test(text) ||
-    /(?:\+[1-9]\d{0,2}[ .-]+|\b(?:call|phone|tel(?:ephone)?|mobile|contact|whatsapp)\s*[:.]?\s*)\(?\d{2,4}\)?[ .-]+\d{2,4}[ .-]+\d{3,5}\b/iu.test(
-      text,
-    )
+    formattedTelephone.test(text)
   );
 }
 

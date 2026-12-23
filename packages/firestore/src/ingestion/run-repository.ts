@@ -58,13 +58,19 @@ function refuse(reason: StopCode): never {
 }
 
 function policyFingerprint(run: IngestionRun): string | null {
-  const settings = run.sources[0]?.effectiveSettings;
+  const entry = run.sources[0];
+  const settings = entry?.effectiveSettings;
   const policy = settings?.snapshot?.policy ?? null;
   const revision = settings?.policyRevision ?? null;
-  if (policy === null || revision === null) {
+  if (!entry || policy === null || revision === null) {
     return null;
   }
-  return hashIngestionJson(['ingestion-policy-v1', 'jobicy', revision, policy]);
+  return hashIngestionJson([
+    'ingestion-policy-v1',
+    entry.source,
+    revision,
+    policy,
+  ]);
 }
 
 export function sourceGate(
@@ -140,10 +146,11 @@ export async function requireSource(
   tx: IngestionTransaction,
   docs: Documents,
   control: Control,
+  sourceKey: 'jobicy' | 'himalayas' = 'jobicy',
 ) {
-  const ref = docs.source('jobicy');
-  const source = readSource(await tx.get(ref), 'jobicy');
-  if (source?.retainedCount !== control.retainedCounts.jobicy) {
+  const ref = docs.source(sourceKey);
+  const source = readSource(await tx.get(ref), sourceKey);
+  if (source?.retainedCount !== control.retainedCounts[sourceKey]) {
     refuse('unusable_record');
   }
   return { source, ref };
@@ -198,7 +205,7 @@ function parseConclusion(input: unknown): RunConclusion {
         'stopCodes',
       ]);
     if (
-      source !== 'jobicy' ||
+      (source !== 'jobicy' && source !== 'himalayas') ||
       (feedRemainder !== 'known' && feedRemainder !== 'unknown')
     ) {
       refuse('invalid_input');
@@ -278,11 +285,12 @@ export function createRunOperations(
         if (control.activeRunId !== null) {
           refuse('overlap');
         }
-        const sourceRef = docs.source('jobicy');
+        const sourceKey = seed.sources[0].source;
+        const sourceRef = docs.source(sourceKey);
         const source =
-          readSource(await tx.get(sourceRef), 'jobicy') ??
-          emptySource('jobicy');
-        if (source.retainedCount !== control.retainedCounts.jobicy) {
+          readSource(await tx.get(sourceRef), sourceKey) ??
+          emptySource(sourceKey);
+        if (source.retainedCount !== control.retainedCounts[sourceKey]) {
           refuse('unusable_record');
         }
         const history = await tx.query(docs.runs, MAX_HISTORY + 1);
@@ -324,7 +332,7 @@ export function createRunOperations(
             { ...seed.sources[0], pendingStatusCount: source.retainedCount },
           ],
           progress: [
-            { source: 'jobicy', lastStep: null, outstandingAttempt: null },
+            { source: sourceKey, lastStep: null, outstandingAttempt: null },
           ],
           finalization: null,
         };
@@ -479,7 +487,6 @@ export function createRunOperations(
       exactFields(input, ['lease', 'source', 'policyRevision']);
       lease = validateLease(input.lease);
       if (
-        input.source !== 'jobicy' ||
         typeof input.policyRevision !== 'string' ||
         input.policyRevision.length === 0 ||
         input.policyRevision.length > 64
@@ -489,7 +496,8 @@ export function createRunOperations(
     } catch {
       return { ok: false, reason: 'invalid_input' };
     }
-    const ref = docs.source('jobicy');
+    const sourceKey = input.source;
+    const ref = docs.source(sourceKey);
     let expected: StoredSource | undefined;
     const result = await storage.mutate<boolean>({
       reference: ref,
@@ -506,7 +514,7 @@ export function createRunOperations(
         if (control.activeRunId !== null) {
           refuse('overlap');
         }
-        const { source } = await requireSource(tx, docs, control);
+        const { source } = await requireSource(tx, docs, control, sourceKey);
         if (source.retryReceiptUncertain !== null) {
           refuse('commit_uncertain');
         }
@@ -556,7 +564,7 @@ export function createRunOperations(
         return true;
       },
       prove(snapshot, attempted) {
-        const source = readSource(snapshot, 'jobicy');
+        const source = readSource(snapshot, sourceKey);
         if (
           attempted === true &&
           source !== null &&

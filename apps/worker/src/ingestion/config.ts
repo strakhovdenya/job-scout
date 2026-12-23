@@ -15,8 +15,10 @@ export type SettingsFor<S extends SourceKey> = Extract<
 >;
 
 export interface SourceConfigSnapshot {
-  filters: SettingsFor<'jobicy'>['filters'];
-  budgets: SettingsFor<'jobicy'>['budgets'];
+  filters:
+    SettingsFor<'jobicy'>['filters'] | SettingsFor<'himalayas'>['filters'];
+  budgets:
+    SettingsFor<'jobicy'>['budgets'] | SettingsFor<'himalayas'>['budgets'];
   policy: Pick<
     SourcePolicy,
     | 'references'
@@ -48,8 +50,19 @@ export type EffectiveSourceSettings =
       snapshot: SourceConfigSnapshot;
     }
   | {
+      kind: 'fixture_ready';
+      source: 'himalayas';
+      mode: 'offline';
+      enabled: true;
+      policyState: 'allowed';
+      policyRevision: string;
+      blockReason: null;
+      settings: SettingsFor<'himalayas'>;
+      snapshot: SourceConfigSnapshot;
+    }
+  | {
       kind: 'blocked';
-      source: 'jobicy';
+      source: SourceKey;
       mode: RuntimeConfig['providerMode'];
       enabled: boolean;
       policyState: 'missing' | 'expired' | 'blocked' | 'unresolved' | 'allowed';
@@ -61,7 +74,7 @@ export type EffectiveSourceSettings =
         | 'policy_blocked'
         | 'policy_unresolved'
         | 'live_mode_blocked';
-      settings: SettingsFor<'jobicy'>;
+      settings: SourceSettings;
       snapshot: SourceConfigSnapshot;
     }
   | {
@@ -164,11 +177,8 @@ export function resolveSourceSettings({
   now: string;
 }): EffectiveSourceSettings {
   const mode = runtime.providerMode;
-  if (source !== 'jobicy') {
-    return unavailable(source, mode, 'unsupported_source');
-  }
   const parsed = sourceSettingsSchema.safeParse(input);
-  if (!parsed.success) {
+  if (!parsed.success || parsed.data.source !== source) {
     return unavailable(source, mode, 'invalid_settings');
   }
 
@@ -186,9 +196,22 @@ export function resolveSourceSettings({
     policyState === 'allowed' &&
     mode === 'offline'
   ) {
+    if (settings.source === 'jobicy') {
+      return {
+        kind: 'fixture_ready',
+        source: 'jobicy',
+        mode,
+        enabled,
+        policyState,
+        policyRevision: policy.revision,
+        blockReason: null,
+        settings,
+        snapshot,
+      };
+    }
     return {
       kind: 'fixture_ready',
-      source,
+      source: 'himalayas',
       mode,
       enabled,
       policyState,

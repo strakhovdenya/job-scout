@@ -31,7 +31,7 @@ import {
 
 export const SOURCES = ['jobicy', 'himalayas'] as const;
 export const MAX_HISTORY = 64;
-export const MAX_RECORDS = { jobicy: 2_800, himalayas: 10 };
+export const MAX_RECORDS = { jobicy: 2_800, himalayas: 2_800 };
 
 type Cleanup = { kind: 'clear' } | { kind: 'pending'; reason: StopCode };
 export interface Control {

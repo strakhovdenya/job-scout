@@ -168,7 +168,7 @@ it.each([
   {
     source: 'himalayas',
     settings: { ...fixtureSettings, privateInput: true },
-    reason: 'unsupported_source',
+    reason: 'invalid_settings',
   },
 ] as const)(
   'reports exact unavailable nulls for $source / $reason',
@@ -463,12 +463,12 @@ it.each([
   },
 );
 
-it('refuses a known unsupported source with zero attempts', async () => {
+it('refuses himalayas preview with mismatched jobicy settings and zero attempts', async () => {
   const cli = recordFixtureCli();
 
   expect(
     await runIngestionCli(['preview', '--source', 'himalayas'], cli.deps),
   ).not.toBe(0);
-  expect(cli.output.join('\n')).toContain('unsupported_source');
+  expect(cli.output.join('\n')).toContain('invalid_settings');
   expect(cli.attempt).not.toHaveBeenCalled();
 });

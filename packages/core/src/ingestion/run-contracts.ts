@@ -11,6 +11,8 @@ import {
   type StatusApplication,
 } from './run-evidence.ts';
 import {
+  himalayasBudgetsSchema,
+  himalayasFiltersSchema,
   jobicyBudgetsSchema,
   jobicyFiltersSchema,
   sourcePolicySchema,
@@ -23,8 +25,8 @@ export type Instant = string;
 export type UUID = string;
 export type Hash = string;
 export type Count = number;
-type JobicyFilters = Extract<SourceSettings, { source: 'jobicy' }>['filters'];
-type SourceBudgets = Extract<SourceSettings, { source: 'jobicy' }>['budgets'];
+type SourceFilters = SourceSettings['filters'];
+type SourceBudgets = SourceSettings['budgets'];
 
 export const sourceErrorCodeSchema = z.enum([
   ...attemptFailureSchema.options,
@@ -118,7 +120,7 @@ export interface SafeSettings {
   policyRevision: string | null;
   blockReason: StopCode | null;
   snapshot: {
-    filters: JobicyFilters;
+    filters: SourceFilters;
     budgets: SourceBudgets;
     policy: Pick<
       SourcePolicy,
@@ -232,20 +234,29 @@ const safePolicySchema = z
     retention: policy.retention,
     retainNonIdentifyingAggregates: policy.retainNonIdentifyingAggregates,
   })
-  .refine(
-    (policy) =>
-      policy.references.every((reference) => !/[?#]/u.test(reference)) &&
-      sourcePolicySchema.safeParse({
+  .refine((policy) => {
+    if (!policy.references.every((reference) => !/[?#]/u.test(reference))) {
+      return false;
+    }
+    if (policy.retention === 'himalayas_expiring') {
+      return sourcePolicySchema.safeParse({
         ...policy,
-        source: 'jobicy',
+        source: 'himalayas',
         revision: 'snapshot',
-        attribution: { name: 'Jobicy', url: 'https://jobicy.com/' },
-      }).success,
-  );
+        attribution: { name: 'Himalayas', url: 'https://himalayas.app/' },
+      }).success;
+    }
+    return sourcePolicySchema.safeParse({
+      ...policy,
+      source: 'jobicy',
+      revision: 'snapshot',
+      attribution: { name: 'Jobicy', url: 'https://jobicy.com/' },
+    }).success;
+  });
 
 const snapshotSchema = z.strictObject({
-  filters: jobicyFiltersSchema,
-  budgets: jobicyBudgetsSchema,
+  filters: z.union([jobicyFiltersSchema, himalayasFiltersSchema]),
+  budgets: z.union([jobicyBudgetsSchema, himalayasBudgetsSchema]),
   policy: safePolicySchema.nullable(),
 });
 
@@ -424,9 +435,7 @@ export const ingestionRunSchema = z
     pilotId: z.null(),
     slotId: z.null(),
     result: runStateSchema,
-    sources: z.tuple([
-      sourceRunResultSchema.refine(({ source }) => source === 'jobicy'),
-    ]),
+    sources: z.tuple([sourceRunResultSchema]),
   })
   .refine(({ result, startedAt, endedAt }) => {
     if (result === 'running') {

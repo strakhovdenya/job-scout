@@ -14,7 +14,9 @@ import {
   type IngestedVacancy,
   type RankingDecisionsMeterBinding,
   type RankingDecisionsResult,
+  type SourceKey,
 } from '@job-scout/core';
+import { deduplicateByVacancy } from './deduplication.ts';
 import type {
   PrivateReportSourceReader,
   PrivateReportSourceView,
@@ -95,6 +97,19 @@ export type ReportProjection =
     }
   | { readonly kind: 'unverified' | 'incomplete' };
 
+function formatSourceScopeLabel(
+  entries: readonly { readonly vacancy: IngestedVacancy }[],
+): string {
+  const sources = new Set(entries.map((e) => e.vacancy.identity.source));
+  if (sources.has('himalayas') && sources.has('jobicy')) {
+    return 'Jobicy + Himalayas';
+  }
+  if (sources.has('himalayas')) {
+    return 'Himalayas';
+  }
+  return 'Jobicy';
+}
+
 export function admittedReportSize(
   view: Extract<PrivateReportSourceView, { kind: 'complete' }>,
   input: { profile: CandidateProfileV1; runId: string; createdAtMs: number },
@@ -107,13 +122,13 @@ export function admittedReportSize(
       confirmedProfileFacts: [],
     }),
   );
+  const sourceLabel = formatSourceScopeLabel(entries);
   const unranked = projectPrivateReport({
     ...input,
     view: {
       kind: 'complete',
       generation: view.generation,
-      scope:
-        'Private Jobicy test. Ranking is advisory and formally unqualified.',
+      scope: `Private ${sourceLabel} test. Ranking is advisory and formally unqualified.`,
       entries,
       omitted: 0,
     },
@@ -215,7 +230,11 @@ function escapeCell(value: string | null | undefined, fallback = '—') {
   return raw.slice(0, 120);
 }
 
-function entryMarkdown(entry: ReportEntry, verdict?: VacancyVerdict) {
+function entryMarkdown(
+  entry: ReportEntry,
+  verdict?: VacancyVerdict,
+  alsoSeen?: readonly SourceKey[],
+) {
   const { vacancy, rank, confirmedProfileFacts } = entry;
   const { content, origin, identity } = vacancy;
   const {
@@ -289,6 +308,9 @@ function entryMarkdown(entry: ReportEntry, verdict?: VacancyVerdict) {
     field('Title', content.title),
     field('Employer', content.employerName),
     field('Source', origin.sourceName),
+    alsoSeen && alsoSeen.length > 0
+      ? field('Also seen on', alsoSeen.join(', '))
+      : '',
     field(
       'Source listing',
       sourceUrl.success ? sourceUrl.data : null,
@@ -366,15 +388,16 @@ function summaryTable(
     return 'No vacancies in `APPLY` or `MAYBE`.';
   }
   const header = [
-    '| # | Status | Score | Title | Company | Location | Model Note / Excerpt | Link |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| # | Status | Score | Source | Title | Company | Location | Model Note / Excerpt | Link |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   const lines = rows.map(({ entry, verdict }, index) => {
-    const { content } = entry.vacancy;
+    const { content, origin } = entry.vacancy;
     const score =
       entry.rank.kind === 'unranked'
         ? '—'
         : entry.rank.accepted.priority.toFixed(1);
+    const source = escapeCell(origin.sourceName, entry.vacancy.identity.source);
     const title = escapeCell(content.title, 'Untitled');
     const company = escapeCell(content.employerName, 'Unknown');
     const location = escapeCell(content.locationText, 'Unknown');
@@ -383,38 +406,46 @@ function summaryTable(
         ? entry.rank.selectedExcerpt
         : verdict.reason;
     const note = escapeCell(excerpt);
-    return `| ${index + 1} | ${verdict.verdict} | ${score} | ${title} | ${company} | ${location} | ${note} | [Card](#${anchor(entry.vacancy)}) |`;
+    return `| ${index + 1} | ${verdict.verdict} | ${score} | ${source} | ${title} | ${company} | ${location} | ${note} | [Card](#${anchor(entry.vacancy)}) |`;
   });
   return [...header, ...lines].join('\n');
 }
 
 function skipSection(
   rows: readonly { entry: ReportEntry; verdict: VacancyVerdict }[],
+  alsoSeenOn: ReadonlyMap<string, readonly SourceKey[]>,
 ) {
   if (rows.length === 0) {
     return '<a id="skipped-vacancies"></a>\n\n## SKIP (0)\n\nNo skipped vacancies.';
   }
   const header = [
-    '| # | Score | Title | Company | Location | Reason | Link |',
-    '| --- | --- | --- | --- | --- | --- | --- |',
+    '| # | Score | Source | Title | Company | Location | Reason | Link |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   const lines = rows.map(({ entry, verdict }, index) => {
-    const { content } = entry.vacancy;
+    const { content, origin } = entry.vacancy;
     const score =
       entry.rank.kind === 'unranked'
         ? '—'
         : entry.rank.accepted.priority.toFixed(1);
+    const source = escapeCell(origin.sourceName, entry.vacancy.identity.source);
     const title = escapeCell(content.title, 'Untitled');
     const company = escapeCell(content.employerName, 'Unknown');
     const location = escapeCell(content.locationText, 'Unknown');
     const reason = escapeCell(verdict.reason);
-    return `| ${index + 1} | ${score} | ${title} | ${company} | ${location} | ${reason} | [Card](#${anchor(entry.vacancy)}) |`;
+    return `| ${index + 1} | ${score} | ${source} | ${title} | ${company} | ${location} | ${reason} | [Card](#${anchor(entry.vacancy)}) |`;
   });
   return [
     '<a id="skipped-vacancies"></a>',
     `<details><summary>SKIP (${rows.length}) — click to expand</summary>`,
     [...header, ...lines].join('\n'),
-    ...rows.map(({ entry, verdict }) => entryMarkdown(entry, verdict)),
+    ...rows.map(({ entry, verdict }) =>
+      entryMarkdown(
+        entry,
+        verdict,
+        alsoSeenOn.get(entry.vacancy.identity.recordId),
+      ),
+    ),
     '</details>',
   ].join('\n\n');
 }
@@ -423,6 +454,7 @@ function section(
   title: string,
   id: string,
   rows: readonly { entry: ReportEntry; verdict?: VacancyVerdict }[],
+  alsoSeenOn: ReadonlyMap<string, readonly SourceKey[]>,
 ) {
   const links = rows.map(({ entry, verdict }) => {
     const prefix = verdict ? `${verdict.verdict} — ` : '';
@@ -432,7 +464,13 @@ function section(
     `<a id="${id}"></a>`,
     `## ${title}`,
     links.join('\n') || 'No vacancies in this section.',
-    ...rows.map(({ entry, verdict }) => entryMarkdown(entry, verdict)),
+    ...rows.map(({ entry, verdict }) =>
+      entryMarkdown(
+        entry,
+        verdict,
+        alsoSeenOn.get(entry.vacancy.identity.recordId),
+      ),
+    ),
   ].join('\n\n');
 }
 
@@ -463,11 +501,37 @@ export function projectPrivateReport(input: {
     }
     unique.set(id, entry);
   }
+  const deduplicated = deduplicateByVacancy([...unique.values()], {
+    isPreferred(candidate, existing) {
+      const candidateRanked = candidate.rank.kind !== 'unranked';
+      const existingRanked = existing.rank.kind !== 'unranked';
+      if (candidateRanked !== existingRanked) {
+        return candidateRanked;
+      }
+      const candidatePrio =
+        candidate.rank.kind === 'unranked'
+          ? -1
+          : candidate.rank.accepted.priority;
+      const existingPrio =
+        existing.rank.kind === 'unranked'
+          ? -1
+          : existing.rank.accepted.priority;
+      if (candidatePrio !== existingPrio) {
+        return candidatePrio > existingPrio;
+      }
+      return (
+        (candidate.vacancy.content.description.text?.length ?? 0) >
+        (existing.vacancy.content.description.text?.length ?? 0)
+      );
+    },
+  });
+  const sourceCounts = { jobicy: 0, himalayas: 0 };
   const ranked: ReportEntry[] = [];
   const unranked: ReportEntry[] = [];
   let held = 0;
   let unavailable = 0;
-  for (const entry of unique.values()) {
+  for (const entry of deduplicated.items) {
+    sourceCounts[entry.vacancy.identity.source] += 1;
     if (entry.display === 'held') {
       held++;
     } else if (entry.display === 'unavailable') {
@@ -523,15 +587,26 @@ export function projectPrivateReport(input: {
     '<a id="run-summary"></a>',
     '## Итоги прогона',
     `**APPLY: ${applyRows.length} | MAYBE: ${maybeRows.length} | SKIP: ${skipRows.length} | Unranked: ${unranked.length}**`,
+    `**Sources:** Jobicy: ${sourceCounts.jobicy} | Himalayas: ${sourceCounts.himalayas} | Deduplicated: ${deduplicated.removedCount}`,
     `**Created (UTC):** ${new Date(createdAtMs).toISOString()}`,
     field('Run ID', runId),
     field('Coverage scope', view.scope),
     `- Ranked: ${ranked.length}\n- Unranked: ${unranked.length}\n- Held: ${held}\n- Unavailable: ${unavailable}\n- Omitted: ${view.omitted}`,
     summaryTable(summaryRows),
     '[APPLY & MAYBE](#ranked-vacancies) · [Unranked vacancies](#unranked-vacancies) · [SKIP](#skipped-vacancies)',
-    section('APPLY & MAYBE vacancies', 'ranked-vacancies', summaryRows),
-    section('Unranked vacancies', 'unranked-vacancies', unrankedRows),
-    skipSection(skipRows),
+    section(
+      'APPLY & MAYBE vacancies',
+      'ranked-vacancies',
+      summaryRows,
+      deduplicated.alsoSeenOn,
+    ),
+    section(
+      'Unranked vacancies',
+      'unranked-vacancies',
+      unrankedRows,
+      deduplicated.alsoSeenOn,
+    ),
+    skipSection(skipRows, deduplicated.alsoSeenOn),
     '',
   ].join('\n\n');
   return {
@@ -659,6 +734,7 @@ export async function projectPrivateReportFromSource(
     }
     entries.push({ vacancy, display, rank, confirmedProfileFacts });
   }
+  const sourceLabel = formatSourceScopeLabel(entries);
   return projectPrivateReport({
     ...input,
     view: {
@@ -666,8 +742,8 @@ export async function projectPrivateReportFromSource(
       generation: view.generation,
       entries,
       scope: input.advisory
-        ? 'Private Jobicy test. Ranking is advisory and formally unqualified.'
-        : 'Durable admitted Jobicy fixture view',
+        ? `Private ${sourceLabel} test. Ranking is advisory and formally unqualified.`
+        : `Durable admitted ${sourceLabel} fixture view`,
       omitted: 0,
     },
   });

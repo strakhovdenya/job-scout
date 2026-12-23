@@ -68,7 +68,6 @@ export function createObservationOperations(
       sequence = ingestionCountSchema.parse(input.sequence);
       fetched = fetchedDeltaSchema.parse(input.fetchedDelta);
       if (
-        input.source !== 'jobicy' ||
         !Array.isArray(input.observations) ||
         input.observations.length > 20 ||
         (input.observations.length > 0 &&
@@ -80,7 +79,7 @@ export function createObservationOperations(
       for (const raw of input.observations) {
         const item = vacancyObservationSchema.parse(raw);
         if (
-          item.identity.source !== 'jobicy' ||
+          item.identity.source !== input.source ||
           item.origin.runId !== runId ||
           ids.has(item.identity.recordId)
         ) {
@@ -100,10 +99,11 @@ export function createObservationOperations(
       invalidItems,
       repeatItems,
     } = fetched;
+    const sourceKey = input.source;
     const fingerprint = fingerprintStep(
       lease,
       runId,
-      'jobicy',
+      sourceKey,
       sequence,
       'commit_observations',
       [
@@ -144,6 +144,7 @@ export function createObservationOperations(
           tx,
           docs,
           control,
+          sourceKey,
         );
         const now = storage.now();
         sourceGate(source, run, 'feed', now);
@@ -232,7 +233,10 @@ export function createObservationOperations(
           tx.put(sourceRef, { ...source, retainedCount: retained });
           tx.put(docs.control, {
             ...control,
-            retainedCounts: { ...control.retainedCounts, jobicy: retained },
+            retainedCounts: {
+              ...control.retainedCounts,
+              [sourceKey]: retained,
+            },
           });
         }
         for (const { ref, record } of writes) {

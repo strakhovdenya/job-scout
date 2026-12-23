@@ -108,6 +108,50 @@ export const jobicyFiltersSchema = z.strictObject({
   industry: z.literal('engineering'),
 });
 
+export const himalayasBudgetsSchema = z
+  .strictObject({
+    maxPages: positiveInt.max(10),
+    maxRecords: positiveInt.max(200),
+    maxFeedAttempts: positiveInt.max(20),
+    maxStatusAttempts: z.literal(0),
+    maxAttempts: positiveInt.max(20),
+    maxFeedBodyBytes: positiveInt.max(4 * MEBIBYTE),
+    maxStatusBodyBytes: z.literal(0),
+    maxFeedBytes: positiveInt.max(16 * MEBIBYTE),
+    maxStatusBytes: z.literal(0),
+    maxBytes: positiveInt.max(16 * MEBIBYTE),
+    maxElapsedMs: positiveInt.max(210_000),
+    feedElapsedMs: positiveInt.max(90_000),
+    attemptTimeoutMs: positiveInt.max(30_000),
+    minRequestSpacingMs: positiveInt.min(1_000),
+    maxRetainedRecords: positiveInt.max(2_800),
+    confirmationIntervalMs: positiveInt.max(86_400_000),
+    maxRetries: z.literal(1),
+  })
+  .refine(
+    (budget) =>
+      budget.feedElapsedMs <= budget.maxElapsedMs &&
+      budget.maxFeedAttempts <= budget.maxAttempts &&
+      budget.maxFeedBodyBytes <= budget.maxFeedBytes &&
+      budget.maxFeedBytes <= budget.maxBytes,
+    'Inconsistent Himalayas budgets',
+  );
+
+export const himalayasFiltersSchema = z.strictObject({
+  count: z.literal(20),
+  q: nonblankText(100),
+  country: z.string().regex(/^[A-Z]{2}$/u),
+  sort: z.enum([
+    'relevant',
+    'recent',
+    'salaryAsc',
+    'salaryDesc',
+    'nameAToZ',
+    'nameZToA',
+    'jobs',
+  ]),
+});
+
 export const sourceSettingsSchema = z.discriminatedUnion('source', [
   z
     .strictObject({
@@ -119,6 +163,23 @@ export const sourceSettingsSchema = z.discriminatedUnion('source', [
       statusEndpoint: z.literal('https://jobicy.com/api/jobs/status'),
       filters: jobicyFiltersSchema,
       budgets: jobicyBudgetsSchema,
+    })
+    .refine(
+      ({ source, policy }) => policy === null || policy.source === source,
+      {
+        path: ['policy', 'source'],
+        error: 'Policy must match the configured source',
+      },
+    ),
+  z
+    .strictObject({
+      source: z.literal('himalayas'),
+      enabled: z.boolean(),
+      policy: sourcePolicySchema.nullable(),
+      hostname: z.literal('himalayas.app'),
+      feedEndpoint: z.literal('https://himalayas.app/jobs/api/search'),
+      filters: himalayasFiltersSchema,
+      budgets: himalayasBudgetsSchema,
     })
     .refine(
       ({ source, policy }) => policy === null || policy.source === source,

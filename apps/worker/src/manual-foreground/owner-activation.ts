@@ -20,6 +20,7 @@ const activationSchema = z.strictObject({
   dataHandling: reference,
   quotaContinuity: reference,
   credentialReference: reference,
+  himalayasSourcePermission: reference.optional(),
 });
 
 const bounds = z.object({
@@ -41,7 +42,7 @@ const approvalSchema = route.extend({
   sessionId: z.uuid(),
 });
 const permissionSchema = bounds.extend({
-  source: z.literal('jobicy'),
+  source: z.enum(['jobicy', 'himalayas']),
   revision: reference,
   operations: z
     .array(z.enum(['collect', 'status', 'store', 'display', 'ai']))

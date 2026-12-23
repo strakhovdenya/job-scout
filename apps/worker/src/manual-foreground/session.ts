@@ -24,6 +24,7 @@ import {
   isVerifiedFixtureTarget,
   isVerifiedOwnerFirstTestTarget,
 } from '../ingestion/run.ts';
+import { deduplicateByVacancy } from '../screening/deduplication.ts';
 import { runDirectRanking } from '../screening/direct-ranking.ts';
 import { loadScreeningRuntimeSettings } from '../screening/runtime-settings.ts';
 import {
@@ -199,6 +200,24 @@ export async function runForeground(
   if (settings.kind !== 'fixture_ready' || settings.snapshot.policy === null) {
     return result('refused', 'none', { reasonCode: 'invalid_config' });
   }
+  const himalayasResolved = input.himalayasSettings
+    ? resolveSourceSettings({
+        runtime: target,
+        source: 'himalayas',
+        settings: {
+          ...input.himalayasSettings,
+          policy: input.himalayasSettings.policy && {
+            ...input.himalayasSettings.policy,
+            ai: 'blocked',
+          },
+          budgets: {
+            ...input.himalayasSettings.budgets,
+            maxRetainedRecords: limits.records,
+          },
+        },
+        now: new Date(utc).toISOString(),
+      })
+    : null;
   let owner: Awaited<ReturnType<typeof admitOwnerActivation>> = null;
   try {
     if (!(await verifyPrivateDirectory(privateRoot))) {
@@ -421,6 +440,41 @@ export async function runForeground(
         reasonCode: 'cleanup_unverified',
       });
     }
+    if (
+      himalayasResolved?.kind === 'fixture_ready' &&
+      !interrupted() &&
+      effects.now() < workEnd
+    ) {
+      const himalayasCollected = await collectForeground(
+        db,
+        {
+          ...modeTarget,
+          datasetId,
+          settings: himalayasResolved,
+          signal: effects.signal,
+          deadlineMs: workEnd,
+          recordLimit: limits.records,
+          cleanDerivatives: (request) => source.cleanDerivatives(request),
+        },
+        owner ? authorizedSourceEffects(owner, effects) : effects,
+      );
+      if (himalayasCollected.kind === 'completed') {
+        const hRun = himalayasCollected.run.sources[0];
+        coverage.observed += Math.max(
+          0,
+          (hRun?.validatedFeedObservations ?? 0) - (hRun?.repeatItems ?? 0),
+        );
+        if (process.env.JOBSCOUT_TRACE === '1') {
+          console.error(
+            `[trace ${new Date().toISOString()}] himalayas.collected outcome=${hRun?.collectionOutcome ?? 'unknown'} obs=${hRun?.validatedFeedObservations ?? 0} new=${hRun?.newRecords ?? 0} stops=${hRun?.stopCodes.join(',') ?? ''}`,
+          );
+        }
+      } else if (process.env.JOBSCOUT_TRACE === '1') {
+        console.error(
+          `[trace ${new Date().toISOString()}] himalayas.failed kind=${himalayasCollected.kind} reason=${himalayasCollected.reason}`,
+        );
+      }
+    }
     const initial = await source.readPrivateReportView(access);
     if (initial.kind !== 'complete') {
       return result('withheld', 'withheld', {
@@ -443,6 +497,8 @@ export async function runForeground(
       ({ authority }) => authority?.state === 'unavailable',
     ).length;
 
+    let directQuotaDeferred = false;
+    let directAllPermanentUnranked = false;
     let remaining: { reads: number; writes: number; deletes: number } =
       access.remaining;
     const ownerAuthorization = owner;
@@ -467,6 +523,7 @@ export async function runForeground(
       const ownerSend = effects.sendDecisions;
       const sendEffect = ownerSend ? { send: ownerSend } : {};
       const directStore = createDirectRankStoreForTarget(db, screeningTarget);
+      const deduplicated = deduplicateByVacancy(initial.candidates);
       const direct = await runDirectRanking(
         {
           datasetId,
@@ -474,7 +531,7 @@ export async function runForeground(
             ownerAuthorization.aiAuthority?.allowance.scopeId ??
             'direct-' + datasetId,
           profile,
-          candidates: initial.candidates,
+          candidates: deduplicated.items,
           meterBinding,
           modelProfile: {
             model: meterBinding.model,
@@ -526,6 +583,24 @@ export async function runForeground(
         ({ reused }) => !reused,
       ).length;
       coverage.reused = direct.ranked.filter(({ reused }) => reused).length;
+      directQuotaDeferred = direct.unranked.some(
+        ({ reason }) =>
+          reason === 'quota_cooldown' || reason === 'command_deadline_exceeded',
+      );
+      directAllPermanentUnranked =
+        direct.unranked.length > 0 && !directQuotaDeferred;
+      if (process.env.JOBSCOUT_TRACE === '1' && direct.unranked.length > 0) {
+        const counts = new Map<string, number>();
+        for (const item of direct.unranked) {
+          counts.set(item.reason, (counts.get(item.reason) ?? 0) + 1);
+        }
+        const summary = [...counts.entries()]
+          .map(([reason, count]) => `${reason}=${count}`)
+          .join(',');
+        console.error(
+          `[trace ${new Date().toISOString()}] direct.unranked ${summary}`,
+        );
+      }
     } else if (!input.collectionOnly && limits.requests > 0) {
       const fixtureTransport = effects.offlineTransport;
       const ownerTransport = effects.lookupDecisions;
@@ -802,7 +877,10 @@ export async function runForeground(
         reasonCode: 'cleanup_unverified',
       });
     }
-    const isDeferred = coverage.unranked > 0 && !input.collectionOnly;
+    const isDeferred =
+      coverage.unranked > 0 &&
+      !input.collectionOnly &&
+      !directAllPermanentUnranked;
     let deferredDiagnostics: ForegroundDiagnostics | undefined;
     if (isDeferred) {
       const storageUsed = Math.max(0, access.remaining.reads - remaining.reads);

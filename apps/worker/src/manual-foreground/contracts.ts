@@ -18,6 +18,13 @@ export interface ForegroundInput {
         })
       | null;
   };
+  readonly himalayasSettings?: Omit<SettingsFor<'himalayas'>, 'policy'> & {
+    readonly policy:
+      | (Omit<SourcePolicy, 'ai'> & {
+          readonly ai: SourcePolicy['ai'] | 'allowed';
+        })
+      | null;
+  };
   readonly profilePath: string;
   readonly store?: {
     readonly hubUrl: string;
@@ -42,6 +49,7 @@ export interface ForegroundInput {
     readonly dataHandling: string;
     readonly quotaContinuity: string;
     readonly credentialReference: string;
+    readonly himalayasSourcePermission?: string;
   };
 }
 

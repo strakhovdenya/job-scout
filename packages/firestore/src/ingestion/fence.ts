@@ -188,11 +188,12 @@ export function createLeaseOperations(
             ? null
             : readRun(await tx.get(activeRef), control.datasetId);
         const oldLease = currentFence(control);
-        const sourceRef = docs.source('jobicy');
+        const activeSource = active?.sources[0]?.source ?? 'jobicy';
+        const sourceRef = docs.source(activeSource);
         const source =
           active === null
             ? null
-            : readSource(await tx.get(sourceRef), 'jobicy');
+            : readSource(await tx.get(sourceRef), activeSource);
         const now = storage.now();
         if (oldLease !== null && now < oldLease.expiresAt) {
           throw new IngestionRepositoryError('overlap');

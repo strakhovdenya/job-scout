@@ -139,9 +139,7 @@ export function createSourceRankingRepository(
     target.committedJobicyStatus,
   );
   const { ingestion, authorityRef } = records;
-  const retainedJobicy = ingestion.vacancies
-    .where('source', '==', 'jobicy')
-    .orderBy(FieldPath.documentId());
+  const retainedVacancies = ingestion.vacancies.orderBy(FieldPath.documentId());
   return {
     async readPrivateReportView(input): Promise<PrivateReportSourceView> {
       const { limit, remaining, deadlineMs, purpose } = input;
@@ -164,58 +162,77 @@ export function createSourceRankingRepository(
           db.runTransaction(
             async (tx): Promise<PrivateReportSourceView> => {
               const control = readControl(await tx.get(ingestion.control));
-              const source = readSource(
-                await tx.get(ingestion.source('jobicy')),
-                'jobicy',
+              const [jobicySnap, himalayasSnap] = await tx.getAll(
+                ingestion.source('jobicy'),
+                ingestion.source('himalayas'),
               );
+              const jobicySource = jobicySnap
+                ? readSource(jobicySnap, 'jobicy')
+                : null;
+              const himalayasSource = himalayasSnap
+                ? readSource(himalayasSnap, 'himalayas')
+                : null;
+              const sourcesByKey = {
+                jobicy: jobicySource,
+                himalayas: himalayasSource,
+              };
+              const anySource = jobicySource ?? himalayasSource;
               if (
                 !admission &&
                 (control?.cleanup.kind !== 'clear' ||
                   (target.committedJobicyStatus &&
-                    (source?.statusApplication.recoveryRequired ||
-                      source?.statusApplication.batch !== null)))
+                    (jobicySource?.statusApplication.recoveryRequired ||
+                      jobicySource?.statusApplication.batch !== null)))
               ) {
                 return { kind: 'unverified' };
               }
               if (control && control.datasetId !== datasetId) {
                 return { kind: 'unverified' };
               }
-              const retainedCount = control?.retainedCounts.jobicy ?? 0;
+              const retainedJobicyCount = control?.retainedCounts.jobicy ?? 0;
+              const retainedHimalayasCount =
+                control?.retainedCounts.himalayas ?? 0;
+              const retainedCount =
+                retainedJobicyCount + retainedHimalayasCount;
               if (
-                (source?.retainedCount ?? 0) !== retainedCount ||
-                (!control && source)
+                (jobicySource?.retainedCount ?? 0) !== retainedJobicyCount ||
+                (himalayasSource?.retainedCount ?? 0) !==
+                  retainedHimalayasCount ||
+                (!control && anySource)
               ) {
                 return { kind: 'unverified' };
               }
               if (retainedCount > limit || !open()) {
                 return { kind: 'incomplete' };
               }
-              const page = await tx.get(retainedJobicy.limit(limit + 1));
+              const page = await tx.get(retainedVacancies.limit(limit + 1));
               if (page.size > limit) {
                 return { kind: 'incomplete' };
               }
               if (page.size !== retainedCount) {
                 return { kind: 'unverified' };
               }
-              if (admission && !source) {
+              if (admission && !anySource) {
                 return {
                   kind: 'complete',
                   generation: snapshot,
                   candidates: [],
                 };
               }
-              if (!source) {
+              if (!anySource) {
                 return { kind: 'unverified' };
               }
               if (reconciliation) {
                 const policy = target.committedJobicyStatus;
                 if (
                   !policy ||
+                  !jobicySource ||
                   controls.utcNow() >= policy.validUntilMs ||
-                  source.lastPolicyFingerprint !== policy.policyFingerprint ||
-                  source.blockedReason !== null ||
-                  source.suspensionReason !== null ||
-                  source.retryReceiptUncertain !== null
+                  jobicySource.lastPolicyFingerprint !==
+                    policy.policyFingerprint ||
+                  jobicySource.blockedReason !== null ||
+                  jobicySource.suspensionReason !== null ||
+                  jobicySource.retryReceiptUncertain !== null
                 ) {
                   return { kind: 'unverified' };
                 }
@@ -244,7 +261,12 @@ export function createSourceRankingRepository(
                   candidates: [],
                 };
               }
-              const health = publicHealth(source);
+              const healthByKey = {
+                jobicy: jobicySource ? publicHealth(jobicySource) : null,
+                himalayas: himalayasSource
+                  ? publicHealth(himalayasSource)
+                  : null,
+              };
               const evidence = [];
               const inventoryDocs =
                 admission || page.empty
@@ -260,10 +282,16 @@ export function createSourceRankingRepository(
                 if (vacancy?.identity.recordId !== doc.id) {
                   return { kind: 'unverified' };
                 }
+                const itemSource = sourcesByKey[vacancy.identity.source];
+                const itemHealth = healthByKey[vacancy.identity.source];
+                if (!itemSource || !itemHealth) {
+                  return { kind: 'unverified' };
+                }
                 if (admission) {
                   // Sizing reserves space for retained rows that status may confirm.
                   evidence.push({
                     vacancy,
+                    health: itemHealth,
                     authority: null,
                     rankInventory: null,
                     hadAcceptedRank: false,
@@ -273,7 +301,7 @@ export function createSourceRankingRepository(
                 const authority = await records.readEvidence(
                   tx,
                   vacancy,
-                  source.lastPolicyFingerprint,
+                  itemSource.lastPolicyFingerprint,
                   controls.utcNow(),
                 );
                 const inventoryDoc = inventoryDocs[index];
@@ -291,6 +319,7 @@ export function createSourceRankingRepository(
                 }
                 evidence.push({
                   vacancy,
+                  health: itemHealth,
                   authority,
                   rankInventory:
                     inventory === null ? null : hashIngestionJson(inventory),
@@ -305,7 +334,7 @@ export function createSourceRankingRepository(
               }
               const utc = controls.utcNow();
               const candidates = evidence.map((candidate) => {
-                const { vacancy, authority } = candidate;
+                const { vacancy, authority, health } = candidate;
                 const state = authority?.state;
                 let display: 'permitted' | 'held' | 'unavailable' = 'held';
                 if (admission && utc < sourceRankingRetention(vacancy)) {
@@ -338,17 +367,17 @@ export function createSourceRankingRepository(
                       namespace,
                       snapshot,
                       datasetId,
-                      source.lastPolicyFingerprint,
-                      health,
+                      jobicySource?.lastPolicyFingerprint ?? null,
+                      himalayasSource?.lastPolicyFingerprint ?? null,
+                      healthByKey.jobicy,
+                      healthByKey.himalayas,
                       candidates.map((candidate) =>
                         hashIngestionJson(candidate),
                       ),
                     ]),
                 candidates: candidates.map(
-                  ({ rankInventory: _rankInventory, ...candidate }) => ({
-                    ...candidate,
-                    health,
-                  }),
+                  ({ rankInventory: _rankInventory, ...candidate }) =>
+                    candidate,
                 ),
               };
             },
@@ -377,23 +406,33 @@ export function createSourceRankingRepository(
       ) {
         return { candidates: [], continuation, omitted: true };
       }
-      const query = retainedJobicy;
+      const query = retainedVacancies;
       const slice = await storage.operations.bounded(input.deadlineMs, () =>
         db.runTransaction(
           async (tx) => {
             const control = readControl(await tx.get(ingestion.control));
-            const source = readSource(
-              await tx.get(ingestion.source('jobicy')),
-              'jobicy',
+            const [jobicySnap, himalayasSnap] = await tx.getAll(
+              ingestion.source('jobicy'),
+              ingestion.source('himalayas'),
             );
+            const sourcesByKey = {
+              jobicy: jobicySnap ? readSource(jobicySnap, 'jobicy') : null,
+              himalayas: himalayasSnap
+                ? readSource(himalayasSnap, 'himalayas')
+                : null,
+            };
+            const anySource = sourcesByKey.jobicy ?? sourcesByKey.himalayas;
             if (
               control?.datasetId !== datasetId ||
               control.cleanup.kind !== 'clear' ||
-              !source
+              !anySource
             ) {
               return { candidates: [], continuation: null };
             }
-            if (control.retainedCounts.jobicy > sourceRankingLimit) {
+            if (
+              control.retainedCounts.jobicy + control.retainedCounts.himalayas >
+              sourceRankingLimit
+            ) {
               return { candidates: [], continuation: null, omitted: true };
             }
             const page = await tx.get(
@@ -402,7 +441,6 @@ export function createSourceRankingRepository(
               ),
             );
             const candidates: SourceRankingCandidate[] = [];
-            const health = publicHealth(source);
             for (const doc of page.docs.slice(0, limit)) {
               if (!open()) {
                 return {
@@ -414,13 +452,21 @@ export function createSourceRankingRepository(
               }
               const vacancy = readVacancy(doc);
               if (vacancy) {
+                const source = sourcesByKey[vacancy.identity.source];
+                if (!source) {
+                  continue;
+                }
                 const authority = await records.readEvidence(
                   tx,
                   vacancy,
                   source.lastPolicyFingerprint,
                   controls.utcNow(),
                 );
-                candidates.push({ vacancy, health, authority });
+                candidates.push({
+                  vacancy,
+                  health: publicHealth(source),
+                  authority,
+                });
               }
             }
             return {
@@ -457,9 +503,10 @@ export function createSourceRankingRepository(
           const vacancy = readVacancy(
             await tx.get(ingestion.vacancies.doc(id)),
           );
+          const sourceKey = authority.member.identity.source;
           const source = readSource(
-            await tx.get(ingestion.source('jobicy')),
-            'jobicy',
+            await tx.get(ingestion.source(sourceKey)),
+            sourceKey,
           );
           const previous = documentValue(
             await tx.get(ref),
