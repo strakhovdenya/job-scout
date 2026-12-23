@@ -14,6 +14,7 @@ describe('loadScreeningRuntimeSettings', () => {
 
   it('parses valid cloud environment variables and enables trace', () => {
     const settings = loadScreeningRuntimeSettings({
+      JOBSCOUT_DIRECT_RANKING: '0',
       JOBSCOUT_SCREENING_MAX_CONCURRENCY: '2',
       JOBSCOUT_SCREENING_RPM: '30',
       JOBSCOUT_SCREENING_TPM: '500000',
@@ -24,6 +25,7 @@ describe('loadScreeningRuntimeSettings', () => {
     });
 
     expect(settings).toEqual({
+      directRanking: false,
       maxConcurrency: 2,
       rpm: 30,
       tpm: 500_000,
@@ -46,6 +48,7 @@ describe('loadScreeningRuntimeSettings', () => {
     });
 
     expect(settings).toEqual({
+      directRanking: true,
       maxConcurrency: screeningLimits.maxConcurrency,
       rpm: 1,
       tpm: defaultScreeningRuntimeSettings.tpm,

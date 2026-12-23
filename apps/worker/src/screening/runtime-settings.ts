@@ -2,6 +2,7 @@ import { screeningLimits } from '@job-scout/core';
 import { z } from 'zod';
 
 export interface ScreeningRuntimeSettings {
+  readonly directRanking: boolean;
   readonly maxConcurrency: number;
   readonly rpm: number;
   readonly tpm: number;
@@ -13,6 +14,7 @@ export interface ScreeningRuntimeSettings {
 
 export const defaultScreeningRuntimeSettings: ScreeningRuntimeSettings =
   Object.freeze({
+    directRanking: true,
     maxConcurrency: screeningLimits.maxConcurrency,
     rpm: 10,
     tpm: 250_000,
@@ -40,6 +42,11 @@ function boundedInt(min: number, max: number, fallback: number) {
 }
 
 const envSchema = z.object({
+  JOBSCOUT_DIRECT_RANKING: z
+    .string()
+    .trim()
+    .optional()
+    .transform((raw) => raw !== '0' && raw !== 'false'),
   JOBSCOUT_SCREENING_MAX_CONCURRENCY: boundedInt(
     1,
     screeningLimits.maxConcurrency,
@@ -83,6 +90,7 @@ export function loadScreeningRuntimeSettings(
 ): ScreeningRuntimeSettings {
   const parsed = envSchema.parse(env);
   const base: ScreeningRuntimeSettings = {
+    directRanking: parsed.JOBSCOUT_DIRECT_RANKING,
     maxConcurrency: parsed.JOBSCOUT_SCREENING_MAX_CONCURRENCY,
     rpm: parsed.JOBSCOUT_SCREENING_RPM,
     tpm: parsed.JOBSCOUT_SCREENING_TPM,
@@ -106,6 +114,7 @@ export function loadScreeningRuntimeSettings(
     return Math.min(max, Math.max(min, Math.floor(value)));
   };
   return {
+    directRanking: overrides.directRanking ?? base.directRanking,
     maxConcurrency: clamp(
       overrides.maxConcurrency,
       1,

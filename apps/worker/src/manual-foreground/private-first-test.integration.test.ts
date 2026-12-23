@@ -37,6 +37,7 @@ it('authorizes private Decisions work without Q and preserves debits through two
   const fixture = await foregroundFixture(vacancies(2));
   const emulator = await persistentFixture();
   vi.stubEnv('FIRESTORE_EMULATOR_HOST', '127.0.0.1:8083');
+  vi.stubEnv('JOBSCOUT_DIRECT_RANKING', '0');
   onTestFinished(() => {
     vi.unstubAllEnvs();
   });

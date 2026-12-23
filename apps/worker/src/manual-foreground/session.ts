@@ -25,6 +25,7 @@ import {
   isVerifiedOwnerFirstTestTarget,
 } from '../ingestion/run.ts';
 import { runDirectRanking } from '../screening/direct-ranking.ts';
+import { loadScreeningRuntimeSettings } from '../screening/runtime-settings.ts';
 import {
   admittedReportSize,
   projectPrivateReportFromSource,
@@ -450,9 +451,9 @@ export async function runForeground(
       { length: active.commandCount },
       (_, index) => ownership.commandId(index),
     );
-    const useDirectRanking =
-      process.env.JOBSCOUT_DIRECT_RANKING === '1' ||
-      process.env.JOBSCOUT_DIRECT_RANKING === 'true';
+    const useDirectRanking = loadScreeningRuntimeSettings(
+      process.env,
+    ).directRanking;
     if (
       useDirectRanking &&
       !input.collectionOnly &&
