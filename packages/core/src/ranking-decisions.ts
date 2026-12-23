@@ -40,7 +40,7 @@ export const rankingDecisionsPins = Object.freeze({
   projection: 'ranking-decisions-input-v1',
   template: 'ranking-decision-2-variant-b-v1',
   templateSha256:
-    '6c558301c73bbfbb7ca14fa6bdbf8ba33dcfb73311f693cfa79bc9054873b030',
+    '591e1a11c03e974a5cf60b63cd29afe27adc821c8742aacca41bb29352804759',
   serializer: 'ranking-decisions-json-v1',
   verifier: 'ranking-decisions-verifier-v1',
   compatibility: 'ranking-decisions-compatibility-v1',
