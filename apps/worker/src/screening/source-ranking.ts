@@ -49,6 +49,7 @@ export interface SourceRankingCommand extends SourceRankingAccess {
   readonly cleanupContinuation?: string | null;
   readonly authorityCleanupContinuation?: string | null;
   readonly existingRankIds?: ReadonlySet<string>;
+  readonly maxConcurrency?: number;
 }
 
 export type SourceRankingEffects = Pick<
@@ -464,10 +465,28 @@ export async function runSourceRanking(
       screeningLimits.commandCloseReserveMs,
   );
   const state = { interrupted: false };
+  const allowConcurrency =
+    command.maxConcurrency !== undefined
+      ? command.maxConcurrency > 1
+      : !command.existingRankIds;
+  const workerCount =
+    lease && allowConcurrency
+      ? Math.min(
+          screeningLimits.maxConcurrency,
+          Math.max(
+            1,
+            Math.floor(
+              command.maxConcurrency ?? screeningLimits.maxConcurrency,
+            ),
+          ),
+          command.commandLimit.requests,
+          page.candidates.length,
+        )
+      : 1;
   let pacer: RateLimitPacer | null = null;
   if (lease && page.candidates.length > 0) {
     pacer = createRateLimitPacer({
-      maxConcurrency: screeningLimits.maxConcurrency,
+      maxConcurrency: Math.max(1, workerCount),
       rpm: 10,
       tpm: 250_000,
       rpdRemaining: Math.max(
@@ -606,14 +625,6 @@ export async function runSourceRanking(
   }
 
   try {
-    const workerCount =
-      lease && !command.existingRankIds
-        ? Math.min(
-            screeningLimits.maxConcurrency,
-            command.commandLimit.requests,
-            page.candidates.length,
-          )
-        : 1;
     let nextIndex = 0;
     const completed = new Array<boolean>(page.candidates.length).fill(false);
     const outcomes = new Array<SlotOutcome | undefined>(page.candidates.length);

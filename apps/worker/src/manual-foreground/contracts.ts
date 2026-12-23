@@ -33,6 +33,7 @@ export interface ForegroundInput {
     readonly reportEntries: number;
     readonly reportBytes: number;
     readonly requests: number;
+    readonly maxConcurrency?: number;
   };
   readonly activation?: {
     readonly ownerApproval: string;

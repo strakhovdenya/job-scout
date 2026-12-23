@@ -480,3 +480,187 @@ it('paces concurrent Gemini Decision 2 attempts within rate limits and backs off
     ),
   ).toBe(true);
 });
+
+it('honors explicit maxConcurrency even when existingRankIds is provided', async () => {
+  async function measurePeak(maxConcurrency?: number) {
+    const candidates = ['201', '202', '203', '204'].map(candidate);
+    const env = fixture(candidates);
+    let inFlight = 0;
+    let peak = 0;
+
+    const ca = new X509Certificate(Buffer.from(tls.syntheticCaDer, 'base64'));
+    const cert = new X509Certificate(
+      Buffer.from(tls.syntheticServerCertDer, 'base64'),
+    );
+    const key = createPrivateKey({
+      key: Buffer.from(tls.syntheticServerKeyDer, 'base64'),
+      format: 'der',
+      type: 'pkcs8',
+    });
+
+    const server = createServer(
+      {
+        cert: cert.toString(),
+        key: key.export({ format: 'pem', type: 'pkcs8' }),
+      },
+      (request, response) => {
+        request.resume();
+        request.on('end', () => {
+          inFlight += 1;
+          peak = Math.max(peak, inFlight);
+          setTimeout(() => {
+            inFlight -= 1;
+            response.writeHead(200, { 'content-type': 'application/json' });
+            response.end(
+              JSON.stringify({
+                answers: {
+                  'p1-priority-b': {
+                    expectedId: 'p1',
+                    rawScore: 4,
+                    reason: 'strong_fit',
+                  },
+                },
+                usage: { inputTokens: 100, outputTokens: 0 },
+              }),
+            );
+          }, 20);
+        });
+      },
+    );
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const port = (server.address() as AddressInfo).port;
+    const capability = {
+      ...decisionsCapabilitySchema.parse(campaign('explicit-conc').capability),
+      role: 'fixtures' as const,
+      validFromMs: epoch - 1,
+      expiresAtMs: epoch + 48 * hour,
+    };
+
+    try {
+      await runSourceRanking(
+        {
+          datasetId,
+          profile: example.profile,
+          logicalCommandId: 'explicit-conc-command',
+          collectionDeferred: true,
+          itemLimit: candidates.length,
+          commandLimit: limit,
+          deadlineMs: 420_000,
+          remaining: { reads: 100_000, writes: 30_000, deletes: 3_000 },
+          continuation: null,
+          existingRankIds: new Set<string>(),
+          ...(maxConcurrency === undefined ? {} : { maxConcurrency }),
+        },
+        {
+          now: () => env.clock.elapsedMs,
+          utcNow: () => env.clock.utcMs,
+          signal: new AbortController().signal,
+          source: {
+            listCandidates: ({ limit: pageSize, continuation }) => {
+              const after = env.ordered.findIndex(
+                ({ vacancy }) => vacancy.identity.recordId === continuation,
+              );
+              const page = env.ordered.slice(after + 1, after + 1 + pageSize);
+              return Promise.resolve({
+                candidates: page,
+                continuation:
+                  after + 1 + page.length < env.ordered.length
+                    ? (page.at(-1)?.vacancy.identity.recordId ?? continuation)
+                    : null,
+              });
+            },
+            readCurrentAuthority: vi.fn().mockResolvedValue(true),
+            readCurrentRank: vi.fn().mockResolvedValue(null),
+            cleanDerivatives: vi.fn().mockResolvedValue({
+              kind: 'verified',
+              continuation: null,
+            }),
+          },
+          screening: {
+            acquire: vi.fn().mockResolvedValue({
+              kind: 'confirmed',
+              value: {
+                token: 'explicit-conc-owner',
+                generation: 1,
+                logicalCommandId: 'explicit-conc-command',
+                expiresAtMs: 480_000,
+                commandDeadlineMs: 420_000,
+              },
+            }),
+            close: vi.fn().mockResolvedValue({ kind: 'confirmed' }),
+            readAllowance: vi.fn().mockResolvedValue({
+              scopeId: capability.scopeId,
+              generation: capability.ledgerGeneration,
+              nextEligibleAtMs: epoch,
+              meters: [
+                {
+                  id: 'rpm',
+                  unit: 'requests' as const,
+                  remaining: 10,
+                  startsAtMs: epoch - 1,
+                  endsAtMs: epoch + 4 * hour,
+                },
+              ],
+            }),
+            readCase: vi
+              .fn()
+              .mockImplementation((input: { identity: unknown }) =>
+                Promise.resolve({
+                  identity: input.identity,
+                  eligibleAtMs: epoch,
+                  nextEligibleAtMs: null,
+                  participations: [],
+                  accepted: null,
+                }),
+              ),
+            registerWork: vi.fn().mockResolvedValue({
+              kind: 'confirmed',
+              value: { transition: 'registered', workKey: 'a'.repeat(64) },
+            }),
+            claimAndReserve: vi.fn().mockResolvedValue({
+              kind: 'confirmed',
+              value: { attemptId: 'b'.repeat(64), transition: 'reserved' },
+            }),
+            markDispatchAuthorized: vi.fn().mockResolvedValue({
+              kind: 'confirmed',
+              value: {
+                attemptId: 'b'.repeat(64),
+                transition: 'authorized',
+                authorizationUntilMs: 420_000,
+                authorizationUntilUtcMs: epoch + 420_000,
+              },
+            }),
+            confirmDispatch: vi.fn().mockResolvedValue(true),
+            settleAttempt: vi.fn().mockResolvedValue({
+              kind: 'confirmed',
+              value: { attemptId: 'b'.repeat(64), transition: 'settled' },
+            }),
+          },
+          capability,
+          loadCredential: vi
+            .fn()
+            .mockResolvedValue('synthetic-offline-credential'),
+          offlineTransport: {
+            port,
+            ca: ca.toString(),
+            resolve: () => Promise.resolve('127.0.0.1'),
+            observeStart: vi.fn(),
+          },
+          wait: vi.fn().mockResolvedValue(undefined),
+        },
+      );
+    } finally {
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
+    }
+    return peak;
+  }
+
+  expect(await measurePeak(undefined)).toBe(1);
+  expect(await measurePeak(4)).toBeGreaterThan(1);
+});
