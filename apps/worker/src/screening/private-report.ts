@@ -230,6 +230,18 @@ function escapeCell(value: string | null | undefined, fallback = '—') {
   return raw.slice(0, 120);
 }
 
+function isNewInRun(entry: ReportEntry): boolean {
+  return entry.rank.kind === 'new';
+}
+
+function seenLabel(entry: ReportEntry): string {
+  if (isNewInRun(entry)) {
+    return 'NEW';
+  }
+  const firstSeen = entry.vacancy.firstSeenAt;
+  return firstSeen.length >= 10 ? firstSeen.slice(0, 10) : 'Seen';
+}
+
 function entryMarkdown(
   entry: ReportEntry,
   verdict?: VacancyVerdict,
@@ -273,6 +285,7 @@ function entryMarkdown(
     contractualEligibility.kind === 'stated' ? contractualEligibility : null;
   const headingTitle = escapeCell(content.title, 'Untitled vacancy');
   const headingCompany = escapeCell(content.employerName, 'Unknown company');
+  const newSuffix = isNewInRun(entry) ? ' [NEW]' : '';
   const badge = verdict ? `[${verdict.verdict}] ` : '';
   const technicalDetails = [
     field('Stored reference', identity.recordId),
@@ -304,7 +317,7 @@ function entryMarkdown(
   ].join('\n\n');
   const parts = [
     `<a id="${anchor(vacancy)}"></a>`,
-    `### ${badge}${headingTitle} — ${headingCompany}`,
+    `### ${badge}${headingTitle} — ${headingCompany}${newSuffix}`,
     field('Title', content.title),
     field('Employer', content.employerName),
     field('Source', origin.sourceName),
@@ -388,11 +401,12 @@ function summaryTable(
     return 'No vacancies in `APPLY` or `MAYBE`.';
   }
   const header = [
-    '| # | Status | Score | Source | Title | Company | Location | Model Note / Excerpt | Link |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| # | Status | Seen | Score | Source | Title | Company | Location | Model Note / Excerpt | Link |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   const lines = rows.map(({ entry, verdict }, index) => {
     const { content, origin } = entry.vacancy;
+    const seen = seenLabel(entry);
     const score =
       entry.rank.kind === 'unranked'
         ? '—'
@@ -406,7 +420,7 @@ function summaryTable(
         ? entry.rank.selectedExcerpt
         : verdict.reason;
     const note = escapeCell(excerpt);
-    return `| ${index + 1} | ${verdict.verdict} | ${score} | ${source} | ${title} | ${company} | ${location} | ${note} | [Card](#${anchor(entry.vacancy)}) |`;
+    return `| ${index + 1} | ${verdict.verdict} | ${seen} | ${score} | ${source} | ${title} | ${company} | ${location} | ${note} | [Card](#${anchor(entry.vacancy)}) |`;
   });
   return [...header, ...lines].join('\n');
 }
@@ -582,12 +596,17 @@ export function projectPrivateReport(input: {
   const summaryRows = classifiedRanked.filter(
     ({ verdict }) => verdict.verdict !== 'SKIP',
   );
+  const newInRunCount =
+    ranked.filter((entry) => isNewInRun(entry)).length +
+    unranked.filter((entry) => entry.vacancy.firstRunId === runId).length;
+  const previouslySeenCount = ranked.length + unranked.length - newInRunCount;
   const markdown = [
     '# Private vacancy report',
     '<a id="run-summary"></a>',
     '## Итоги прогона',
     `**APPLY: ${applyRows.length} | MAYBE: ${maybeRows.length} | SKIP: ${skipRows.length} | Unranked: ${unranked.length}**`,
     `**Sources:** Jobicy: ${sourceCounts.jobicy} | Himalayas: ${sourceCounts.himalayas} | Deduplicated: ${deduplicated.removedCount}`,
+    `**Freshness:** New in this run: ${newInRunCount} | Previously seen: ${previouslySeenCount}`,
     `**Created (UTC):** ${new Date(createdAtMs).toISOString()}`,
     field('Run ID', runId),
     field('Coverage scope', view.scope),

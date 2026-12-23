@@ -236,8 +236,7 @@ export function prepareRankingDecisionsInputV1(
     revision,
   });
   const redactedObservation =
-    originalBasis.kind === 'ok' ||
-    observation.content.description.text === null
+    originalBasis.kind === 'ok' || observation.content.description.text === null
       ? observation
       : {
           ...observation,
@@ -245,7 +244,9 @@ export function prepareRankingDecisionsInputV1(
             ...observation.content,
             description: {
               ...observation.content.description,
-              text: redactTelephoneNumbers(observation.content.description.text),
+              text: redactTelephoneNumbers(
+                observation.content.description.text,
+              ),
             },
           },
         };

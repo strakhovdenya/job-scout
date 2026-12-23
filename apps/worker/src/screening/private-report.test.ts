@@ -516,7 +516,7 @@ it('orders APPLY and MAYBE vacancies by descending score with verdict badges', (
   for (const [index, expected] of expectedOrder.entries()) {
     expect(summaryRows[index]).toMatch(
       new RegExp(
-        `^\\|\\s*${String(index + 1)}\\s*\\|\\s*${expected.status}\\s*\\|\\s*${expected.score}\\s*\\|\\s*Jobicy\\s*\\|\\s*${expected.title}\\s*\\|`,
+        `^\\|\\s*${String(index + 1)}\\s*\\|\\s*${expected.status}\\s*\\|\\s*[^|]+\\s*\\|\\s*${expected.score}\\s*\\|\\s*Jobicy\\s*\\|\\s*${expected.title}\\s*\\|`,
         'u',
       ),
     );
