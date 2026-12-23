@@ -414,6 +414,7 @@ function skipSection(
     '<a id="skipped-vacancies"></a>',
     `<details><summary>SKIP (${rows.length}) — click to expand</summary>`,
     [...header, ...lines].join('\n'),
+    ...rows.map(({ entry, verdict }) => entryMarkdown(entry, verdict)),
     '</details>',
   ].join('\n\n');
 }
@@ -514,7 +515,9 @@ export function projectPrivateReport(input: {
   const skipRows = classifiedRanked.filter(
     ({ verdict }) => verdict.verdict === 'SKIP',
   );
-  const summaryRows = [...applyRows, ...maybeRows];
+  const summaryRows = classifiedRanked.filter(
+    ({ verdict }) => verdict.verdict !== 'SKIP',
+  );
   const markdown = [
     '# Private vacancy report',
     '<a id="run-summary"></a>',

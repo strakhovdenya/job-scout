@@ -2,10 +2,15 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { expect, it } from 'vitest';
+import {
+  rankingDecisionsEndpoint,
+  rankingDecisionsModel,
+} from '@job-scout/core';
+import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { syntheticKey } from '../screening/test-fixtures/ranking-decisions/campaign.ts';
 import { foregroundFixture } from './fixtures.ts';
+import { admitOwnerActivation } from './owner-activation.ts';
 import { runForeground, type ForegroundInput } from './session.ts';
 
 it('refuses unsafe admission and runs collection-only without AI', async () => {
@@ -180,4 +185,146 @@ it('reports allowlisted diagnostic reason codes and counters on non-complete out
 
   // Keep clock fixture referenced for deterministic runs.
   advance(0);
+}, 20_000);
+
+it('supports opt-in local sessionId auto-rotation while preserving strict default binding', async () => {
+  const { input, effects } = await foregroundFixture();
+  const staticSessionId = '11111111-1111-4111-8111-111111111111';
+  const rotatedSessionId = '22222222-2222-4222-8222-222222222222';
+  const volumeId = 'synthetic-volume-id';
+  const storageRoot = '/home/node/emulator/data';
+  const hubUrl = 'http://127.0.0.1:4403';
+  const now = effects.utcNow();
+  const sharedBounds = {
+    purpose: 'owner_first_test',
+    datasetId: input.datasetId,
+    projectId: 'demo-job-scout-first-test',
+    profilePath: input.profilePath,
+    privateRoot: input.privateRoot,
+    volumeId,
+    hubUrl,
+    storageRoot,
+    startsAtMs: now - 60_000,
+    expiresAtMs: now + 60_000,
+  };
+  const ownerApproval = {
+    ...sharedBounds,
+    providerProjectId: 'synthetic-provider-project',
+    model: rankingDecisionsModel,
+    endpoint: rankingDecisionsEndpoint,
+    credentialReference: 'env:JOBSCOUT_FIRST_TEST_API_KEY',
+    credentialDigest: 'a'.repeat(64),
+    sessionId: staticSessionId,
+  };
+  const sourcePermission = {
+    ...sharedBounds,
+    source: 'jobicy',
+    revision: input.settings.policy?.revision ?? 'synthetic-foreground',
+    operations: ['collect', 'status', 'store', 'display'],
+  };
+  const evidence: Record<string, unknown> = {
+    'owner-approval.json': ownerApproval,
+    'source-permission.json': sourcePermission,
+  };
+  const activation = {
+    ownerApproval: 'owner-approval.json',
+    sourcePermission: 'source-permission.json',
+    providerTerms: 'provider-terms.json',
+    dataHandling: 'data-handling.json',
+    quotaContinuity: 'quota-continuity.json',
+    credentialReference: 'env:JOBSCOUT_FIRST_TEST_API_KEY',
+  };
+  const ownerEffects = {
+    ...effects,
+    readEvidence: (ref: string) => Promise.resolve(evidence[ref]),
+    inspectStore: () =>
+      Promise.resolve({
+        processId: 'synthetic-started-at',
+        volumeId,
+        hubUrl,
+        storageRoot,
+      }),
+  };
+  const baseInput: ForegroundInput = {
+    ...input,
+    mode: 'owner_first_test',
+    collectionOnly: true,
+    store: { hubUrl, storageRoot },
+    activation,
+  };
+
+  vi.stubGlobal('fetch', () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ firestore: { port: 8080 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    ),
+  );
+  try {
+    // Matching static sessionId succeeds under strict default binding.
+    const matching = await admitOwnerActivation(
+      { ...baseInput, sessionId: staticSessionId },
+      ownerEffects,
+      effects.now() + 10_000,
+    );
+    expect(matching).not.toBeNull();
+
+    // Mismatched sessionId without opt-in flag fails closed.
+    const mismatched = await admitOwnerActivation(
+      { ...baseInput, sessionId: rotatedSessionId },
+      ownerEffects,
+      effects.now() + 10_000,
+    );
+    expect(mismatched).toBeNull();
+
+    // Opt-in local auto-rotation allows a freshly generated sessionId UUID.
+    const autoRotated = await admitOwnerActivation(
+      Object.assign({}, baseInput, {
+        sessionId: rotatedSessionId,
+        autoSessionId: true,
+      }),
+      ownerEffects,
+      effects.now() + 10_000,
+    );
+    expect(autoRotated).not.toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+
+  // CLI must declare and support --auto-session-id rather than rejecting it as unknown.
+  const run = promisify(execFile);
+  let cliStderr = '';
+  try {
+    const output = await run(
+      process.execPath,
+      [
+        '--conditions=@job-scout/source',
+        'apps/worker/src/manual-foreground/cli.ts',
+        '--auto-session-id',
+        '--profile',
+        input.profilePath,
+        '--report-root',
+        input.privateRoot,
+      ],
+      {
+        env: {
+          ...(process.env.SystemRoot
+            ? { SystemRoot: process.env.SystemRoot }
+            : {}),
+          JOBSCOUT_ENV: 'production',
+          JOBSCOUT_PROVIDER_MODE: 'offline',
+        },
+        timeout: 15_000,
+      },
+    );
+    cliStderr = output.stderr;
+  } catch (error) {
+    if (error && typeof error === 'object') {
+      const stderr: unknown = Reflect.get(error, 'stderr');
+      cliStderr = typeof stderr === 'string' ? stderr : '';
+    }
+  }
+  expect(cliStderr).not.toContain('ERR_PARSE_ARGS_UNKNOWN_OPTION');
+  expect(cliStderr).not.toContain("Unknown option '--auto-session-id'");
 }, 20_000);
