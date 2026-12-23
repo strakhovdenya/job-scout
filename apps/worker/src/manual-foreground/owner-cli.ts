@@ -32,6 +32,7 @@ const configSchema = z.strictObject({
     dataHandling: boundedName,
     quotaContinuity: boundedName,
     credentialReference: z.literal('env:JOBSCOUT_FIRST_TEST_API_KEY'),
+    himalayasSourcePermission: boundedName.optional(),
   }),
   sourcePolicy: z
     .strictObject({
@@ -43,6 +44,38 @@ const configSchema = z.strictObject({
       (value) =>
         sourcePolicySchema.safeParse({ ...value, ai: 'blocked' }).success,
     ),
+  himalayasPolicy: z
+    .strictObject({
+      ...sourcePolicySchema.shape,
+      source: z.literal('himalayas'),
+      ai: z.literal('allowed'),
+    })
+    .refine(
+      (value) =>
+        sourcePolicySchema.safeParse({ ...value, ai: 'blocked' }).success,
+    )
+    .optional(),
+  himalayasFilters: z
+    .strictObject({
+      q: z.string().min(1).max(100).optional(),
+      country: z
+        .string()
+        .regex(/^[A-Z]{2}$/u)
+        .optional(),
+      sort: z
+        .enum([
+          'relevant',
+          'recent',
+          'salaryAsc',
+          'salaryDesc',
+          'nameAToZ',
+          'nameZToA',
+          'jobs',
+        ])
+        .optional(),
+      maxPages: z.int().min(1).max(10).optional(),
+    })
+    .optional(),
   limits: z.strictObject({
     elapsedMs: z.int().positive(),
     finalizationMs: z.int().positive(),
@@ -196,6 +229,42 @@ export async function runOwnerCommand(
       maxRetries: 1,
     },
   };
+  const himalayasMaxPages = config.himalayasFilters?.maxPages ?? 2;
+  const himalayasSettings: ForegroundInput['himalayasSettings'] =
+    config.himalayasPolicy
+      ? {
+          source: 'himalayas',
+          enabled: true,
+          policy: config.himalayasPolicy,
+          hostname: 'himalayas.app',
+          feedEndpoint: 'https://himalayas.app/jobs/api/search',
+          filters: {
+            count: 20,
+            q: config.himalayasFilters?.q ?? 'typescript',
+            country: config.himalayasFilters?.country ?? 'DE',
+            sort: config.himalayasFilters?.sort ?? 'recent',
+          },
+          budgets: {
+            maxPages: himalayasMaxPages,
+            maxRecords: himalayasMaxPages * 20,
+            maxFeedAttempts: himalayasMaxPages * 2,
+            maxStatusAttempts: 0,
+            maxAttempts: himalayasMaxPages * 2,
+            maxFeedBodyBytes: 4 * 1024 ** 2,
+            maxStatusBodyBytes: 0,
+            maxFeedBytes: 16 * 1024 ** 2,
+            maxStatusBytes: 0,
+            maxBytes: 16 * 1024 ** 2,
+            maxElapsedMs: 210_000,
+            feedElapsedMs: 90_000,
+            attemptTimeoutMs: 30_000,
+            minRequestSpacingMs: 1_000,
+            maxRetainedRecords: 300,
+            confirmationIntervalMs: 86_400_000,
+            maxRetries: 1,
+          },
+        }
+      : undefined;
   const autoSessionId = options?.autoSessionId === true;
   return runForeground(
     {
@@ -205,6 +274,7 @@ export async function runOwnerCommand(
       datasetId: config.datasetId,
       target,
       settings,
+      ...(himalayasSettings ? { himalayasSettings } : {}),
       profilePath: config.profilePath,
       privateRoot: config.reportRoot,
       store: { hubUrl: 'http://127.0.0.1:4403', storageRoot },
@@ -213,7 +283,20 @@ export async function runOwnerCommand(
         maxConcurrency:
           config.limits.maxConcurrency ?? screeningLimits.maxConcurrency,
       },
-      activation: config.activation,
+      activation: {
+        ownerApproval: config.activation.ownerApproval,
+        sourcePermission: config.activation.sourcePermission,
+        providerTerms: config.activation.providerTerms,
+        dataHandling: config.activation.dataHandling,
+        quotaContinuity: config.activation.quotaContinuity,
+        credentialReference: config.activation.credentialReference,
+        ...(config.activation.himalayasSourcePermission === undefined
+          ? {}
+          : {
+              himalayasSourcePermission:
+                config.activation.himalayasSourcePermission,
+            }),
+      },
     },
     {
       now: () => performance.now(),

@@ -20,6 +20,7 @@ import { createPageHistory } from './preview.ts';
 import { runDurableAttempt, type FeedAttempts } from './run-attempt.ts';
 import type { RunIngestionDeps } from './run-contracts.ts';
 import { sourceErrorSchema } from './source-error.ts';
+import { readHimalayasPage } from './sources/himalayas.ts';
 import { readJobicyPage } from './sources/jobicy.ts';
 
 type Ready = Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }>;
@@ -50,6 +51,7 @@ const noFetched: FetchedDelta = {
 export function feedConclusion(
   stops: readonly StopCode[],
   useful = false,
+  source: 'jobicy' | 'himalayas' = 'jobicy',
 ): SourceConclusion {
   const first = stops[0];
   let outcome: SourceConclusion['collection']['outcome'] = 'failed';
@@ -112,7 +114,7 @@ export function feedConclusion(
     outcome = 'partial';
   }
   return {
-    source: 'jobicy',
+    source,
     collection: { outcome, errorClass },
     status: { outcome: 'not_applicable', errorClass: null },
     feedRemainder:
@@ -138,7 +140,7 @@ export async function runFixtureFeed({
   health: SourceHealth | undefined;
   workDeadlineMs: number;
 }): Promise<FeedResult> {
-  const { settings, policyRevision } = effective;
+  const { settings, policyRevision, source: sourceKey } = effective;
   const { budgets } = settings;
   const startMs = deps.elapsedMs();
   const feedDeadlineMs = Math.min(
@@ -264,7 +266,7 @@ export async function runFixtureFeed({
     const result = await deps.repository.commitObservations({
       lease,
       runId,
-      source: 'jobicy',
+      source: sourceKey,
       sequence: state.sequence,
       observations,
       fetchedDelta,
@@ -442,25 +444,43 @@ export async function runFixtureFeed({
         httpStatus: null,
       };
     };
-    const page = await readJobicyPage(
-      {
-        settings,
-        cursor,
-        remainingItems: budgets.maxRecords - recordsReturned,
-        observedAt: deps.now(),
-        runId,
-        policyRevision,
-      },
-      get,
-      (value) => {
-        // The wire decoder has the returned count before normalization begins.
-        if (phaseExpired()) {
-          return 'time_cap';
-        }
-        evidence.repeat = pageHistory(value);
-        return null;
-      },
-    );
+    const inspectPage = (value: {
+      jobs: readonly unknown[];
+      next: PageCursor | null;
+    }) => {
+      // The wire decoder has the returned count before normalization begins.
+      if (phaseExpired()) {
+        return 'time_cap' as const;
+      }
+      evidence.repeat = pageHistory(value);
+      return null;
+    };
+    const page =
+      effective.source === 'jobicy'
+        ? await readJobicyPage(
+            {
+              settings: effective.settings,
+              cursor,
+              remainingItems: budgets.maxRecords - recordsReturned,
+              observedAt: deps.now(),
+              runId,
+              policyRevision,
+            },
+            get,
+            inspectPage,
+          )
+        : await readHimalayasPage(
+            {
+              settings: effective.settings,
+              cursor,
+              remainingItems: budgets.maxRecords - recordsReturned,
+              observedAt: deps.now(),
+              runId,
+              policyRevision,
+            },
+            get,
+            inspectPage,
+          );
     if (evidence.failure !== null) {
       return evidence.failure;
     }
@@ -527,7 +547,7 @@ export async function runFixtureFeed({
 
   function finish(stops: readonly StopCode[], uncertain = false): FeedResult {
     return {
-      conclusion: feedConclusion(stops, useful),
+      conclusion: feedConclusion(stops, useful, sourceKey),
       uncertain,
       state,
       nextOrdinal,

@@ -52,11 +52,18 @@ export function collectForeground(
     lookup: effects.lookupSource,
     dispatch: effects.dispatchSource,
     isAllowedTarget({ source, phase, url }) {
-      const endpoint =
-        phase === 'feed'
-          ? settings.settings.feedEndpoint
-          : settings.settings.statusEndpoint;
-      return source === 'jobicy' && url.origin + url.pathname === endpoint;
+      if (settings.source === 'jobicy') {
+        const endpoint =
+          phase === 'feed'
+            ? settings.settings.feedEndpoint
+            : settings.settings.statusEndpoint;
+        return source === 'jobicy' && url.origin + url.pathname === endpoint;
+      }
+      return (
+        source === 'himalayas' &&
+        phase === 'feed' &&
+        url.origin + url.pathname === settings.settings.feedEndpoint
+      );
     },
     scheduleTimeout(delayMs, onTimeout) {
       const timer = setTimeout(onTimeout, delayMs);

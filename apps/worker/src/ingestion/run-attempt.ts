@@ -151,7 +151,7 @@ export async function runDurableAttempt({
   batch?: StatusBatchContext;
 }): Promise<AttemptOutcome> {
   if (
-    request.source !== 'jobicy' ||
+    (request.source === 'himalayas' && request.phase === 'status') ||
     (request.phase === 'status') !== (batch !== undefined)
   ) {
     return { kind: 'unconfirmed', reason: 'invalid_target', uncertain: false };
@@ -160,7 +160,7 @@ export async function runDurableAttempt({
   const input = {
     lease,
     runId,
-    source: 'jobicy',
+    source: request.source,
     sequence: state.sequence,
     requestOrdinal,
     attemptNumber,
@@ -187,7 +187,7 @@ export async function runDurableAttempt({
   state.count += 1;
   if (
     reservation.attemptId.runId !== runId ||
-    reservation.attemptId.source !== 'jobicy' ||
+    reservation.attemptId.source !== request.source ||
     reservation.attemptId.phase !== request.phase ||
     reservation.attemptId.requestOrdinal !== requestOrdinal ||
     reservation.attemptId.attemptNumber !== attemptNumber ||

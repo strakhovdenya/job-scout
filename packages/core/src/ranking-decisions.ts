@@ -15,6 +15,7 @@ import {
   freezeScreeningData,
   prepareScreeningBasis,
   projectScreeningVacancy,
+  redactTelephoneNumbers,
   screeningProjectedVacancySchema,
   type ScreeningTextSegment,
 } from './screening/input.ts';
@@ -230,17 +231,49 @@ export function prepareRankingDecisionsInputV1(
     };
   }
   const { datasetId, campaignId, caseId, observation, revision } = parsed.data;
-  const basis = prepareScreeningBasis(profile, { observation, revision });
+  const originalBasis = prepareScreeningBasis(profile, {
+    observation,
+    revision,
+  });
+  const redactedObservation =
+    originalBasis.kind === 'ok' || observation.content.description.text === null
+      ? observation
+      : {
+          ...observation,
+          content: {
+            ...observation.content,
+            description: {
+              ...observation.content.description,
+              text: redactTelephoneNumbers(
+                observation.content.description.text,
+              ),
+            },
+          },
+        };
+  const basis =
+    originalBasis.kind === 'ok'
+      ? originalBasis
+      : prepareScreeningBasis(profile, {
+          observation: redactedObservation,
+          revision,
+        });
   if (basis.kind !== 'ok') {
     return basis;
   }
   const { identity, input } = basis.value;
   const rendered = renderRankingProfile(input.profile);
-  const spanMap = descriptionSpans(input.vacancy.segments);
+  const redactedVacancy = {
+    ...input.vacancy,
+    segments: input.vacancy.segments.map((segment) => ({
+      ...segment,
+      text: redactTelephoneNumbers(segment.text),
+    })),
+  };
+  const spanMap = descriptionSpans(redactedVacancy.segments);
   if (
     !spanMap ||
     !safeRankingContent(rendered) ||
-    !safeRankingContent(canonicalIngestionJson(input.vacancy))
+    !safeRankingContent(canonicalIngestionJson(redactedVacancy))
   ) {
     return {
       kind: 'unresolved',
@@ -249,7 +282,7 @@ export function prepareRankingDecisionsInputV1(
   }
   const rankingInputText = canonicalIngestionJson({
     profile: rendered,
-    vacancies: [{ ...input.vacancy, id: 'p1' }],
+    vacancies: [{ ...redactedVacancy, id: 'p1' }],
   });
   if (
     rankingInputContribution(rankingInputText) > rankingInputContributionLimit

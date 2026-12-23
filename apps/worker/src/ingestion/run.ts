@@ -94,7 +94,7 @@ function createSeed(
     result: 'running',
     sources: [
       {
-        source: 'jobicy',
+        source: input.settings.source,
         effectiveSettings,
         collectionOutcome: 'not_applicable',
         statusOutcome: 'not_applicable',
@@ -164,11 +164,11 @@ export async function runIngestionPass(
   if (
     !(input.mode === 'offline'
       ? isVerifiedFixtureTarget(input.target)
-      : isVerifiedOwnerFirstTestTarget(input.target)) ||
-    input.settings.source !== 'jobicy'
+      : isVerifiedOwnerFirstTestTarget(input.target))
   ) {
     return { kind: 'refused', reason: 'invalid_input', exitCode: 1 };
   }
+  const sourceKey = input.settings.source;
   const { repository } = deps;
   const { signal } = input;
   const startedMs = deps.elapsedMs();
@@ -219,19 +219,27 @@ export async function runIngestionPass(
 
     let conclusion: SourceConclusion;
     if (signal.aborted) {
-      conclusion = feedConclusion(['cancelled']);
+      conclusion = feedConclusion(['cancelled'], false, sourceKey);
     } else if (maintenance.kind === 'cleanup_pending') {
-      conclusion = feedConclusion(['cleanup_pending', maintenance.reason]);
+      conclusion = feedConclusion(
+        ['cleanup_pending', maintenance.reason],
+        false,
+        sourceKey,
+      );
     } else if (maintenance.kind === 'maintenance_only') {
       conclusion = {
-        ...feedConclusion(['exhausted']),
+        ...feedConclusion(['exhausted'], false, sourceKey),
         collection: { outcome: 'not_applicable', errorClass: null },
       };
     } else if (input.settings.kind !== 'fixture_ready') {
-      conclusion = feedConclusion([input.settings.blockReason]);
+      conclusion = feedConclusion(
+        [input.settings.blockReason],
+        false,
+        sourceKey,
+      );
     } else {
       const health = (await repository.readHealth()).find(
-        (source) => source.source === 'jobicy',
+        (source) => source.source === sourceKey,
       );
       const settings = input.settings;
       const lastCollection = health?.collection.lastAttemptAt;
@@ -256,13 +264,18 @@ export async function runIngestionPass(
         return uncertain(feed.conclusion.stopCodes[0] ?? 'commit_uncertain');
       }
       conclusion = feed?.conclusion ?? {
-        ...feedConclusion([cadenceDeferred ? 'rate_wait' : 'blocked']),
+        ...feedConclusion(
+          [cadenceDeferred ? 'rate_wait' : 'blocked'],
+          false,
+          sourceKey,
+        ),
         collection: {
           outcome: cadenceDeferred ? 'deferred' : 'not_applicable',
           errorClass: null,
         },
       };
       if (
+        settings.source === 'jobicy' &&
         deps.statusRepository !== undefined &&
         !conclusion.stopCodes.includes('cleanup_pending')
       ) {

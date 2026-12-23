@@ -7,21 +7,24 @@ import {
 import type { SourceErrorCode } from './source-error.ts';
 import { readJobicyPage } from './sources/jobicy.ts';
 import { normalizedJobicyId } from './sources/jobicy-vacancy.ts';
-import type { JobicyPage } from './sources/jobicy-wire.ts';
 
 type ReadySettings = Extract<
   EffectiveSourceSettings,
-  { kind: 'fixture_ready' }
+  { kind: 'fixture_ready'; source: 'jobicy' }
 >;
 type PreviewStop = SourceErrorCode | 'exhausted' | 'page_cap';
 
 function recognizedIds(jobs: readonly unknown[]): string | null {
   const ids = new Set<string>();
   for (const job of jobs) {
-    if (typeof job === 'object' && job !== null && 'id' in job) {
-      const id = normalizedJobicyId(job.id);
-      if (id !== null) {
-        ids.add(id);
+    if (typeof job === 'object' && job !== null) {
+      if ('id' in job) {
+        const id = normalizedJobicyId(job.id);
+        if (id !== null) {
+          ids.add(id);
+        }
+      } else if ('guid' in job && typeof job.guid === 'string') {
+        ids.add(job.guid);
       }
     }
   }
@@ -32,8 +35,16 @@ export function createPageHistory() {
   const cursors = new Set<string>();
   const idSets = new Set<string>();
   const payloads: (readonly unknown[])[] = [];
-  return ({ jobs, next }: JobicyPage): SourceErrorCode | null => {
-    if (next !== null && cursors.has(next.value)) {
+  return ({
+    jobs,
+    next,
+  }: {
+    jobs: readonly unknown[];
+    next: PageCursor | null;
+  }): SourceErrorCode | null => {
+    const cursorKey =
+      next === null ? null : `${next.kind}:${String(next.value)}`;
+    if (cursorKey !== null && cursors.has(cursorKey)) {
       return 'repeated_cursor';
     }
     if (jobs.length > 0) {
@@ -56,8 +67,8 @@ export function createPageHistory() {
         idSets.add(ids);
       }
     }
-    if (next !== null) {
-      cursors.add(next.value);
+    if (cursorKey !== null) {
+      cursors.add(cursorKey);
     }
     return null;
   };

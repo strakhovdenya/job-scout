@@ -265,7 +265,8 @@ export function createAttemptOperations(
       });
       if (
         !parsed.success ||
-        parsed.data.source !== 'jobicy' ||
+        (parsed.data.source === 'himalayas' &&
+          parsed.data.phase === 'status') ||
         !ingestionCountSchema.safeParse(input.sequence).success ||
         !ingestionCountSchema.min(1).safeParse(input.maxBodyBytes).success ||
         (input.phase === 'feed'
@@ -361,6 +362,7 @@ export function createAttemptOperations(
           tx,
           docs,
           control,
+          attempt.source,
         );
         const now = storage.now();
         verifyLease(control, lease, now);
@@ -537,7 +539,10 @@ export function createAttemptOperations(
       exactFields(input, ['lease', 'attemptId', 'deadlineMs']);
       lease = validateLease(input.lease);
       attempt = attemptIdSchema.parse(input.attemptId);
-      if (attempt.source !== 'jobicy' || !Number.isFinite(input.deadlineMs)) {
+      if (
+        (attempt.source === 'himalayas' && attempt.phase === 'status') ||
+        !Number.isFinite(input.deadlineMs)
+      ) {
         return invalidInput;
       }
     } catch {
@@ -570,8 +575,8 @@ export function createAttemptOperations(
           storage.check('work', deadline);
           hold.charge(operationCost(1));
           const source = readSource(
-            await docs.source('jobicy').get(),
-            'jobicy',
+            await docs.source(attempt.source).get(),
+            attempt.source,
           );
           storage.check('work', deadline);
           hold.charge(operationCost(1));
@@ -586,7 +591,7 @@ export function createAttemptOperations(
           }
           const now = storage.now();
           verifyLease(latest, lease, now);
-          if (source?.retainedCount !== latest.retainedCounts.jobicy) {
+          if (source?.retainedCount !== latest.retainedCounts[attempt.source]) {
             throw new IngestionRepositoryError('unusable_record');
           }
           const { outstandingAttempt } = sourceProgress(run).progress;
@@ -623,7 +628,7 @@ export function createAttemptOperations(
       attempt = attemptIdSchema.parse(input.attemptId);
       receipt = attemptReceiptSchema.parse(input.receipt);
       if (
-        attempt.source !== 'jobicy' ||
+        (attempt.source === 'himalayas' && attempt.phase === 'status') ||
         !ingestionCountSchema.safeParse(input.sequence).success
       ) {
         throw new Error('Invalid receipt');
@@ -655,6 +660,7 @@ export function createAttemptOperations(
           tx,
           docs,
           control,
+          attempt.source,
         );
         verifyLease(control, lease, storage.now());
         if (run.result === 'interrupted' && !sameFence(run.fence, lease)) {
