@@ -1,3 +1,4 @@
+import { rankingDecisionsResultSchema } from '@job-scout/core';
 import { expect, it } from 'vitest';
 import { projectPrivateReport, type ReportEntry } from './private-report.ts';
 import {
@@ -433,4 +434,122 @@ it('renders untrusted content as inert copyable data', () => {
     /https?:\/\/|!\[|\]\((?!#)|^ {0,3}\[[^\]]+\]:|<(?!\/?(?:a|details|summary)(?:\s|>))/imu,
   );
   expect(new Set(internalTargets(active))).toEqual(new Set(anchors(active)));
+});
+
+it('orders APPLY and MAYBE vacancies by descending score with verdict badges', () => {
+  const rankWith = (
+    priority: number,
+    technical: 'direct' | 'transfer' | 'unrelated' | 'uncertain',
+    eligibility: 'conflict' | 'no_conflict' | 'uncertain',
+    reason:
+      | 'direct_alignment'
+      | 'adjacent_transfer'
+      | 'eligibility_unknown'
+      | 'hard_conflict',
+  ) =>
+    rankingDecisionsResultSchema.parse({
+      id: 'p1',
+      rawScore: priority / 20,
+      priority,
+      technical,
+      eligibility,
+      reason,
+      excerpt: { choice: 'insufficient' },
+    });
+
+  const maybeTop = reportEntry(reportVacancy('82001', 'Maybe top role'), {
+    kind: 'new',
+    accepted: rankWith(78.0, 'direct', 'uncertain', 'eligibility_unknown'),
+    selectedExcerpt: null,
+  });
+  const maybeSecond = reportEntry(reportVacancy('82002', 'Maybe second role'), {
+    kind: 'new',
+    accepted: rankWith(72.8, 'transfer', 'no_conflict', 'adjacent_transfer'),
+    selectedExcerpt: null,
+  });
+  const applyThird = reportEntry(reportVacancy('82003', 'Apply third role'), {
+    kind: 'new',
+    accepted: rankWith(63.4, 'direct', 'no_conflict', 'direct_alignment'),
+    selectedExcerpt: null,
+  });
+  const applyFourth = reportEntry(reportVacancy('82004', 'Apply fourth role'), {
+    kind: 'new',
+    accepted: rankWith(53.5, 'direct', 'no_conflict', 'direct_alignment'),
+    selectedExcerpt: null,
+  });
+  const skipped = reportEntry(reportVacancy('82005', 'Skipped high score'), {
+    kind: 'new',
+    accepted: rankWith(88.0, 'unrelated', 'conflict', 'hard_conflict'),
+    selectedExcerpt: null,
+  });
+  const unranked = reportEntry(reportVacancy('82006', 'Unranked role'));
+
+  const markdown = render([
+    applyFourth,
+    skipped,
+    maybeSecond,
+    unranked,
+    applyThird,
+    maybeTop,
+  ]);
+
+  expect(markdown).toContain('**APPLY: 2 | MAYBE: 2 | SKIP: 1 | Unranked: 1**');
+
+  const sectionStart = markdown.indexOf('## APPLY & MAYBE vacancies');
+  const unrankedStart = markdown.indexOf('## Unranked vacancies');
+  const skipStart = markdown.indexOf('<a id="skipped-vacancies"></a>');
+  expect(sectionStart).toBeGreaterThan(-1);
+  expect(unrankedStart).toBeGreaterThan(sectionStart);
+  expect(skipStart).toBeGreaterThan(unrankedStart);
+
+  const summaryBlock = markdown.slice(0, sectionStart);
+  const summaryRows = summaryBlock
+    .split('\n')
+    .filter((line) => /^\|\s*\d+\s*\|/u.test(line));
+  expect(summaryRows).toHaveLength(4);
+  const expectedOrder = [
+    { status: 'MAYBE', score: '78.0', title: 'Maybe top role' },
+    { status: 'MAYBE', score: '72.8', title: 'Maybe second role' },
+    { status: 'APPLY', score: '63.4', title: 'Apply third role' },
+    { status: 'APPLY', score: '53.5', title: 'Apply fourth role' },
+  ];
+  for (const [index, expected] of expectedOrder.entries()) {
+    expect(summaryRows[index]).toMatch(
+      new RegExp(
+        `^\\|\\s*${String(index + 1)}\\s*\\|\\s*${expected.status}\\s*\\|\\s*${expected.score}\\s*\\|\\s*${expected.title}\\s*\\|`,
+        'u',
+      ),
+    );
+  }
+  expect(summaryBlock).not.toContain('Skipped high score');
+  expect(summaryBlock).not.toContain('Unranked role');
+
+  const detailSection = markdown.slice(sectionStart, unrankedStart);
+  const headingPositions = expectedOrder.map(({ status, title }) => {
+    const marker = `### [${status}] ${title}`;
+    const position = detailSection.indexOf(marker);
+    expect(position, marker).toBeGreaterThan(-1);
+    return position;
+  });
+  expect(headingPositions).toEqual(headingPositions.toSorted((a, b) => a - b));
+  const navPositions = expectedOrder.map(({ status, title }) => {
+    const marker = `- [${status} — ${title}`;
+    const position = detailSection.indexOf(marker);
+    expect(position, marker).toBeGreaterThan(-1);
+    return position;
+  });
+  expect(navPositions).toEqual(navPositions.toSorted((a, b) => a - b));
+  expect(detailSection).not.toContain('Skipped high score');
+  expect(detailSection).not.toContain('Unranked role');
+
+  const skipSectionText = markdown.slice(skipStart);
+  expect(skipSectionText).toContain('SKIP (1)');
+  expect(skipSectionText).toContain('Skipped high score');
+
+  const unrankedSectionText = markdown.slice(unrankedStart, skipStart);
+  expect(unrankedSectionText).toContain('Unranked role');
+
+  const ids = anchors(markdown);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(new Set(internalTargets(markdown))).toEqual(new Set(ids));
 });

@@ -12,6 +12,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { screeningLimits } from '@job-scout/core';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import {
   publishPrivateReport,
@@ -410,4 +411,84 @@ it('enforces report retention and withholds output when cleanup or capacity is u
   expect(await readFile(thirdPath, 'utf8')).toBe(
     'Corrupted report inventory specimen',
   );
+});
+
+it('rotates the oldest managed report when local rotation is enabled at maxCount', async () => {
+  const fixture = await privateFixture();
+  const maxCount = screeningLimits.reportMaxCount;
+  const limits = { maxCount, maxBytes: 16_384 };
+  const publishedPaths: string[] = [];
+
+  for (let index = 0; index < maxCount; index++) {
+    const createdAtMs = epoch + index * 1_000;
+    fixture.control.now = createdAtMs;
+    const path = await published(
+      await fixture.publish({
+        sessionId: `private-report-rotation-${String(index)}`,
+        createdAtMs,
+        limits,
+      }),
+    );
+    publishedPaths.push(path);
+  }
+  expect(await fixture.files()).toHaveLength(maxCount);
+
+  const nextCreatedAtMs = epoch + maxCount * 1_000;
+  fixture.control.now = nextCreatedAtMs;
+  const nextSession = {
+    sessionId: `private-report-rotation-${String(maxCount)}`,
+    createdAtMs: nextCreatedAtMs,
+    limits,
+  };
+
+  // Default behavior without local rotation remains fail-closed.
+  expect(await fixture.publish(nextSession)).toMatchObject({
+    kind: 'withheld',
+    reason: 'capacity',
+  });
+  expect(await fixture.files()).toEqual([...publishedPaths].sort());
+
+  const publishWithRotation = (
+    faults: Partial<ReportPublicationEffects> = {},
+  ) =>
+    fixture.publish(Object.assign({}, nextSession, { rotateOldest: true }), {
+      ...faults,
+    });
+
+  // Unexpected/corrupt inventory file must refuse rotation fail-closed.
+  const unexpectedPath = join(fixture.root, 'unexpected-note.txt');
+  await writeFile(unexpectedPath, 'unexpected', { mode: 0o600 });
+  expect(await publishWithRotation()).toMatchObject({
+    kind: 'withheld',
+    reason: 'cleanup',
+  });
+  expect(await fixture.files()).toEqual(
+    [...publishedPaths, unexpectedPath].sort(),
+  );
+  await unlink(unexpectedPath);
+
+  // Failed removal of the oldest report must fail closed without publishing.
+  const blockedRemoval = vi.fn(() =>
+    Promise.reject(new Error('Synthetic denied rotation removal')),
+  );
+  expect(await publishWithRotation({ remove: blockedRemoval })).toMatchObject({
+    kind: 'withheld',
+    reason: 'cleanup',
+  });
+  expect(await fixture.files()).toEqual([...publishedPaths].sort());
+
+  // With opt-in rotation enabled on a clean inventory, only the oldest report is removed.
+  const rotatedPath = await published(await publishWithRotation());
+  const remaining = await fixture.files();
+  expect(remaining).toHaveLength(maxCount);
+  expect(remaining).not.toContain(publishedPaths[0]);
+  for (const kept of publishedPaths.slice(1)) {
+    expect(remaining).toContain(kept);
+  }
+  expect(remaining).toContain(rotatedPath);
+  const rotatedStat = await lstat(rotatedPath);
+  expect(rotatedStat.isFile()).toBe(true);
+  if (process.platform !== 'win32') {
+    expect(rotatedStat.mode & 0o777).toBe(0o600);
+  }
 });

@@ -486,3 +486,61 @@ it('preserves the original description limits and bounds the number of observabl
     }),
   ).toMatchObject({ kind: 'unresolved' });
 });
+
+it('sanitizes public URLs and email tokens while preserving unsafe input guards', () => {
+  const observation = sourceObservation();
+  const buildWithDescription = (text: string) =>
+    prepareScreeningBasis(data('profile.json'), {
+      observation: {
+        ...observation,
+        content: {
+          ...observation.content,
+          description: {
+            coverage: 'full_as_supplied',
+            format: 'text',
+            text,
+            original: text,
+          },
+        },
+      },
+      revision: 1,
+    });
+
+  const mixed = [
+    'Explore docs at https://example.com/careers and http://example.org/docs?a=1. Also visit www.example.net/jobs for details.',
+    'Email: jobs@example.com',
+    'Send portfolio questions to jobs@example.com or tag @example.com in the note.',
+  ].join('\n\n');
+
+  const sanitized = buildWithDescription(mixed);
+  expect(sanitized.kind).toBe('ok');
+  if (sanitized.kind === 'ok') {
+    expect(sanitized.value.input.vacancy.segments).toEqual([
+      {
+        field: 'title',
+        segmentId: 'title',
+        text: observation.content.title,
+      },
+      {
+        field: 'description',
+        segmentId: 'd-1',
+        text: 'Explore docs at [url] and [url]. Also visit [url] for details.',
+      },
+      {
+        field: 'description',
+        segmentId: 'd-3',
+        text: 'Send portfolio questions to [email] or tag [email] in the note.',
+      },
+    ]);
+  }
+
+  for (const unsafeText of [
+    'Call us at +49 30 1234 5678 for details.',
+    'Build tools with <script>alert(1)</script> safely.',
+  ]) {
+    expect(buildWithDescription(unsafeText), unsafeText).toMatchObject({
+      kind: 'unresolved',
+      problem: { code: 'unsafe_input' },
+    });
+  }
+});
