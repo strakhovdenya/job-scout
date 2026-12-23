@@ -24,11 +24,13 @@ import type {
   DecisionsTransportChoice,
 } from './ranking-evaluation-contracts.ts';
 import { rankingDispatchWindow } from './ranking-opportunity.ts';
+import { traceScreeningStep } from './runtime-settings.ts';
 
 type Response = Awaited<ReturnType<typeof runRankingDecisionsAttemptV1>>;
 type Outcome =
   | {
       reason: string;
+      refusalReason?: string;
       nextEligibleAtMs?: number;
       attemptId?: string;
       response?: Response;
@@ -69,12 +71,26 @@ export async function executeDecisionsOpportunity(
     verify: (deadline: number) => Promise<boolean>;
   },
   source?: FixtureSourceAuthority,
+  options?: { readonly attemptTimeoutMs?: number; readonly trace?: boolean },
 ): Promise<Outcome> {
   const { scopeId, ledgerGeneration, meterBinding } = capability;
   const { now, utcNow, signal } = effects;
+  const traceEnabled =
+    options?.trace ??
+    (process.env.JOBSCOUT_TRACE === '1' ||
+      process.env.JOBSCOUT_TRACE === 'true');
   const balance = await repository.readAllowance(scopeId);
   if (balance?.generation !== ledgerGeneration || row.eligibleAtMs === null) {
-    return { reason: 'deferred' };
+    traceScreeningStep(
+      traceEnabled,
+      'opp.allowance:deferred',
+      undefined,
+      'genMatch=' +
+        String(balance?.generation === ledgerGeneration) +
+        ' eligibleAt=' +
+        String(row.eligibleAtMs),
+    );
+    return { reason: 'deferred', refusalReason: 'allowance_unavailable' };
   }
   const timing = await rankingDispatchWindow(
     balance,
@@ -82,10 +98,17 @@ export async function executeDecisionsOpportunity(
     capability.expiresAtMs,
     effects,
     window,
+    options?.attemptTimeoutMs,
   );
   if (timing.kind === 'deferred') {
+    traceScreeningStep(
+      traceEnabled,
+      'opp.window:deferred',
+      undefined,
+      'nextEligibleAtMs=' + String(timing.nextEligibleAtMs ?? 'none'),
+    );
     const { kind: _deferred, ...next } = timing;
-    return { reason: 'deferred', ...next };
+    return { reason: 'deferred', refusalReason: 'window_deferred', ...next };
   }
   const { allowanceUntilMs, due, deadline } = timing;
   if (deadline <= now() || !(await window.verify(deadline))) {
@@ -107,8 +130,19 @@ export async function executeDecisionsOpportunity(
     charge: prepared.charge,
   });
   if (reserved.kind !== 'confirmed' || !reserved.value.attemptId) {
+    const refusalReason =
+      reserved.kind === 'refused' ? reserved.reason : undefined;
+    traceScreeningStep(
+      traceEnabled,
+      'opp.reserve:failed',
+      undefined,
+      'kind=' +
+        reserved.kind +
+        (refusalReason ? ' reason=' + refusalReason : ''),
+    );
     return {
       reason: reserved.kind === 'uncertain' ? 'ambiguous_write' : 'deferred',
+      ...(refusalReason ? { refusalReason } : {}),
     };
   }
   const attempt = { ...binding, attemptId: reserved.value.attemptId };
@@ -141,8 +175,20 @@ export async function executeDecisionsOpportunity(
         operationId: operationId + '-authorize',
       });
       authorization.outcome = authorized.kind;
+      if (authorized.kind !== 'confirmed') {
+        traceScreeningStep(
+          traceEnabled,
+          'opp.authorize:failed',
+          undefined,
+          'kind=' +
+            authorized.kind +
+            (authorized.kind === 'refused'
+              ? ' reason=' + authorized.reason
+              : ''),
+        );
+        return;
+      }
       if (
-        authorized.kind !== 'confirmed' ||
         !(await repository.confirmDispatch({
           ...attempt,
           ...authority,
@@ -151,6 +197,7 @@ export async function executeDecisionsOpportunity(
         })) ||
         !(await window.verify(deadline))
       ) {
+        traceScreeningStep(traceEnabled, 'opp.confirm:failed');
         return;
       }
       start({

@@ -31,6 +31,11 @@ import {
   createRateLimitPacer,
   type RateLimitPacer,
 } from './rate-limit-pacer.ts';
+import {
+  loadScreeningRuntimeSettings,
+  traceScreeningStep,
+  type ScreeningRuntimeSettings,
+} from './runtime-settings.ts';
 import { decisionsCapabilitySchema } from './ranking-evaluation-contracts.ts';
 import type {
   DecisionsCapability,
@@ -50,6 +55,7 @@ export interface SourceRankingCommand extends SourceRankingAccess {
   readonly authorityCleanupContinuation?: string | null;
   readonly existingRankIds?: ReadonlySet<string>;
   readonly maxConcurrency?: number;
+  readonly runtimeSettings?: Partial<ScreeningRuntimeSettings>;
 }
 
 export type SourceRankingEffects = Pick<
@@ -148,7 +154,11 @@ async function rankCandidate(
   cutoff: number,
   budget: ReturnType<typeof commandStorage>,
   pacer: RateLimitPacer | null,
+  settings: ScreeningRuntimeSettings,
 ) {
+  const traceStep = (step: string, id?: string, extra?: string) => {
+    traceScreeningStep(settings.trace, step, id, extra);
+  };
   const { vacancy, health, authority } = candidate;
   const { recordId } = vacancy.identity;
   const current = () =>
@@ -231,6 +241,7 @@ async function rankCandidate(
   if (!budget.take({ reads: 43, writes: 6, deletes: 0 })) {
     return { kind: 'omitted' } as const;
   }
+  traceStep('registerWork:start', recordId);
   const registered = await screening.registerWork({
     schemaVersion: rankingDecisionsVersion,
     identity,
@@ -240,6 +251,13 @@ async function rankCandidate(
     operationId: randomUUID(),
     lease,
   });
+  traceStep(
+    'registerWork:done',
+    recordId,
+    'kind=' +
+      registered.kind +
+      (registered.kind === 'refused' ? ' reason=' + registered.reason : ''),
+  );
   if (registered.kind !== 'confirmed') {
     return unranked(
       registered.kind === 'uncertain'
@@ -275,7 +293,10 @@ async function rankCandidate(
     source: authority,
     forLogicalCommand: lease.logicalCommandId,
   } as const;
+  traceStep('readCase:start', recordId);
   let row = await screening.readCase(lookup);
+  traceStep('readCase:done', recordId, 'found=' + String(row !== null));
+  let workUnavailableCount = 0;
   for (let attempt = 0; row && current() && attempt < 2; attempt += 1) {
     if (
       sourceRankingCompatibility(row.identity) !==
@@ -286,34 +307,131 @@ async function rankCandidate(
     if (!budget.take({ reads: 134, writes: 44, deletes: 0 })) {
       return { kind: 'omitted' } as const;
     }
-    const outcome = await executeDecisionsOpportunity(
-      row.identity,
-      prepared.value,
-      row,
-      capability,
-      screening,
-      lease,
-      effects,
-      {
-        cutoff,
-        current,
-        async verify() {
-          return (
-            current() &&
-            (effects.verifyCapability === undefined ||
-              (await effects.verifyCapability())) &&
-            current()
-          );
+    let grant: Awaited<ReturnType<RateLimitPacer['acquire']>> | null = null;
+    if (pacer) {
+      const estimatedTokens = Math.max(
+        1,
+        Math.ceil((vacancy.content.description.text?.length ?? 0) / 4) + 1_000,
+      );
+      let waitedCooldownMs = 0;
+      for (;;) {
+        traceStep(
+          'pacer.acquire:start',
+          recordId,
+          'tokens=' + String(estimatedTokens),
+        );
+        grant = await pacer.acquire({
+          estimatedTokens,
+          signal: effects.signal,
+        });
+        traceStep(
+          'pacer.acquire:done',
+          recordId,
+          'kind=' +
+            grant.kind +
+            (grant.kind === 'granted'
+              ? ' waitedMs=' + String(grant.waitedMs)
+              : ' reason=' + grant.reason),
+        );
+        if (
+          grant.kind !== 'deferred' ||
+          grant.reason !== 'quota_cooldown' ||
+          grant.nextEligibleAtMs === undefined
+        ) {
+          break;
+        }
+        const delay = Math.max(0, grant.nextEligibleAtMs - effects.utcNow());
+        if (
+          delay <= 0 ||
+          waitedCooldownMs + delay > settings.maxCooldownWaitMs ||
+          effects.now() + delay >= cutoff ||
+          !current()
+        ) {
+          break;
+        }
+        waitedCooldownMs += delay;
+        await effects.wait(delay, effects.signal);
+      }
+      if (grant.kind !== 'granted') {
+        const reason =
+          grant.reason === 'rpd_exhausted' ? 'quota_cooldown' : grant.reason;
+        return unranked(reason, grant.nextEligibleAtMs);
+      }
+    }
+    traceStep('execute:start', recordId, 'attempt=' + String(attempt));
+    let outcome: Awaited<ReturnType<typeof executeDecisionsOpportunity>>;
+    try {
+      outcome = await executeDecisionsOpportunity(
+        row.identity,
+        prepared.value,
+        row,
+        capability,
+        screening,
+        lease,
+        effects,
+        {
+          cutoff,
+          current,
+          async verify() {
+            return (
+              current() &&
+              (effects.verifyCapability === undefined ||
+                (await effects.verifyCapability())) &&
+              current()
+            );
+          },
         },
-      },
-      authority,
-    );
+        authority,
+        {
+          attemptTimeoutMs: settings.attemptTimeoutMs,
+          trace: settings.trace,
+        },
+      );
+    } finally {
+      if (grant?.kind === 'granted') {
+        grant.release();
+      }
+    }
     if ('reason' in outcome) {
+      traceStep(
+        'execute:done',
+        recordId,
+        'reason=' +
+          outcome.reason +
+          (outcome.refusalReason
+            ? ' refusalReason=' + outcome.refusalReason
+            : ''),
+      );
+      if (
+        outcome.reason === 'deferred' &&
+        outcome.refusalReason === 'work_unavailable' &&
+        workUnavailableCount < settings.workUnavailableRetries &&
+        current()
+      ) {
+        const backoffMs = Math.min(4_000, 500 * 2 ** workUnavailableCount);
+        workUnavailableCount += 1;
+        const waitMs = Math.min(backoffMs, Math.max(0, cutoff - effects.now()));
+        if (waitMs > 0) {
+          await effects.wait(waitMs, effects.signal);
+        }
+        attempt -= 1;
+        continue;
+      }
       return unranked(
         outcome.reason,
         outcome.nextEligibleAtMs ?? row.nextEligibleAtMs ?? undefined,
       );
     }
+    traceStep(
+      'execute:done',
+      recordId,
+      'status=' +
+        String(
+          'status' in outcome.response.receipt
+            ? outcome.response.receipt.status
+            : 'none',
+        ),
+    );
     const updated = await readRank();
     if (
       updated?.generating.accepted &&
@@ -344,7 +462,7 @@ async function rankCandidate(
       if (
         backoff &&
         backoff.backoffMs > 0 &&
-        backoff.backoffMs <= 5_000 &&
+        backoff.backoffMs <= settings.maxCooldownWaitMs &&
         effects.now() + backoff.backoffMs < cutoff
       ) {
         await effects.wait(backoff.backoffMs, effects.signal);
@@ -365,6 +483,13 @@ export async function runSourceRanking(
   command: SourceRankingCommand,
   effects: SourceRankingEffects,
 ): Promise<SourceRankingResult> {
+  const settings = loadScreeningRuntimeSettings(
+    process.env,
+    command.runtimeSettings,
+  );
+  const traceStep = (step: string, id?: string, extra?: string) => {
+    traceScreeningStep(settings.trace, step, id, extra);
+  };
   const ranked: SourceRankingResult['ranked'][number][] = [];
   const unranked: SourceRankingResult['unranked'][number][] = [];
   let unavailable = 0;
@@ -429,6 +554,7 @@ export async function runSourceRanking(
   ) {
     return report(true);
   }
+  traceStep('listCandidates:start', undefined, 'limit=' + String(limit));
   let page: Awaited<ReturnType<SourceRankingRepository['listCandidates']>>;
   try {
     page = await effects.source.listCandidates({
@@ -437,7 +563,13 @@ export async function runSourceRanking(
       deadlineMs: cutoff,
       limit,
     });
+    traceStep(
+      'listCandidates:done',
+      undefined,
+      'count=' + String(page.candidates.length),
+    );
   } catch {
+    traceStep('listCandidates:error');
     return report(true);
   }
   let lease: ScreeningLease | null = null;
@@ -449,12 +581,14 @@ export async function runSourceRanking(
     utc < capability.data.expiresAtMs &&
     budget.take({ reads: 128, writes: 35, deletes: 0 })
   ) {
+    traceStep('acquire:start');
     const ownership = await effects.screening.acquire({
       logicalCommandId: command.logicalCommandId,
       commandLimit: command.commandLimit,
       operationId: randomUUID(),
       ownerToken: randomUUID(),
     });
+    traceStep('acquire:done', undefined, 'kind=' + ownership.kind);
     if (ownership.kind === 'confirmed') {
       lease = ownership.value;
     }
@@ -465,20 +599,17 @@ export async function runSourceRanking(
       screeningLimits.commandCloseReserveMs,
   );
   const state = { interrupted: false };
+  const requestedConcurrency =
+    command.maxConcurrency ?? settings.maxConcurrency;
   const allowConcurrency =
     command.maxConcurrency !== undefined
       ? command.maxConcurrency > 1
-      : !command.existingRankIds;
+      : !command.existingRankIds && settings.maxConcurrency > 1;
   const workerCount =
     lease && allowConcurrency
       ? Math.min(
           screeningLimits.maxConcurrency,
-          Math.max(
-            1,
-            Math.floor(
-              command.maxConcurrency ?? screeningLimits.maxConcurrency,
-            ),
-          ),
+          Math.max(1, Math.floor(requestedConcurrency)),
           command.commandLimit.requests,
           page.candidates.length,
         )
@@ -487,8 +618,8 @@ export async function runSourceRanking(
   if (lease && page.candidates.length > 0) {
     pacer = createRateLimitPacer({
       maxConcurrency: Math.max(1, workerCount),
-      rpm: 10,
-      tpm: 250_000,
+      rpm: settings.rpm,
+      tpm: settings.tpm,
       rpdRemaining: Math.max(
         page.candidates.length * 2,
         command.commandLimit.requests,
@@ -516,67 +647,16 @@ export async function runSourceRanking(
       };
     }
 
-    let grant: Awaited<ReturnType<RateLimitPacer['acquire']>> | null = null;
-    if (pacer && lease) {
-      const estimatedTokens = Math.max(
-        1,
-        Math.ceil(
-          (candidate.vacancy.content.description.text?.length ?? 0) / 4,
-        ) + 1_000,
-      );
-      grant = await pacer.acquire({
-        estimatedTokens,
-        signal: effects.signal,
-      });
-      if (
-        grant.kind === 'deferred' &&
-        grant.reason === 'quota_cooldown' &&
-        grant.nextEligibleAtMs !== undefined
-      ) {
-        const delay = Math.max(0, grant.nextEligibleAtMs - effects.utcNow());
-        if (delay > 0 && delay <= 5_000 && effects.now() + delay < workCutoff) {
-          await effects.wait(delay, effects.signal);
-          grant = await pacer.acquire({
-            estimatedTokens,
-            signal: effects.signal,
-          });
-        }
-      }
-      if (grant.kind !== 'granted') {
-        const reason =
-          grant.reason === 'rpd_exhausted' ? 'quota_cooldown' : grant.reason;
-        if (grant.reason === 'command_deadline_exceeded') {
-          state.interrupted = true;
-        }
-        return {
-          kind: 'unranked',
-          value: {
-            recordId,
-            reason,
-            ...(grant.nextEligibleAtMs === undefined
-              ? {}
-              : { nextEligibleAtMs: grant.nextEligibleAtMs }),
-          },
-        };
-      }
-    }
-
-    let result: Awaited<ReturnType<typeof rankCandidate>>;
-    try {
-      result = await rankCandidate(
-        candidate,
-        command,
-        effects,
-        lease,
-        workCutoff,
-        budget,
-        pacer,
-      );
-    } finally {
-      if (grant?.kind === 'granted') {
-        grant.release();
-      }
-    }
+    const result = await rankCandidate(
+      candidate,
+      command,
+      effects,
+      lease,
+      workCutoff,
+      budget,
+      pacer,
+      settings,
+    );
 
     if (result.kind === 'omitted') {
       state.interrupted = true;
@@ -677,9 +757,13 @@ export async function runSourceRanking(
     }
   } finally {
     if (lease) {
-      closeUnconfirmed =
-        (await effects.screening.close({ lease, operationId: randomUUID() }))
-          .kind !== 'confirmed';
+      traceStep('close:start');
+      const closed = await effects.screening.close({
+        lease,
+        operationId: randomUUID(),
+      });
+      traceStep('close:done', undefined, 'kind=' + closed.kind);
+      closeUnconfirmed = closed.kind !== 'confirmed';
     }
   }
   if (!state.interrupted) {

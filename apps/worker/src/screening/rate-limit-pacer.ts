@@ -44,7 +44,10 @@ export interface RateLimitPacer {
     readonly signal?: AbortSignal;
   }): Promise<RateLimitAcquireResult>;
   recordSuccess(): void;
-  recordRateLimit(details?: { readonly retryAfterMs?: number }): RateLimitEvent;
+  recordRateLimit(details?: {
+    readonly retryAfterMs?: number;
+    readonly refundRpd?: boolean;
+  }): RateLimitEvent;
   effectiveConcurrency(): number;
   snapshot(): RateLimitPacerSnapshot;
 }
@@ -232,9 +235,13 @@ export function createRateLimitPacer(
 
   function recordRateLimit(details?: {
     readonly retryAfterMs?: number;
+    readonly refundRpd?: boolean;
   }): RateLimitEvent {
     consecutiveSuccesses = 0;
     consecutiveRateLimits += 1;
+    if (details?.refundRpd) {
+      rpdUsed = Math.max(0, rpdUsed - 1);
+    }
     currentConcurrency = Math.max(1, Math.floor(currentConcurrency / 2));
 
     const expMs = Math.min(

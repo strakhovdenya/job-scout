@@ -82,7 +82,7 @@ export function screeningTransactions(
     deadlineMs: number,
     operation: () => Promise<T>,
   ): Promise<T> {
-    const remaining = Math.min(5_000, deadlineMs - controls.now());
+    const remaining = Math.min(15_000, deadlineMs - controls.now());
     if (isDisposed() || remaining <= 0 || !Number.isFinite(remaining)) {
       refuse('time_limit');
     }

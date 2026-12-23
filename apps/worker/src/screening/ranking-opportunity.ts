@@ -58,6 +58,7 @@ export async function rankingDispatchWindow(
   capabilityExpiresAtMs: number,
   effects: Pick<RankingEffects, 'now' | 'utcNow' | 'signal' | 'wait'>,
   window: Pick<RankingWindow, 'cutoff' | 'current'>,
+  attemptTimeoutMs = 60_000,
 ): Promise<RankingPacing> {
   const { now, utcNow, signal } = effects;
   const allowanceUntilMs = Math.min(
@@ -82,7 +83,7 @@ export async function rankingDispatchWindow(
   const utc = utcNow();
   const deadline = Math.min(
     window.cutoff,
-    now() + 30_000,
+    now() + attemptTimeoutMs,
     now() + allowanceUntilMs - utc,
   );
   return { kind: 'ready', allowanceUntilMs, due, deadline };

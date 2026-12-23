@@ -28,6 +28,7 @@ import { screeningStoreIds } from './repository.ts';
 import { documentValue } from './transactions.ts';
 import { createScreeningStorage, same } from './repository-storage.ts';
 import { createRankingOperations } from './ranking-repository.ts';
+import { createDirectRankStore } from './direct-rank-store.ts';
 import { sourceRankingRecords } from './source-ranking-records.ts';
 import {
   cleanSourceDerivatives,
@@ -129,6 +130,7 @@ export function createSourceRankingRepository(
   );
   const db = storage.documents.ownerRef.firestore;
   const ranking = createRankingOperations(storage, true);
+  const directStore = createDirectRankStore(db, namespace);
   const { datasetId } = target;
   const records = sourceRankingRecords(
     db,
@@ -517,6 +519,27 @@ export function createSourceRankingRepository(
         return null;
       }
       try {
+        const direct = await directStore.readRank({
+          datasetId,
+          recordId: input.member.identity.recordId,
+        });
+        if (direct && same(direct.applicability, input.member)) {
+          return {
+            applicability: direct.applicability,
+            generating: {
+              schemaVersion: rankingDecisionsVersion,
+              identity: direct.identity,
+              rankingInputText: direct.rankingInputText,
+              spanMap: direct.spanMap,
+              participations: [],
+              attempts: [],
+              accepted: direct.accepted,
+              nextEligibleAtMs: null,
+              eligibleAtMs: null,
+            },
+            request: direct.request,
+          };
+        }
         return await storage.operations.readSnapshot(async (tx) => {
           const current = await records.current(
             tx,

@@ -186,3 +186,78 @@ it('withholds a previous profile rank after registration', async () => {
   expect(result.ranked).toEqual([]);
   expect(result.unranked).toHaveLength(1);
 });
+
+it('backs off gracefully on transient work_unavailable before deferring', async () => {
+  const member = candidate('74');
+  const env = fixture([member]);
+  const input = prepareRankingDecisionsInputV1(example.profile, {
+    datasetId,
+    campaignId: sourceRankingCampaign,
+    caseId: member.vacancy.identity.recordId,
+    revision: member.vacancy.revision,
+    observation: sourceRankingObservation(member.vacancy),
+  });
+  if (input.kind !== 'ok') {
+    throw new Error('Expected source projection');
+  }
+  const { projectionVersion: _projectionVersion, ...basis } =
+    input.value.identity;
+  const identity = {
+    ...basis,
+    ...rankingDecisionsPins,
+    ...env.effects.capability.meterBinding,
+  };
+  env.effects.screening.readCase = vi.fn().mockResolvedValue({
+    identity,
+    eligibleAtMs: epoch,
+    nextEligibleAtMs: null,
+  });
+  env.effects.screening.readAllowance = vi.fn().mockResolvedValue({
+    scopeId: env.effects.capability.scopeId,
+    generation: env.effects.capability.ledgerGeneration,
+    nextEligibleAtMs: epoch,
+    meters: [
+      {
+        id: 'rpd-requests',
+        unit: 'requests',
+        remaining: 10,
+        startsAtMs: epoch - hour,
+        endsAtMs: epoch + 24 * hour,
+      },
+    ],
+  });
+  env.reserve.mockResolvedValue({
+    kind: 'refused',
+    reason: 'work_unavailable',
+  });
+  const waits: number[] = [];
+  const result = await runSourceRanking(
+    {
+      datasetId,
+      profile: example.profile,
+      logicalCommandId: 'source-unit-command',
+      collectionDeferred: true,
+      itemLimit: env.ordered.length,
+      commandLimit: limit,
+      deadlineMs: 420_000,
+      remaining: { reads: 2_000, writes: 500, deletes: 0 },
+      continuation: null,
+      runtimeSettings: { workUnavailableRetries: 3 },
+    },
+    {
+      ...env.effects,
+      wait: (ms: number) => {
+        waits.push(ms);
+        env.clock.elapsedMs += ms;
+        env.clock.utcMs += ms;
+        return Promise.resolve();
+      },
+    },
+  );
+
+  expect(env.reserve).toHaveBeenCalledTimes(4);
+  expect(waits).toEqual([500, 1_000, 2_000]);
+  expect(result.unranked).toEqual([
+    { recordId: member.vacancy.identity.recordId, reason: 'deferred' },
+  ]);
+});
