@@ -236,6 +236,7 @@ it('paces concurrent Gemini Decision 2 attempts within rate limits and backs off
   const waits: number[] = [];
   let inFlight = 0;
   let peakConcurrency = 0;
+  let serverRequestIndex = 0;
   let attemptCount = 0;
   const controller = new AbortController();
 
@@ -259,7 +260,8 @@ it('paces concurrent Gemini Decision 2 attempts within rate limits and backs off
       request.on('end', () => {
         inFlight += 1;
         peakConcurrency = Math.max(peakConcurrency, inFlight);
-        const currentAttempt = attemptCount;
+        serverRequestIndex += 1;
+        const currentAttempt = serverRequestIndex;
         setTimeout(() => {
           inFlight -= 1;
           if (currentAttempt === 1) {

@@ -17,6 +17,7 @@ import type {
   RankingRegister,
   RankingReserve,
   RankingSettle,
+  ScreeningLease,
 } from './contracts.ts';
 import {
   emptyScreeningCharge,
@@ -33,6 +34,7 @@ import {
   rankingVersion,
   screeningBoundSchema,
   screeningHash,
+  screeningLimits,
   screeningQuotaIdSchema,
   screeningQuotaTimeSchema,
   sourceRankingCampaign,
@@ -50,10 +52,15 @@ import {
 } from './allowance.ts';
 import {
   commandSchema,
+  findClaim,
+  ownerClaims,
   ownerSchema,
   quotaSchema,
+  withClaim,
+  withoutClaim,
   type Command,
   type Owner,
+  type Quota,
 } from './documents.ts';
 import { witnessBytesV3 } from './documents-v3.ts';
 import {
@@ -102,6 +109,7 @@ import { reconcileScreeningMeter } from './settlement.ts';
 import {
   sourceWorkKey,
   sourceRankingRecords,
+  type SourceInvariantCache,
 } from './source-ranking-records.ts';
 import {
   documentValue,
@@ -213,7 +221,30 @@ export function createRankingOperations(
     ledger,
   } = storage;
   const { ownerRef, workRef, quotaRef, commandRef } = documents;
-  const { own, currentOwner } = fence;
+  const { own, ownCached, invalidateOwner, currentOwner } = fence;
+  let registerInvariantCache: {
+    key: string;
+    cache: SourceInvariantCache;
+  } | null = null;
+  function getRegisterCache(lease: ScreeningLease): SourceInvariantCache {
+    const key = lease.token + ':' + String(lease.generation);
+    if (registerInvariantCache?.key !== key) {
+      registerInvariantCache = { key, cache: {} };
+    }
+    return registerInvariantCache.cache;
+  }
+  function clearRegisterCache() {
+    registerInvariantCache = null;
+  }
+  let reserveTail: Promise<unknown> = Promise.resolve();
+  function serializeReserve<T>(action: () => Promise<T>): Promise<T> {
+    const next = reserveTail.then(action, action);
+    reserveTail = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
   const { quota, readQuota } = ledger;
   const {
     keyOf: historicalKey,
@@ -384,7 +415,7 @@ export function createRankingOperations(
     id: string,
     binding?: RankingAttemptRef | DecisionsAttemptRef,
   ) {
-    const claim = owner.claimed;
+    const claim = findClaim(owner, id);
     if (
       (claim?.schemaVersion !== rankingVersion &&
         claim?.schemaVersion !== rankingDecisionsVersion) ||
@@ -455,13 +486,14 @@ export function createRankingOperations(
         identity: input.identity,
       };
     }
-    return operations.mutate(
+    const result = await operations.mutate(
       'register-' + schemaVersion,
       input.operationId,
       input,
       proofSchema,
       async (tx) => {
-        const owner = await own(tx, lease, utcNow());
+        const owner = await ownCached(tx, lease, utcNow());
+        const cache = getRegisterCache(lease);
         if (input.schemaVersion === rankingDecisionsVersion && input.source) {
           const authority = input.source;
           const expiresAt = await sources.admit(
@@ -471,6 +503,7 @@ export function createRankingOperations(
             rankingInputText,
             input.spanMap,
             utcNow(),
+            cache,
           );
           const id = authority.member.identity.recordId;
           const root = await sources.inventory(tx, id);
@@ -568,6 +601,10 @@ export function createRankingOperations(
           }
         : groupOptions(lease),
     );
+    if (result.kind !== 'confirmed') {
+      clearRegisterCache();
+    }
+    return result;
   }
 
   async function readResult(
@@ -675,6 +712,10 @@ export function createRankingOperations(
   }
 
   async function reserve(input: RankingReserve | DecisionsReserve) {
+    return serializeReserve(() => reserveOnce(input));
+  }
+
+  async function reserveOnce(input: RankingReserve | DecisionsReserve) {
     const { lease, scopeId, ledgerGeneration, charge, schemaVersion } = input;
     const historical = schemaVersion === rankingVersion;
     if (
@@ -703,7 +744,17 @@ export function createRankingOperations(
       async (tx) => {
         const utc = utcNow();
         const owner = await own(tx, lease, utc);
-        if (owner.claimed || !operations.canFinalizeGroup(lease)) {
+        const existingClaims = ownerClaims(owner);
+        const canAddSlot =
+          !historical &&
+          existingClaims.length < screeningLimits.maxConcurrency &&
+          existingClaims.every(
+            (claim) => claim.schemaVersion === rankingDecisionsVersion,
+          );
+        if (
+          (existingClaims.length > 0 && !canAddSlot) ||
+          !operations.canFinalizeGroup(lease)
+        ) {
           refuse('work_unavailable');
         }
         const row = await readWork(tx, key, schemaVersion);
@@ -819,9 +870,10 @@ export function createRankingOperations(
         tx.put(quotaRef(scopeId), reserved);
         tx.put(ownerRef, {
           ...owner,
-          claimed: { schemaVersion, scopeId, attemptId: id },
+          claimed: withClaim(owner, { schemaVersion, scopeId, attemptId: id }),
           lastUtc: utc,
         });
+        invalidateOwner();
         if (source && inventory) {
           const acquisition = operations.acquisitionProof();
           const acquisitions = [
@@ -842,6 +894,7 @@ export function createRankingOperations(
       },
       {
         ...groupOptions(lease),
+        maxAttempts: Math.max(5, screeningLimits.maxConcurrency + 2),
         replay: async (tx) => {
           if (input.schemaVersion === rankingDecisionsVersion && input.source) {
             await own(tx, lease, utcNow());
@@ -911,8 +964,14 @@ export function createRankingOperations(
         ) {
           const command = await getCommand(tx, lease.logicalCommandId);
           const updated = await abandon(tx, owner, attemptId, utc, command);
+          const remainingClaims = withoutClaim(owner, attemptId);
           tx.put(commandRef(lease.logicalCommandId), updated);
-          tx.put(ownerRef, { ...owner, lastUtc: utc, claimed: null });
+          tx.put(ownerRef, {
+            ...owner,
+            lastUtc: utc,
+            claimed: remainingClaims,
+          });
+          invalidateOwner();
           return null;
         }
         const balance = await quota(tx, attempt.scopeId, attemptMeter(attempt));
@@ -1041,7 +1100,7 @@ export function createRankingOperations(
         const utc = utcNow();
         windowCutoff(balance, utc);
         return (
-          same(freshOwner.claimed, owner.claimed) &&
+          same(findClaim(freshOwner, attemptId), findClaim(owner, attemptId)) &&
           !cancelled() &&
           attempt.state === 'authorized' &&
           attempt.scopeId === scopeId &&
@@ -1299,7 +1358,9 @@ export function createRankingOperations(
         );
         tx.put(commandRef(lease.logicalCommandId), metered.command);
         tx.put(quotaRef(attempt.scopeId), metered.quota);
-        tx.put(ownerRef, { ...owner, lastUtc: utc, claimed: null });
+        const remainingClaims = withoutClaim(owner, attemptId);
+        tx.put(ownerRef, { ...owner, lastUtc: utc, claimed: remainingClaims });
+        invalidateOwner();
         if (source && inventory) {
           const acceptedProof = accepted
             ? sources.proofKey(input.operationId)
@@ -1430,6 +1491,130 @@ export function createRankingOperations(
     return updated;
   }
 
+  async function abandonMany(
+    tx: ScreeningTransaction,
+    owner: Owner,
+    ids: readonly string[],
+    utc: number,
+    command: Command,
+  ) {
+    // Phase 1: execute all Firestore reads before any writes.
+    const entries = [];
+    const quotaByScope = new Map<string, Quota | null>();
+    for (const id of ids) {
+      const { attempt, row } = await owned(tx, owner, id);
+      entries.push({ attempt, row });
+      if (!quotaByScope.has(attempt.scopeId)) {
+        const snapshot = await tx.get(quotaRef(attempt.scopeId));
+        if (attempt.state === 'authorized') {
+          const decisions = attempt.schemaVersion === rankingDecisionsVersion;
+          if (decisions) {
+            const parsed = quotaSchema.safeParse(snapshot.data());
+            quotaByScope.set(
+              attempt.scopeId,
+              parsed.success ? parsed.data : null,
+            );
+          } else {
+            quotaByScope.set(attempt.scopeId, null);
+          }
+        } else if (attempt.state === 'reserved') {
+          try {
+            quotaByScope.set(
+              attempt.scopeId,
+              readQuota(snapshot, attempt.scopeId, attemptMeter(attempt)),
+            );
+          } catch {
+            quotaByScope.set(attempt.scopeId, null);
+          }
+        } else {
+          refuse('stale_attempt');
+        }
+      }
+    }
+
+    // Phase 2: accumulate quota and command updates and emit all writes.
+    let updated = command;
+    const dirtyScopes = new Set<string>();
+    for (const { attempt, row } of entries) {
+      if (attempt.state === 'authorized') {
+        if (attempt.schemaVersion === rankingDecisionsVersion) {
+          const balance = quotaByScope.get(attempt.scopeId);
+          if (balance) {
+            if (
+              balance.datasetId !== datasetId ||
+              balance.allowance.scopeId !== attempt.scopeId ||
+              meterFingerprint(balance) !== attempt.meterFingerprint
+            ) {
+              refuse('quota_unavailable');
+            }
+            quotaByScope.set(attempt.scopeId, {
+              ...balance,
+              closed: true,
+              lastUtc: Math.max(balance.lastUtc, utc),
+            });
+            dirtyScopes.add(attempt.scopeId);
+          }
+        }
+        storeSettlement(
+          tx,
+          row,
+          attempt,
+          lostReceipt,
+          {
+            kind: 'absent',
+            exact: {},
+            lowerBound: {},
+            unrepresentable: [],
+            reservation: attempt.charge,
+            effectiveDebit: attempt.charge,
+            uncertainLiability: attempt.charge,
+          },
+          undefined,
+          null,
+          row.participations.length < 4 ? utc + retryMs : null,
+        );
+      } else {
+        const balance = quotaByScope.get(attempt.scopeId);
+        if (
+          balance &&
+          trustworthyCredit(balance, attempt.meterFingerprint, utc)
+        ) {
+          quotaByScope.set(
+            attempt.scopeId,
+            reconcileQuota(
+              balance,
+              attempt.charge,
+              emptyScreeningCharge,
+              true,
+              utc,
+              undefined,
+            ),
+          );
+          dirtyScopes.add(attempt.scopeId);
+          updated = commandChargeAfter(
+            updated,
+            attempt.charge,
+            emptyScreeningCharge,
+            true,
+          );
+        }
+        saveWork(tx, attempt.workKey, {
+          ...row,
+          participations: row.participations.slice(0, -1),
+          nextEligibleAtMs: utc + retryMs,
+        });
+        saveAttempt(tx, { ...attempt, state: 'abandoned' });
+      }
+    }
+    for (const scopeId of dirtyScopes) {
+      const balance = quotaByScope.get(scopeId);
+      if (balance) {
+        tx.put(quotaRef(scopeId), balance);
+      }
+    }
+    return updated;
+  }
+
   return {
     register,
     readCase,
@@ -1439,6 +1624,7 @@ export function createRankingOperations(
     confirm,
     settle,
     abandon,
+    abandonMany,
   };
 }
 

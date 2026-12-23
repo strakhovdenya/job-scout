@@ -19,4 +19,5 @@ export const screeningLimits = Object.freeze({
   maxReportBytes: 4 * mebibyte,
   maxRequests: 300,
   maxCommandCount: 301,
+  maxConcurrency: 4,
 });

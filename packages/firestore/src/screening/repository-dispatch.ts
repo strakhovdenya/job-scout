@@ -24,6 +24,7 @@ import {
 } from './documents-v3.ts';
 import {
   attemptDocumentSchema,
+  findClaim,
   ownerSchema,
   type StoredAttempt,
 } from './documents.ts';
@@ -198,10 +199,11 @@ export function createDispatchOperations(
       const balance = readQuota(meterRead, scopeId);
       const attempt = journal?.entry;
       windowCutoff(balance, utc);
+      const claim = findClaim(owner, attemptId);
       return (
-        owner.claimed?.workKey === workKey(identity) &&
-        owner.claimed.attemptId === attemptId &&
-        owner.claimed.scopeId === scopeId &&
+        claim?.workKey === workKey(identity) &&
+        claim.attemptId === attemptId &&
+        claim.scopeId === scopeId &&
         journal?.workIdentity === hashIngestionJson(identity) &&
         attempt?.id === attemptId &&
         attempt.state === 'authorized' &&
@@ -344,10 +346,11 @@ export function createDispatchOperations(
       const utc = utcNow();
       const owner = currentOwner(ownerRead, lease, utc);
       windowCutoff(balance, utc);
+      const claim = findClaim(owner, attemptId);
       return (
-        owner.claimed?.schemaVersion === 3 &&
-        owner.claimed.attemptId === attemptId &&
-        owner.claimed.scopeId === scopeId &&
+        claim?.schemaVersion === 3 &&
+        claim.attemptId === attemptId &&
+        claim.scopeId === scopeId &&
         stored.scopeId === scopeId &&
         stored.ownerGeneration === owner.generation &&
         stored.logicalCommandId === lease.logicalCommandId &&

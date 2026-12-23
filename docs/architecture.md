@@ -44,6 +44,14 @@ All runtime entry points validate the environment. Local and test use synthetic 
 
 The planned Cloud Run deployment uses one initial production project, distinct least-privilege service identities, Secret Manager and WIF. Select the region and verify quotas, availability and billing before provisioning. Jobs have finite work and durable pending state. Idle services can scale to zero.
 
+## Worker stabilization (PR 3): registration batching, multi-slot claims, and rate-limit concurrency
+
+To reduce Firestore read/write amplification and wall-clock latency during full Jobicy ranking sessions:
+
+- **Command-scoped registration caching:** During `registerWork` batches inside a single lease (`lease.token:lease.generation`), Firestore caches invariant command-scoped reads (`screeningOwners`, `ingestionControl`, and `sources/jobicy`) while continuing to read per-vacancy authority (`screeningSourceAuthority`), vacancy records, inventory slots, and `screeningWork` documents fresh on every call. Mid-batch source retirement (`state: 'unavailable'` or `source_retirement_pending`) still fails closed immediately, and any owner mutation invalidates the cached lease snapshot.
+- **Bounded multi-slot `screeningOwners.claimed`:** `screeningOwners.claimed` accepts `null`, a legacy single claim object, or a bounded array of active claims keyed by unique `attemptId` (capped at `screeningLimits.maxConcurrency`). Serialization stays backward-compatible (`0` claims → `null`, `1` claim → single object, `2..maxConcurrency` claims → array). Concurrent `rankingDecisionsVersion` reservations use higher transaction retry headroom, and `abandon()` / `close()` executes all Firestore reads before all writes to accumulate `screeningQuota` refunds per `scopeId` atomically without losing credits or drifting `.jobscout-first-test-ledger`.
+- **Rate-limit-aware concurrency pool:** `apps/worker/src/screening/rate-limit-pacer.ts` (`createRateLimitPacer`) enforces `maxConcurrency`, sliding-window `RPM`/`RPS`, estimated input+output `TPM`, and `RPD` headroom with injected clock, wait, and jitter. `source-ranking.ts` dispatches eligible Gemini Decision 2 candidates through a bounded worker pool gated by the pacer. On HTTP `429` / `RESOURCE_EXHAUSTED`, it applies jittered exponential backoff honoring `Retry-After` / `nextEligibleAtMs`, temporarily reduces effective concurrency (recovering gradually after consecutive successes), and reports PR 1 diagnostic codes (`quota_cooldown` / `command_deadline_exceeded`) without dropping vacancies.
+
 ## Approved Early M3 design
 
 The first useful release is one finite manual private Jobicy session with a qualified free model and actual owner profile, durable per-item results and one complete historical Markdown report. Ordinary documented Jobicy work uses standing source settings after initial owner activation. Feed cooldown can skip fetching without suppressing eligible stored processing.

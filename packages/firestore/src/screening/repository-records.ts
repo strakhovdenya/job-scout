@@ -14,6 +14,7 @@ import {
 } from './documents-v3.ts';
 import {
   attemptDocumentSchema,
+  findClaim,
   workSchema,
   type Owner,
   type StoredAttempt,
@@ -60,11 +61,12 @@ export function createScreeningRecords(storage: ScreeningStorage) {
     attemptId: string,
   ) {
     const attempt = row.attempts.at(-1);
+    const claim = findClaim(owner, attemptId);
     if (
       attempt?.id !== attemptId ||
-      owner.claimed?.attemptId !== attemptId ||
-      owner.claimed.workKey !== workKey(row.identity) ||
-      owner.claimed.scopeId !== attempt.scopeId ||
+      claim?.attemptId !== attemptId ||
+      claim.workKey !== workKey(row.identity) ||
+      claim.scopeId !== attempt.scopeId ||
       attempt.ownerGeneration !== owner.generation
     ) {
       refuse('stale_attempt');
@@ -172,12 +174,13 @@ export function createScreeningRecords(storage: ScreeningStorage) {
       await tx.get(attemptRef(attemptId)),
       attemptDocumentV3Schema,
     );
+    const claim = findClaim(owner, attemptId);
     if (
       !attempt ||
-      owner.claimed?.schemaVersion !== 3 ||
-      owner.claimed.attemptId !== attemptId ||
+      claim?.schemaVersion !== 3 ||
+      claim.attemptId !== attemptId ||
       attempt.id !== attemptId ||
-      owner.claimed.scopeId !== attempt.scopeId ||
+      claim.scopeId !== attempt.scopeId ||
       owner.generation !== attempt.ownerGeneration ||
       owner.active?.logicalCommandId !== attempt.logicalCommandId ||
       (identity && !matchesGroup(attempt, identity))

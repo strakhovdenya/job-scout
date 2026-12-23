@@ -16,14 +16,24 @@ const acquireResultSchema = z.discriminatedUnion('kind', [
 ]);
 
 const pacerSchema = z.object({
-  acquire: z.function(),
-  recordSuccess: z.function(),
-  recordRateLimit: z.function(),
-  effectiveConcurrency: z.function(),
-  snapshot: z.function().optional(),
+  acquire: z.custom<
+    (request: { estimatedTokens: number; signal?: AbortSignal }) => unknown
+  >((value) => typeof value === 'function'),
+  recordSuccess: z.custom<() => void>((value) => typeof value === 'function'),
+  recordRateLimit: z.custom<(details?: { retryAfterMs?: number }) => unknown>(
+    (value) => typeof value === 'function',
+  ),
+  effectiveConcurrency: z.custom<() => number>(
+    (value) => typeof value === 'function',
+  ),
+  snapshot: z
+    .custom<() => unknown>((value) => typeof value === 'function')
+    .optional(),
 });
 
-const pacerFactorySchema = z.function();
+const pacerFactorySchema = z.custom<(...args: unknown[]) => unknown>(
+  (value) => typeof value === 'function',
+);
 
 function createClock(startMs = 0) {
   let now = startMs;

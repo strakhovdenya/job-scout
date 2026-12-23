@@ -27,6 +27,7 @@ import {
   witnessBytesV3,
 } from './documents-v3.ts';
 import {
+  ownerClaims,
   workSchema,
   type Command,
   type Owner,
@@ -360,9 +361,34 @@ export function createSettlementOperations(
     utc: number,
     command: Command,
   ) {
-    const claim = owner.claimed;
+    const claims = ownerClaims(owner);
     const active = owner.active;
-    if (!claim || !active) {
+    if (claims.length === 0 || !active) {
+      return command;
+    }
+    const rankingClaims = claims.filter(
+      (claim) =>
+        claim.schemaVersion === 'ranking-v1' ||
+        claim.schemaVersion === rankingDecisionsVersion,
+    );
+    if (rankingClaims.length > 0 && rankingClaims.length === claims.length) {
+      if (rankingClaims.length === 1) {
+        const only = rankingClaims[0];
+        if (!only) {
+          return command;
+        }
+        return ranking.abandon(tx, owner, only.attemptId, utc, command);
+      }
+      return ranking.abandonMany(
+        tx,
+        owner,
+        rankingClaims.map((claim) => claim.attemptId),
+        utc,
+        command,
+      );
+    }
+    const claim = claims[0];
+    if (!claim) {
       return command;
     }
     if (

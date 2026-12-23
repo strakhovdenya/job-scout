@@ -36,6 +36,10 @@ import {
 } from './transactions.ts';
 
 type Reader = Pick<ScreeningTransaction, 'get'>;
+export interface SourceInvariantCache {
+  control?: ReturnType<typeof readControl>;
+  source?: ReturnType<typeof readSource>;
+}
 export function sourceWorkKey(
   namespace: string,
   identity: RankingDecisionsIdentity,
@@ -102,12 +106,19 @@ export function sourceRankingRecords(
     tx: Reader,
     member: SourceRankingMember,
     utc: number,
+    cache?: SourceInvariantCache,
   ) {
     if (!sourceRankingMemberSchema.safeParse(member).success) {
       return null;
     }
     const id = member.identity.recordId;
-    const control = readControl(await tx.get(ingestion.control));
+    const control =
+      cache?.control !== undefined
+        ? cache.control
+        : readControl(await tx.get(ingestion.control));
+    if (cache && cache.control === undefined && control) {
+      cache.control = control;
+    }
     if (
       control?.datasetId !== datasetId ||
       control.cleanup.kind !== 'clear' ||
@@ -116,10 +127,13 @@ export function sourceRankingRecords(
       return null;
     }
     const vacancy = readVacancy(await tx.get(ingestion.vacancies.doc(id)));
-    const source = readSource(
-      await tx.get(ingestion.source('jobicy')),
-      'jobicy',
-    );
+    const source =
+      cache?.source !== undefined
+        ? cache.source
+        : readSource(await tx.get(ingestion.source('jobicy')), 'jobicy');
+    if (cache && cache.source === undefined && source) {
+      cache.source = source;
+    }
     if (
       !vacancy ||
       !source ||
@@ -136,8 +150,13 @@ export function sourceRankingRecords(
     return { vacancy, health: publicHealth(source), authority };
   }
 
-  async function current(tx: Reader, member: SourceRankingMember, utc: number) {
-    const record = await readAuthority(tx, member, utc);
+  async function current(
+    tx: Reader,
+    member: SourceRankingMember,
+    utc: number,
+    cache?: SourceInvariantCache,
+  ) {
+    const record = await readAuthority(tx, member, utc, cache);
     if (
       record &&
       permitsSourceRanking(
@@ -157,11 +176,12 @@ export function sourceRankingRecords(
     tx: Reader,
     expected: FixtureSourceAuthority,
     utc: number,
+    cache?: SourceInvariantCache,
   ) {
     if (!fixtureSourceAuthoritySchema.safeParse(expected).success) {
       refuse('source_binding_mismatch');
     }
-    const record = await current(tx, expected.member, utc);
+    const record = await current(tx, expected.member, utc, cache);
     if (!record || !same(record.authority, expected)) {
       refuse('source_authority_changed');
     }
@@ -197,9 +217,10 @@ export function sourceRankingRecords(
     text: string,
     spanMap: RankingDecisionsSpanMap,
     utc: number,
+    cache?: SourceInvariantCache,
   ) {
     requireBinding(identity, authority);
-    const vacancy = await requireCurrent(tx, authority, utc);
+    const vacancy = await requireCurrent(tx, authority, utc, cache);
     if (
       identity.provenance !==
         hashIngestionJson(sourceRankingObservation(vacancy)) ||

@@ -174,6 +174,7 @@ export function screeningTransactions(
     options: {
       deadline?: number;
       finalization?: boolean;
+      maxAttempts?: number;
       replay?: (transaction: ScreeningTransaction, value: T) => Promise<void>;
       witnessBytes?: number;
       shouldRecord?: (value: T) => boolean;
@@ -184,7 +185,7 @@ export function screeningTransactions(
       return { kind: 'refused', reason: 'invalid_operation' };
     }
     const { finalization = false } = options;
-    const maxAttempts = finalization ? 1 : 2;
+    const maxAttempts = finalization ? 1 : (options.maxAttempts ?? 2);
     const limit =
       finalization || kind === 'close'
         ? active?.finalDeadline

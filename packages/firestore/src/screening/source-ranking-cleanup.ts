@@ -13,7 +13,7 @@ import {
 import { exactFields } from '../ingestion/documents.ts';
 import type { OperationCost } from '../ingestion/contracts.ts';
 import { readVacancy } from '../ingestion/vacancy-write.ts';
-import { acquisitionSchema, ownerSchema } from './documents.ts';
+import { acquisitionSchema, findClaim, ownerSchema } from './documents.ts';
 import {
   decisionsAttemptMatches,
   decisionsAttemptSchema,
@@ -134,7 +134,7 @@ export async function cleanSourceDerivatives(
           }
           add(work);
           for (const entry of row.participations) {
-            if (owner?.claimed?.attemptId === entry.attemptId) {
+            if (findClaim(owner, entry.attemptId)) {
               return 'incomplete';
             }
             const attemptRef = documents.attemptRef(entry.attemptId);

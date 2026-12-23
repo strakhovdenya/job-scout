@@ -113,8 +113,19 @@ export function createScreeningStorage(
     return time.data;
   }
 
+  let cachedOwner: { key: string; owner: Owner } | null = null;
+  function ownerCacheKey(lease: ScreeningLease) {
+    return lease.token + ':' + String(lease.generation);
+  }
+  function invalidateOwner() {
+    cachedOwner = null;
+  }
   function readOwner(tx: ScreeningTransaction) {
-    return tx.get(ownerRef).then((value) => documentValue(value, ownerSchema));
+    return tx.get(ownerRef).then((value) => {
+      const parsed = documentValue(value, ownerSchema);
+      cachedOwner = null;
+      return parsed;
+    });
   }
 
   async function own(
@@ -126,6 +137,23 @@ export function createScreeningStorage(
       refuse('stale_ownership');
     }
     return currentOwner(await readOwner(tx), lease, utc);
+  }
+
+  async function ownCached(
+    tx: ScreeningTransaction,
+    lease: ScreeningLease,
+    utc: number,
+  ) {
+    if (!operations.hasLease(lease)) {
+      refuse('stale_ownership');
+    }
+    const key = ownerCacheKey(lease);
+    if (cachedOwner?.key === key) {
+      return currentOwner(cachedOwner.owner, lease, utc);
+    }
+    const owner = currentOwner(await readOwner(tx), lease, utc);
+    cachedOwner = { key, owner };
+    return owner;
   }
 
   function currentOwner(
@@ -208,7 +236,7 @@ export function createScreeningStorage(
       attemptRef,
       quotaRef,
     },
-    fence: { readOwner, own, currentOwner },
+    fence: { readOwner, own, ownCached, invalidateOwner, currentOwner },
     ledger: { readQuota, quota },
     storeIdentity: {
       datasetId,
