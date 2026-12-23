@@ -476,8 +476,23 @@ screening close. `interrupted` retains committed work and conservative charges.
 Completed and deferred runs exit 0. Refusal, withholding and uncertain close
 exit 1. SIGINT exits 130 and SIGTERM exits 143 after the close attempt.
 Use the same `--session-id` with the same configuration to reconcile an exact
-snapshot or resume current durable progress. Keep the report root and store in
-place. A reset, older checkpoint or unverifiable allowance provides no credit.
+snapshot or resume current durable progress. Pass `--auto-session-id` to
+generate a fresh UUID session per local run without editing static `sessionId`
+fields in local configuration; omitting the flag preserves strict static
+`sessionId` matching against `owner-approval.json`. Keep the report root and
+store in place. A reset, older checkpoint or unverifiable allowance provides no
+credit.
+
+Private Markdown reports list `APPLY` and `MAYBE` entries together in a single
+`APPLY & MAYBE` summary table and section ordered by descending unrounded
+`Score` (with deterministic `source` and `recordId` tie-breaks) while keeping
+each entry's `APPLY` or `MAYBE` badge, a separate `Unranked` section, and a
+collapsible `SKIP` block. When `rotateOldest: true` is passed to the report
+publisher at `screeningLimits.reportMaxCount` (8), it verifies the complete
+managed inventory before deleting only the oldest managed report and publishing
+the new report atomically. Corrupt or unexpected files, or failed deletion, still
+fail closed with `cleanup`; omitting `rotateOldest` preserves the default
+`capacity` refusal.
 
 ### Unified screening limits and CLI diagnostics
 

@@ -133,6 +133,7 @@ async function runCommand(signal: AbortSignal) {
       profile: { type: 'string' },
       'report-root': { type: 'string' },
       'session-id': { type: 'string' },
+      'auto-session-id': { type: 'boolean' },
       'collection-only': { type: 'boolean' },
       'owner-config': { type: 'string' },
       'activate-first-test': { type: 'boolean' },
@@ -150,7 +151,9 @@ async function runCommand(signal: AbortSignal) {
     ) {
       throw new Error('Invalid first-test command');
     }
-    return runOwnerCommand(values['owner-config'], target, signal);
+    return runOwnerCommand(values['owner-config'], target, signal, {
+      autoSessionId: values['auto-session-id'] ?? false,
+    });
   }
   if (
     !values.profile ||
@@ -177,7 +180,10 @@ async function runCommand(signal: AbortSignal) {
       mode: 'offline',
       target,
       datasetId,
-      sessionId: values['session-id'] ?? randomUUID(),
+      sessionId: values['auto-session-id']
+        ? randomUUID()
+        : (values['session-id'] ?? randomUUID()),
+      ...(values['auto-session-id'] ? { autoSessionId: true } : {}),
       profilePath: values.profile,
       privateRoot: values['report-root'],
       settings: fixtureSettings(Date.now()),
