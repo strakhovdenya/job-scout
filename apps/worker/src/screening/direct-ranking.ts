@@ -109,9 +109,11 @@ async function acquirePacerGrant(
       return grant;
     }
     const delay = Math.max(0, grant.nextEligibleAtMs - effects.utcNow());
+    const maxTotalCooldownWaitMs = maxCooldownWaitMs * 4;
     if (
       delay <= 0 ||
-      waitedCooldownMs + delay > maxCooldownWaitMs ||
+      delay > maxCooldownWaitMs ||
+      waitedCooldownMs + delay > maxTotalCooldownWaitMs ||
       effects.now() + delay >= cutoff ||
       effects.signal.aborted
     ) {
