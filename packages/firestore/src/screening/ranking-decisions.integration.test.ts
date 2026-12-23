@@ -36,7 +36,7 @@ const pins = {
   projection: 'ranking-decisions-input-v1',
   template: 'ranking-decision-2-variant-b-v1',
   templateSha256:
-    '6c558301c73bbfbb7ca14fa6bdbf8ba33dcfb73311f693cfa79bc9054873b030',
+    '591e1a11c03e974a5cf60b63cd29afe27adc821c8742aacca41bb29352804759',
   serializer: 'ranking-decisions-json-v1',
   verifier: 'ranking-decisions-verifier-v1',
   compatibility: 'ranking-decisions-compatibility-v1',
@@ -414,15 +414,15 @@ it('charges Gemini attempts against verified scope and usage', async () => {
   const env = await setup();
   const subject = work('quota');
   expect(subject.request).toMatchObject({
-    bodyBytes: 7271,
+    bodyBytes: 8494,
     bodySha256:
-      '10c0a89bb1a0841494e214f4fd264e7c3468de313cbb1d7fa570b2d5ace73d21',
+      'a976d70f63c798d53beefdef086ea4d4a1ba63757f7defe08fc2a5161773f73c',
   });
   expect(subject.charge).toEqual({
     requests: 1,
-    inputTokens: 8033,
+    inputTokens: 9256,
     completionTokens: 0,
-    combinedTokens: 8033,
+    combinedTokens: 9256,
   });
   const lease = await env.acquire(1);
   const payload = reservation(lease, subject);
@@ -477,8 +477,8 @@ it('charges Gemini attempts against verified scope and usage', async () => {
   expect(await env.balance()).toEqual({
     rpm: 4,
     rpd: 4,
-    tpm: 271967,
-    'combined-grant': 271967,
+    tpm: 270744,
+    'combined-grant': 270744,
   });
   expect(
     await call(env.repo, 'settleAttempt', {
@@ -510,7 +510,7 @@ it('charges Gemini attempts against verified scope and usage', async () => {
         lowerBound: {},
         unrepresentable: [],
       },
-      debit: 8033,
+      debit: 9256,
     },
     {
       id: 'contradictory',
@@ -520,15 +520,15 @@ it('charges Gemini attempts against verified scope and usage', async () => {
         lowerBound: { requests: 1, inputTokens: 871 },
         unrepresentable: [],
       },
-      debit: 8033,
+      debit: 9256,
     },
     {
       id: 'overrun',
       metering: {
         ...reliable,
-        exact: { ...usage, inputTokens: 9000, combinedTokens: 9000 },
+        exact: { ...usage, inputTokens: 10000, combinedTokens: 10000 },
       },
-      debit: 9000,
+      debit: 10000,
     },
   ]) {
     env.advance(1_000);
@@ -561,8 +561,8 @@ it('charges Gemini attempts against verified scope and usage', async () => {
   expect(await env.balance()).toEqual({
     rpm: 1,
     rpd: 1,
-    tpm: 254_063,
-    'combined-grant': 254_063,
+    tpm: 250_617,
+    'combined-grant': 250_617,
   });
   const extra = work('after-overrun');
   expect(

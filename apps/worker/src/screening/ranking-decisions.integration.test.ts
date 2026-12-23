@@ -40,9 +40,9 @@ import {
 } from './test-fixtures/ranking-decisions/https.ts';
 
 const execute = promisify(execFile);
-const expectedBytes = 7271;
+const expectedBytes = 8494;
 const expectedSha =
-  '10c0a89bb1a0841494e214f4fd264e7c3468de313cbb1d7fa570b2d5ace73d21';
+  'a976d70f63c798d53beefdef086ea4d4a1ba63757f7defe08fc2a5161773f73c';
 const expectedInputSha =
   '742bdf99849102b281f5d61ff242367b333ede63f76f4bb0082aa020ef18600a';
 afterEach(() => vi.unstubAllEnvs());
@@ -249,8 +249,8 @@ it('sends the exact Decisions oracle through a one-use durable permit', async ()
     expect(await env.balance()).toEqual({
       'requests-minute': 3,
       'requests-day': 3,
-      'input-minute': limit.inputTokens - 8033,
-      'combined-grant': limit.combinedTokens - 8033,
+      'input-minute': limit.inputTokens - 9256,
+      'combined-grant': limit.combinedTokens - 9256,
     });
   };
   const approved = campaign('decisions-exact-post');
@@ -434,8 +434,8 @@ it('retains the possible debit when an interrupted Gemini sender loses applicabi
   expect(await env.balance()).toEqual({
     'requests-minute': 3,
     'requests-day': 3,
-    'input-minute': limit.inputTokens - 8033,
-    'combined-grant': limit.combinedTokens - 8033,
+    'input-minute': limit.inputTokens - 9256,
+    'combined-grant': limit.combinedTokens - 9256,
   });
   expect((await env.attempts()).docs[0]?.data()).toMatchObject({
     metering: { effectiveDebit: charge },
@@ -472,8 +472,8 @@ it('withholds an attributable reply when settlement cannot be confirmed and clos
   expect(retained).toEqual({
     'requests-minute': 3,
     'requests-day': 3,
-    'input-minute': limit.inputTokens - 8033,
-    'combined-grant': limit.combinedTokens - 8033,
+    'input-minute': limit.inputTokens - 9256,
+    'combined-grant': limit.combinedTokens - 9256,
   });
   env.allowMutations();
   env.advance(421_000);
@@ -533,7 +533,7 @@ it('bounds Gemini retry and defers outside verified eligibility', async () => {
   expect(await handled.balance()).toMatchObject({
     'requests-minute': 6,
     'requests-day': 6,
-    'input-minute': limit.inputTokens - 2 * 8033,
+    'input-minute': limit.inputTokens - 2 * 9256,
   });
   expectNoRank(await handled.run(transient), 0);
 

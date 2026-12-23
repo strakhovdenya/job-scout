@@ -65,9 +65,9 @@ it('reports an unconfirmed overrun and closes its allowance on fence recovery', 
     JSON.stringify({
       ...body,
       usage: {
-        total_input_tokens: 9_000,
+        total_input_tokens: 10_000,
         total_output_tokens: usage.completionTokens,
-        total_tokens: 9_000,
+        total_tokens: 10_000,
       },
     }),
   );
@@ -79,20 +79,20 @@ it('reports an unconfirmed overrun and closes its allowance on fence recovery', 
         observedStarts: 1,
         conservative: {
           requests: 1,
-          inputTokens: 9_000,
-          combinedTokens: 9_000,
+          inputTokens: 10_000,
+          combinedTokens: 10_000,
         },
       },
       attempts: [
         {
           state: 'uncertain',
-          metering: { effectiveDebit: { inputTokens: 9_000 } },
+          metering: { effectiveDebit: { inputTokens: 10_000 } },
         },
       ],
     },
   });
   expect(await env.balance()).toMatchObject({
-    'input-minute': limit.inputTokens - 8_033,
+    'input-minute': limit.inputTokens - 9_256,
   });
 
   env.allowMutations();
