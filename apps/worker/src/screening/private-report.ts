@@ -49,7 +49,8 @@ function modelVerdict(rank: ReportEntry['rank']): VacancyVerdict | undefined {
   }
   if (
     accepted.technical === 'direct' &&
-    accepted.eligibility === 'no_conflict'
+    accepted.eligibility === 'no_conflict' &&
+    accepted.reason !== 'experience_gap'
   ) {
     return {
       verdict: 'APPLY',
