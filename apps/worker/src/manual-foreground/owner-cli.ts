@@ -4,7 +4,11 @@ import { lookup } from 'node:dns/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { sourcePolicySchema, type RuntimeConfig } from '@job-scout/core';
+import {
+  screeningLimits,
+  sourcePolicySchema,
+  type RuntimeConfig,
+} from '@job-scout/core';
 import { z } from 'zod';
 import { createNodeHttpsDispatch } from '../ingestion/http.ts';
 import { readPrivateJson } from './private-paths.ts';
@@ -46,6 +50,11 @@ const configSchema = z.strictObject({
     reportEntries: z.int().positive(),
     reportBytes: z.int().positive(),
     requests: z.int().positive(),
+    maxConcurrency: z
+      .int()
+      .min(1)
+      .max(screeningLimits.maxConcurrency)
+      .optional(),
   }),
 });
 
@@ -199,7 +208,11 @@ export async function runOwnerCommand(
       profilePath: config.profilePath,
       privateRoot: config.reportRoot,
       store: { hubUrl: 'http://127.0.0.1:4403', storageRoot },
-      limits: config.limits,
+      limits: {
+        ...config.limits,
+        maxConcurrency:
+          config.limits.maxConcurrency ?? screeningLimits.maxConcurrency,
+      },
       activation: config.activation,
     },
     {

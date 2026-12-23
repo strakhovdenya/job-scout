@@ -32,6 +32,7 @@ export async function rankForeground(
       requests: number;
     } | null>;
     existingRankIds: ReadonlySet<string>;
+    maxConcurrency?: number;
   },
   effects: Omit<
     SourceRankingEffects,
@@ -151,6 +152,9 @@ export async function rankForeground(
         deadlineMs,
         remaining,
         existingRankIds: input.existingRankIds,
+        ...(input.maxConcurrency === undefined
+          ? {}
+          : { maxConcurrency: input.maxConcurrency }),
       },
       {
         ...commonEffects,

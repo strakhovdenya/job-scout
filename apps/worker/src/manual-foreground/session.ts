@@ -62,6 +62,7 @@ const limitsSchema = z.strictObject({
   reportEntries: z.int().positive().max(screeningLimits.maxRecords),
   reportBytes: z.int().min(4096).max(screeningLimits.maxReportBytes),
   requests: z.int().nonnegative().max(screeningLimits.maxRequests),
+  maxConcurrency: z.int().min(1).max(screeningLimits.maxConcurrency).optional(),
 });
 
 function verifiedTarget(input: ForegroundInput) {
@@ -575,6 +576,9 @@ export async function runForeground(
                 .filter(({ hadAcceptedRank }) => hadAcceptedRank)
                 .map(({ vacancy }) => vacancy.identity.recordId),
             ),
+            ...(limits.maxConcurrency === undefined
+              ? {}
+              : { maxConcurrency: limits.maxConcurrency }),
           },
           {
             ...controls,
