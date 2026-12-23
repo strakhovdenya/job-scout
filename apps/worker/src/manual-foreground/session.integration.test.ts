@@ -355,6 +355,7 @@ it('keeps owner ledger synchronized when a command closes with zero debit', asyn
   const fixture = await foregroundFixture(vacancies(2));
   const emulator = await persistentFixture();
   vi.stubEnv('FIRESTORE_EMULATOR_HOST', '127.0.0.1:8083');
+  vi.stubEnv('JOBSCOUT_DIRECT_RANKING', '0');
   onTestFinished(() => {
     vi.unstubAllEnvs();
   });

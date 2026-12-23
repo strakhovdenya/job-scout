@@ -37,6 +37,7 @@ export async function runWorker(deps: WorkerDependencies): Promise<number> {
       firestoreMode: config.firestore.mode,
       processedVacancies: 0,
       screeningRuntime: {
+        directRanking: screeningRuntime.directRanking,
         maxConcurrency: screeningRuntime.maxConcurrency,
         rpm: screeningRuntime.rpm,
         tpm: screeningRuntime.tpm,
