@@ -177,11 +177,11 @@ it('enforces maxConcurrency, RPM, TPM, and RPD headroom with injected clock', as
 
   // 5. Gradual concurrency recovery after consecutive successes.
   clock.advance(60_000);
-  const reduced = Number(pacer.effectiveConcurrency());
+  const reduced = pacer.effectiveConcurrency();
   for (let i = 0; i < 4; i += 1) {
     pacer.recordSuccess();
   }
-  expect(Number(pacer.effectiveConcurrency())).toBeGreaterThan(reduced);
+  expect(pacer.effectiveConcurrency()).toBeGreaterThan(reduced);
 
   // 6. RPD exhaustion: 6th request beyond rpdRemaining: 5 must defer without dispatching.
   const exhausted = acquireResultSchema.parse(
