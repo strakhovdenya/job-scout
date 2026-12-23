@@ -343,6 +343,7 @@ async function rankCandidate(
       if (
         backoff &&
         backoff.backoffMs > 0 &&
+        backoff.backoffMs <= 5_000 &&
         effects.now() + backoff.backoffMs < cutoff
       ) {
         await effects.wait(backoff.backoffMs, effects.signal);
@@ -514,7 +515,7 @@ export async function runSourceRanking(
         grant.nextEligibleAtMs !== undefined
       ) {
         const delay = Math.max(0, grant.nextEligibleAtMs - effects.utcNow());
-        if (delay > 0 && effects.now() + delay < workCutoff) {
+        if (delay > 0 && delay <= 5_000 && effects.now() + delay < workCutoff) {
           await effects.wait(delay, effects.signal);
           grant = await pacer.acquire({
             estimatedTokens,
@@ -605,13 +606,14 @@ export async function runSourceRanking(
   }
 
   try {
-    const workerCount = lease
-      ? Math.min(
-          screeningLimits.maxConcurrency,
-          command.commandLimit.requests,
-          page.candidates.length,
-        )
-      : 1;
+    const workerCount =
+      lease && !command.existingRankIds
+        ? Math.min(
+            screeningLimits.maxConcurrency,
+            command.commandLimit.requests,
+            page.candidates.length,
+          )
+        : 1;
     let nextIndex = 0;
     const completed = new Array<boolean>(page.candidates.length).fill(false);
     const outcomes = new Array<SlotOutcome | undefined>(page.candidates.length);
