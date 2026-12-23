@@ -59,6 +59,7 @@ interface PublicationInput {
   readonly sessionId: string;
   readonly createdAtMs: number;
   readonly projection: ReportProjection;
+  readonly rotateOldest?: boolean;
   readonly limits: {
     readonly maxCount: number;
     readonly maxBytes: number;
@@ -209,6 +210,7 @@ async function inspectInventory(
   let bytes = 0;
   let found = false;
   let linkedStage: BigIntStats | null = null;
+  const managedReports: { path: string; created: number; size: number }[] = [];
   const directory = await opendir(input.root);
   // An extra file can be a stage left by an interrupted invocation.
   let scanned = 0;
@@ -266,6 +268,8 @@ async function inspectInventory(
       found = true;
     } else if (!(await hasMarkdownHeader(path))) {
       return { reason: 'cleanup' } as const;
+    } else {
+      managedReports.push({ path, created, size: stat.size });
     }
     count++;
     if (stat.size > input.limits.maxBytes - bytes) {
@@ -284,6 +288,25 @@ async function inspectInventory(
   }
   if (linkedStage && !found) {
     return { reason: 'cleanup' } as const;
+  }
+  if (
+    count + Number(!found) > input.limits.maxCount &&
+    input.rotateOldest === true &&
+    !found
+  ) {
+    managedReports.sort(
+      (left, right) =>
+        left.created - right.created ||
+        (left.path < right.path ? -1 : Number(left.path > right.path)),
+    );
+    while (count + 1 > input.limits.maxCount && managedReports.length > 0) {
+      const oldest = managedReports.shift();
+      if (!oldest || !(await removeVerified(oldest.path, effects.remove))) {
+        return { reason: 'cleanup' } as const;
+      }
+      count--;
+      bytes -= oldest.size;
+    }
   }
   if (
     count + Number(!found) > input.limits.maxCount ||

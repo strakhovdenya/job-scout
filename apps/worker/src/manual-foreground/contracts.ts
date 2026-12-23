@@ -8,6 +8,7 @@ import type { ReportPublicationEffects } from '../screening/private-report-publi
 export interface ForegroundInput {
   readonly mode: string;
   readonly sessionId: string;
+  readonly autoSessionId?: boolean;
   readonly datasetId: string;
   readonly target: RuntimeConfig;
   readonly settings: Omit<SettingsFor<'jobicy'>, 'policy'> & {

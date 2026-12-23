@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -93,6 +94,7 @@ export async function runOwnerCommand(
   configPath: string,
   target: RuntimeConfig,
   signal: AbortSignal,
+  options?: { readonly autoSessionId?: boolean },
 ) {
   if (
     target.environment !== 'local' ||
@@ -185,10 +187,12 @@ export async function runOwnerCommand(
       maxRetries: 1,
     },
   };
+  const autoSessionId = options?.autoSessionId === true;
   return runForeground(
     {
       mode: 'owner_first_test',
-      sessionId: config.sessionId,
+      sessionId: autoSessionId ? randomUUID() : config.sessionId,
+      ...(autoSessionId ? { autoSessionId: true } : {}),
       datasetId: config.datasetId,
       target,
       settings,

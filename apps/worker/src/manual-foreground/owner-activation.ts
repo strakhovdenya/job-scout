@@ -262,7 +262,7 @@ export async function admitOwnerActivation(
   if (
     !owner.success ||
     !match(owner.data) ||
-    owner.data.sessionId !== input.sessionId ||
+    (!input.autoSessionId && owner.data.sessionId !== input.sessionId) ||
     owner.data.credentialReference !== activation.credentialReference
   ) {
     return null;
@@ -348,7 +348,8 @@ export async function admitOwnerActivation(
       return (
         current.success &&
         sameRoute(current.data) &&
-        current.data.sessionId === input.sessionId &&
+        (input.autoSessionId === true ||
+          current.data.sessionId === input.sessionId) &&
         current.data.credentialDigest === owner.data.credentialDigest &&
         current.data.credentialReference === activation.credentialReference &&
         (await sourcePermission('ai')) &&
