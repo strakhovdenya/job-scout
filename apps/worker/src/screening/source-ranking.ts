@@ -465,51 +465,44 @@ export async function runSourceRanking(
   const state = { interrupted: false };
   let pacer: RateLimitPacer | null = null;
   if (lease && page.candidates.length > 0) {
-    let rpm = 10;
-    let tpm = 250_000;
-    let rpdRemaining = page.candidates.length * 2;
-    try {
-      const allowance = await effects.screening.readAllowance(
-        capability.data.scopeId,
-      );
-      if (allowance) {
-        for (const meter of allowance.meters) {
-          if (meter.id === 'rpm') {
-            rpm = Math.max(1, meter.remaining);
-          } else if (meter.id === 'tpm') {
-            tpm = Math.max(1, meter.remaining);
-          } else if (meter.id === 'rpd') {
-            rpdRemaining = Math.max(0, meter.remaining);
-          }
-        }
-      }
-    } catch {
-      // Proceed with safe bounded defaults when allowance cannot be pre-read.
-    }
     pacer = createRateLimitPacer({
       maxConcurrency: screeningLimits.maxConcurrency,
-      rpm,
-      tpm,
-      rpdRemaining,
+      rpm: 10,
+      tpm: 250_000,
+      rpdRemaining: Math.max(
+        page.candidates.length * 2,
+        command.commandLimit.requests,
+      ),
       now: effects.utcNow,
       wait: (ms, signal) => effects.wait(ms, signal ?? effects.signal),
     });
   }
 
-  async function processCandidate(candidate: SourceRankingCandidate) {
+  type SlotOutcome =
+    | { kind: 'ranked'; value: SourceRankingResult['ranked'][number] }
+    | { kind: 'unranked'; value: SourceRankingResult['unranked'][number] }
+    | { kind: 'unavailable' }
+    | { kind: 'omitted' };
+
+  async function processCandidate(
+    candidate: SourceRankingCandidate,
+  ): Promise<SlotOutcome> {
     const recordId = candidate.vacancy.identity.recordId;
     if (effects.signal.aborted || effects.now() >= workCutoff) {
       state.interrupted = true;
-      unranked.push({ recordId, reason: 'command_deadline_exceeded' });
-      return;
+      return {
+        kind: 'unranked',
+        value: { recordId, reason: 'command_deadline_exceeded' },
+      };
     }
 
     let grant: Awaited<ReturnType<RateLimitPacer['acquire']>> | null = null;
     if (pacer && lease) {
       const estimatedTokens = Math.max(
         1,
-        Math.ceil((candidate.vacancy.content.description.text?.length ?? 0) / 4) +
-          1_000,
+        Math.ceil(
+          (candidate.vacancy.content.description.text?.length ?? 0) / 4,
+        ) + 1_000,
       );
       grant = await pacer.acquire({
         estimatedTokens,
@@ -532,17 +525,19 @@ export async function runSourceRanking(
       if (grant.kind !== 'granted') {
         const reason =
           grant.reason === 'rpd_exhausted' ? 'quota_cooldown' : grant.reason;
-        unranked.push({
-          recordId,
-          reason,
-          ...(grant.nextEligibleAtMs === undefined
-            ? {}
-            : { nextEligibleAtMs: grant.nextEligibleAtMs }),
-        });
         if (grant.reason === 'command_deadline_exceeded') {
           state.interrupted = true;
         }
-        return;
+        return {
+          kind: 'unranked',
+          value: {
+            recordId,
+            reason,
+            ...(grant.nextEligibleAtMs === undefined
+              ? {}
+              : { nextEligibleAtMs: grant.nextEligibleAtMs }),
+          },
+        };
       }
     }
 
@@ -565,7 +560,7 @@ export async function runSourceRanking(
 
     if (result.kind === 'omitted') {
       state.interrupted = true;
-      return;
+      return { kind: 'omitted' };
     }
     const readAuthority = effects.source.readCurrentAuthority;
     const deferredForReport =
@@ -578,7 +573,7 @@ export async function runSourceRanking(
         : candidate.authority;
     if (needsRecheck && !budget.take({ reads: 5, writes: 0, deletes: 0 })) {
       state.interrupted = true;
-      return;
+      return { kind: 'omitted' };
     }
     let displayable = !needsRecheck;
     if (needsRecheck && typeof readAuthority === 'function') {
@@ -592,28 +587,34 @@ export async function runSourceRanking(
         displayable = false;
       }
     }
-    if (!displayable) {
-      unavailable++;
-    } else if (result.kind === 'ranked') {
-      const { kind: _kind, ...rank } = result;
-      ranked.push(rank);
-    } else if (result.kind === 'unranked') {
-      const { kind: _kind, ...entry } = result;
-      unranked.push(entry);
-    } else {
-      unavailable++;
-    }
     if (result.kind === 'unranked' && result.reason === 'ambiguous_write') {
       state.interrupted = true;
     }
+    if (!displayable) {
+      return { kind: 'unavailable' };
+    }
+    if (result.kind === 'ranked') {
+      const { kind: _kind, ...rank } = result;
+      return { kind: 'ranked', value: rank };
+    }
+    if (result.kind === 'unranked') {
+      const { kind: _kind, ...entry } = result;
+      return { kind: 'unranked', value: entry };
+    }
+    return { kind: 'unavailable' };
   }
 
   try {
     const workerCount = lease
-      ? Math.min(screeningLimits.maxConcurrency, page.candidates.length)
+      ? Math.min(
+          screeningLimits.maxConcurrency,
+          command.commandLimit.requests,
+          page.candidates.length,
+        )
       : 1;
     let nextIndex = 0;
     const completed = new Array<boolean>(page.candidates.length).fill(false);
+    const outcomes = new Array<SlotOutcome | undefined>(page.candidates.length);
 
     async function runWorker() {
       while (!state.interrupted) {
@@ -626,7 +627,7 @@ export async function runSourceRanking(
         if (!candidate) {
           continue;
         }
-        await processCandidate(candidate);
+        outcomes[currentIndex] = await processCandidate(candidate);
         completed[currentIndex] = true;
       }
     }
@@ -636,6 +637,19 @@ export async function runSourceRanking(
       workers.push(runWorker());
     }
     await Promise.all(workers);
+
+    for (const outcome of outcomes) {
+      if (!outcome || outcome.kind === 'omitted') {
+        continue;
+      }
+      if (outcome.kind === 'ranked') {
+        ranked.push(outcome.value);
+      } else if (outcome.kind === 'unranked') {
+        unranked.push(outcome.value);
+      } else {
+        unavailable++;
+      }
+    }
 
     if (state.interrupted) {
       for (let i = 0; i < completed.length; i += 1) {

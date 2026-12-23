@@ -237,7 +237,6 @@ it('paces concurrent Gemini Decision 2 attempts within rate limits and backs off
   let inFlight = 0;
   let peakConcurrency = 0;
   let serverRequestIndex = 0;
-  let attemptCount = 0;
   const controller = new AbortController();
 
   const ca = new X509Certificate(Buffer.from(tls.syntheticCaDer, 'base64'));
@@ -262,6 +261,7 @@ it('paces concurrent Gemini Decision 2 attempts within rate limits and backs off
         peakConcurrency = Math.max(peakConcurrency, inFlight);
         serverRequestIndex += 1;
         const currentAttempt = serverRequestIndex;
+        const responseDelayMs = currentAttempt === 3 ? 50 : 15;
         setTimeout(() => {
           inFlight -= 1;
           if (currentAttempt === 1) {
@@ -290,7 +290,7 @@ it('paces concurrent Gemini Decision 2 attempts within rate limits and backs off
               usage: { inputTokens: 100, outputTokens: 0 },
             }),
           );
-        }, 15);
+        }, responseDelayMs);
       });
     },
   );
@@ -387,7 +387,6 @@ it('paces concurrent Gemini Decision 2 attempts within rate limits and backs off
         value: { transition: 'registered', workKey: 'a'.repeat(64) },
       }),
       claimAndReserve: vi.fn().mockImplementation(() => {
-        attemptCount += 1;
         return Promise.resolve({
           kind: 'confirmed',
           value: { attemptId: 'b'.repeat(64), transition: 'reserved' },
