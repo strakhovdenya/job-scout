@@ -1,5 +1,6 @@
 import { loadRuntimeConfig, type RuntimeConfig } from '@job-scout/core';
 import type { Logger } from './logger.ts';
+import { loadScreeningRuntimeSettings } from './screening/runtime-settings.ts';
 
 export const BOOTSTRAP_OPERATION = 'worker.bootstrap';
 
@@ -27,6 +28,7 @@ export async function runWorker(deps: WorkerDependencies): Promise<number> {
 
   try {
     const config = loadRuntimeConfig(deps.env);
+    const screeningRuntime = loadScreeningRuntimeSettings(deps.env);
     await deps.checkDatabase(config);
     logger.log('INFO', 'Worker bootstrap completed.', {
       operation: BOOTSTRAP_OPERATION,
@@ -34,6 +36,13 @@ export async function runWorker(deps: WorkerDependencies): Promise<number> {
       providerMode: config.providerMode,
       firestoreMode: config.firestore.mode,
       processedVacancies: 0,
+      screeningRuntime: {
+        maxConcurrency: screeningRuntime.maxConcurrency,
+        rpm: screeningRuntime.rpm,
+        tpm: screeningRuntime.tpm,
+        attemptTimeoutMs: screeningRuntime.attemptTimeoutMs,
+        maxCooldownWaitMs: screeningRuntime.maxCooldownWaitMs,
+      },
     });
     return 0;
   } catch (error: unknown) {

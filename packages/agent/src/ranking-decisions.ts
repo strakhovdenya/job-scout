@@ -176,7 +176,7 @@ export async function runRankingDecisionsAttemptV1(
     () => {
       local.abort();
     },
-    Math.min(30_000, deadline - beganAt),
+    Math.min(180_000, deadline - beganAt),
   );
   const open = () => !signal.aborted && now() >= beganAt && now() < deadline;
   const wire = state.wire;

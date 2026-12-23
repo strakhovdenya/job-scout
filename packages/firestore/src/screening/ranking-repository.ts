@@ -236,10 +236,10 @@ export function createRankingOperations(
   function clearRegisterCache() {
     registerInvariantCache = null;
   }
-  let reserveTail: Promise<unknown> = Promise.resolve();
-  function serializeReserve<T>(action: () => Promise<T>): Promise<T> {
-    const next = reserveTail.then(action, action);
-    reserveTail = next.then(
+  let ownerTxTail: Promise<unknown> = Promise.resolve();
+  function serializeOwnerTx<T>(action: () => Promise<T>): Promise<T> {
+    const next = ownerTxTail.then(action, action);
+    ownerTxTail = next.then(
       () => undefined,
       () => undefined,
     );
@@ -712,7 +712,7 @@ export function createRankingOperations(
   }
 
   async function reserve(input: RankingReserve | DecisionsReserve) {
-    return serializeReserve(() => reserveOnce(input));
+    return serializeOwnerTx(() => reserveOnce(input));
   }
 
   async function reserveOnce(input: RankingReserve | DecisionsReserve) {
@@ -917,6 +917,10 @@ export function createRankingOperations(
   }
 
   async function authorize(input: RankingAuthorize | DecisionsAuthorize) {
+    return serializeOwnerTx(() => authorizeOnce(input));
+  }
+
+  async function authorizeOnce(input: RankingAuthorize | DecisionsAuthorize) {
     const { lease, attemptId, expectedCharge, schemaVersion } = input;
     if (
       !validBinding(input) ||
@@ -933,6 +937,7 @@ export function createRankingOperations(
       input.schemaVersion === rankingDecisionsVersion
         ? input.source
         : undefined;
+    const abandonState = { hasRemainingClaims: false };
     const result = await operations.mutate(
       'authorize-' + schemaVersion,
       input.operationId,
@@ -965,6 +970,7 @@ export function createRankingOperations(
           const command = await getCommand(tx, lease.logicalCommandId);
           const updated = await abandon(tx, owner, attemptId, utc, command);
           const remainingClaims = withoutClaim(owner, attemptId);
+          abandonState.hasRemainingClaims = remainingClaims !== null;
           tx.put(commandRef(lease.logicalCommandId), updated);
           tx.put(ownerRef, {
             ...owner,
@@ -974,19 +980,51 @@ export function createRankingOperations(
           invalidateOwner();
           return null;
         }
-        const balance = await quota(tx, attempt.scopeId, attemptMeter(attempt));
         const command = await getCommand(tx, lease.logicalCommandId);
-        const authorizationUntilUtcMs = dispatchWindowEnd(
-          balance,
-          command,
-          attempt.meterFingerprint,
-          utc,
-        );
+        let balance: Quota;
+        let authorizationUntilUtcMs: number;
+        try {
+          balance = await quota(tx, attempt.scopeId, attemptMeter(attempt));
+          authorizationUntilUtcMs = dispatchWindowEnd(
+            balance,
+            command,
+            attempt.meterFingerprint,
+            utc,
+          );
+        } catch (error) {
+          if (attempt.schemaVersion === rankingDecisionsVersion) {
+            const updated = await abandon(tx, owner, attemptId, utc, command);
+            const remainingClaims = withoutClaim(owner, attemptId);
+            abandonState.hasRemainingClaims = remainingClaims !== null;
+            tx.put(commandRef(lease.logicalCommandId), updated);
+            tx.put(ownerRef, {
+              ...owner,
+              lastUtc: utc,
+              claimed: remainingClaims,
+            });
+            invalidateOwner();
+            return null;
+          }
+          throw error;
+        }
         const now = controls.now();
         const authorizationUntilMs = Math.floor(
           Math.min(deadline, now + authorizationUntilUtcMs - utc),
         );
         if (authorizationUntilMs <= now) {
+          if (attempt.schemaVersion === rankingDecisionsVersion) {
+            const updated = await abandon(tx, owner, attemptId, utc, command);
+            const remainingClaims = withoutClaim(owner, attemptId);
+            abandonState.hasRemainingClaims = remainingClaims !== null;
+            tx.put(commandRef(lease.logicalCommandId), updated);
+            tx.put(ownerRef, {
+              ...owner,
+              lastUtc: utc,
+              claimed: remainingClaims,
+            });
+            invalidateOwner();
+            return null;
+          }
           refuse('time_limit');
         }
         saveAttempt(tx, {
@@ -999,7 +1037,14 @@ export function createRankingOperations(
         tx.put(quotaRef(attempt.scopeId), {
           ...balance,
           lastUtc: utc,
-          allowance: { ...balance.allowance, nextEligibleAtMs: utc + retryMs },
+          ...(attempt.schemaVersion === rankingDecisionsVersion
+            ? {}
+            : {
+                allowance: {
+                  ...balance.allowance,
+                  nextEligibleAtMs: utc + retryMs,
+                },
+              }),
         });
         if (source && inventory) {
           tx.put(sources.inventoryRef(source.member.identity.recordId), {
@@ -1045,7 +1090,9 @@ export function createRankingOperations(
       return result;
     }
     if (result.value === null) {
-      operations.noteGroupClaim(lease, false);
+      if (!abandonState.hasRemainingClaims) {
+        operations.noteGroupClaim(lease, false);
+      }
       return invalidBinding;
     }
     return { kind: 'confirmed', value: result.value } as const;
@@ -1196,6 +1243,10 @@ export function createRankingOperations(
   }
 
   async function settle(input: RankingSettle | DecisionsSettle) {
+    return serializeOwnerTx(() => settleOnce(input));
+  }
+
+  async function settleOnce(input: RankingSettle | DecisionsSettle) {
     const { lease, attemptId, publicationAllowed, ...witness } = input;
     const { schemaVersion } = input;
     const historical = schemaVersion === rankingVersion;

@@ -10,6 +10,14 @@ export * from './ingestion/repository.ts';
 export * from './seed.ts';
 export * from './screening/source-ranking.ts';
 export {
+  createDirectRankStore,
+  createDirectRankStoreForTarget,
+  directRankDocId,
+  type DirectDailyUsage,
+  type DirectRankRecord,
+  type DirectRankStore,
+} from './screening/direct-rank-store.ts';
+export {
   foregroundSessionStore,
   expireForegroundVacancies,
   finishForegroundCleanup,

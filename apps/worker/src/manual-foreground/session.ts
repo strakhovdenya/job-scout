@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   hashIngestionJson,
+  rankingDecisionsInputLimit,
   rankingDecisionsSha256,
   rankingDecisionsVersion,
   screeningLimits,
@@ -8,6 +9,7 @@ import {
 } from '@job-scout/core';
 import {
   assertLocalEmulatorTarget,
+  createDirectRankStoreForTarget,
   createFirestore,
   createScreeningRepository,
   createSourceRankingRepository,
@@ -22,6 +24,7 @@ import {
   isVerifiedFixtureTarget,
   isVerifiedOwnerFirstTestTarget,
 } from '../ingestion/run.ts';
+import { runDirectRanking } from '../screening/direct-ranking.ts';
 import {
   admittedReportSize,
   projectPrivateReportFromSource,
@@ -447,7 +450,82 @@ export async function runForeground(
       { length: active.commandCount },
       (_, index) => ownership.commandId(index),
     );
-    if (!input.collectionOnly && limits.requests > 0) {
+    const useDirectRanking =
+      process.env.JOBSCOUT_DIRECT_RANKING === '1' ||
+      process.env.JOBSCOUT_DIRECT_RANKING === 'true';
+    if (
+      useDirectRanking &&
+      !input.collectionOnly &&
+      limits.requests > 0 &&
+      ownerAuthorization &&
+      effects.lookupDecisions &&
+      meterBinding &&
+      !active.snapshot
+    ) {
+      const ownerTransport = effects.lookupDecisions;
+      const ownerSend = effects.sendDecisions;
+      const sendEffect = ownerSend ? { send: ownerSend } : {};
+      const directStore = createDirectRankStoreForTarget(db, screeningTarget);
+      const direct = await runDirectRanking(
+        {
+          datasetId,
+          scopeId:
+            ownerAuthorization.aiAuthority?.allowance.scopeId ??
+            'direct-' + datasetId,
+          profile,
+          candidates: initial.candidates,
+          meterBinding,
+          modelProfile: {
+            model: meterBinding.model,
+            maxInputTokens: rankingDecisionsInputLimit,
+            maxCompletionTokens: 0,
+          },
+          dailyRequestLimit: limits.requests,
+          deadlineMs: workEnd,
+          ...(limits.maxConcurrency === undefined
+            ? {}
+            : { runtimeSettings: { maxConcurrency: limits.maxConcurrency } }),
+        },
+        {
+          store: directStore,
+          now: controls.now,
+          utcNow: controls.utcNow,
+          signal: controls.signal,
+          wait: effects.wait,
+          verifyCapability: () => ownerAuthorization.verifyAi(),
+          loadCredential: () => ownerAuthorization.loadCredential(),
+          liveTransport: {
+            async resolve(hostname: string, signal: AbortSignal) {
+              if (!(await ownerAuthorization.verifyAi())) {
+                throw new Error('Decisions authority unavailable');
+              }
+              const addresses = await ownerTransport(hostname, signal);
+              if (addresses.length !== 1 || !addresses[0]) {
+                throw new Error('Decisions address unavailable');
+              }
+              return addresses[0];
+            },
+            ...sendEffect,
+          },
+        },
+      );
+      if (direct.locked) {
+        return result('deferred', 'none', {
+          reasonCode: 'quota_cooldown',
+        });
+      }
+      if (direct.interrupted || interrupted()) {
+        return result('interrupted', 'none', {
+          reasonCode: 'command_deadline_exceeded',
+          elapsedMs: Math.max(0, effects.now() - started),
+          deadlineMs: Math.max(0, workEnd - started),
+        });
+      }
+      coverage.newlyRanked = direct.ranked.filter(
+        ({ reused }) => !reused,
+      ).length;
+      coverage.reused = direct.ranked.filter(({ reused }) => reused).length;
+    } else if (!input.collectionOnly && limits.requests > 0) {
       const fixtureTransport = effects.offlineTransport;
       const ownerTransport = effects.lookupDecisions;
       const fixtureQuota =
@@ -639,7 +717,7 @@ export async function runForeground(
         runId: sessionId,
         createdAtMs: active.createdAtMs,
         sessionCommands,
-        useInventoryHint: true,
+        useInventoryHint: !useDirectRanking,
         ...(owner ? { advisory: true } : {}),
         ...(meterBinding ? { meterBinding } : {}),
       },
@@ -761,7 +839,21 @@ export async function runForeground(
       active.snapshot ? 'reconciled' : 'published',
       deferredDiagnostics,
     );
-  } catch {
+  } catch (error) {
+    if (
+      process.env.JOBSCOUT_TRACE === '1' ||
+      process.env.JOBSCOUT_TRACE === 'true'
+    ) {
+      process.stderr.write(
+        '[trace ' +
+          new Date().toISOString() +
+          '] session:error ' +
+          (error instanceof Error
+            ? (error.stack ?? error.message)
+            : String(error)) +
+          '\n',
+      );
+    }
     return result(interrupted() ? 'interrupted' : 'withheld', 'withheld', {
       reasonCode: interrupted()
         ? 'command_deadline_exceeded'
