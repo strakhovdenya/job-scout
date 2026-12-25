@@ -182,7 +182,7 @@ describe('Firestore worker store integration', () => {
     const loadedConfig = await readWorkerJobConfig(db);
     expect(loadedConfig).toEqual(validWorkerConfig);
 
-    // 3. Malformed workerConfig doc fails closed (rejects)
+    // 3. Malformed workerConfig doc and traversal doc IDs fail closed (rejects)
     await db
       .collection('workerConfig')
       .doc('malformed')
@@ -192,6 +192,8 @@ describe('Firestore worker store integration', () => {
         sources: {},
       });
     await expect(readWorkerJobConfig(db, 'malformed')).rejects.toThrow();
+    await expect(readWorkerJobConfig(db, '../other')).rejects.toThrow();
+    await expect(readWorkerJobConfig(db, 'active/sub')).rejects.toThrow();
 
     // 4. listActiveDatasetCandidates reads ingested vacancies by datasetId
     //    without requiring emulator-only ScreeningTarget or composite indexes

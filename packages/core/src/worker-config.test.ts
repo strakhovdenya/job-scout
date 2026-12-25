@@ -305,12 +305,23 @@ describe('workerJobConfigSchema and loadWorkerJobEnv', () => {
       ).toThrow();
     }
 
-    // Rejects blank config doc ID
-    expect(() =>
-      loadWorkerJobEnv({
-        ...baseLiveEnv,
-        JOBSCOUT_WORKER_CONFIG_DOC: '   ',
-      }),
-    ).toThrow();
+    // Rejects blank, path-traversal, or multi-segment config doc IDs
+    for (const invalidDocId of [
+      '   ',
+      '..',
+      '../other',
+      'active/sub',
+      'active\\sub',
+      'Active Doc',
+    ]) {
+      expect(
+        () =>
+          loadWorkerJobEnv({
+            ...baseLiveEnv,
+            JOBSCOUT_WORKER_CONFIG_DOC: invalidDocId,
+          }),
+        invalidDocId,
+      ).toThrow();
+    }
   });
 });
