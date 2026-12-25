@@ -1,6 +1,6 @@
 # JobScout skill inventory
 
-Thirty-four repository-local skills live under `.agents/skills/<name>/SKILL.md` with
+Thirty-six repository-local skills live under `.agents/skills/<name>/SKILL.md` with
 `name` and `description` front matter. [OpenAI's skill documentation](https://learn.chatgpt.com/docs/build-skills)
 describes repository discovery. Names identify the local skills, even when the environment
 also offers global skills in the selector. Static means covered by `pnpm lint:skills`
@@ -39,6 +39,8 @@ from `skills/list`. That check predates the M1.2 role skills and did not run the
 | `test-engineer`               | Independent tests and frozen baseline  | Session 1 for an approved functional Issue        | Custom, JobScout M1.2                                                                 | Test-only commit, RED evidence and owner handoff                                             | Static     |
 | `implementation-engineer`     | Implement against frozen tests         | Fresh session after owner handoff review          | Custom, JobScout M1.2                                                                 | Baseline comparison, final PR and owner review                                               | Static     |
 | `code-review`                 | Scoped read-only review                | Review correctness and regression risk            | Custom adaptation, [Dark Factory 0.1.3][df]; no upstream redistribution license found | Independently written for Codex with repository contracts                                    | Static     |
+| `ai-code-review`              | Strict AI-generated code review        | Pre-diff gate, edge cases and plausible nonsense  | Custom, JobScout                                                                      | Project-native; enforces pre-diff gate, red flags and non-blocking notes                     | Static     |
+| `full-code-review`            | Two-stage orchestrated code review     | Combined standard and AI-generated code review    | Custom, JobScout                                                                      | Runs `code-review` then `ai-code-review` into one merged report                              | Static     |
 | `clean-code-ts-react`         | Cohesion, boundaries and test clarity  | New or edited JS, TS, React and tests; both roles | Adapted [Clean Code 1.0.2][clean-code], MIT                                           | JobScout design guidance and three local examples                                            | Static     |
 | `code-simplifier`             | Readability and safe refactors         | Both engineering roles and scoped refactors       | Adapted [Code Simplifier 1.0.7][simplifier], MIT                                      | Pre-freeze and GREEN-to-REFACTOR reviews with three local examples                           | Static     |
 | `material-ui-styling`         | MUI v9 scope, tokens and slots         | Styling and theme decisions                       | Imported [Material UI 1.0.0][mui], MIT                                                | Preserve guide and reference as local files                                                  | Static     |

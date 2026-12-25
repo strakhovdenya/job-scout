@@ -52,6 +52,18 @@ and helpers; corrections require explicit owner approval and a recorded new base
 Document exceptions under [development](docs/development.md). Keep docs and ADRs current
 and leave the next task for separate authorization.
 
+### Pre-commit code review gate
+
+Before running `git commit`, always ask the user using the interactive `ask_question`
+tool (clickable buttons) with the question:
+**«Запустить Code Review (Standard + AI Review) перед коммитом?»**
+and two options:
+
+- **Нет** — execute `git commit` immediately without extra delays.
+- **Да** — run `full-code-review` on the current changes (`git diff --cached`
+  or `git diff`), present the merged report, and commit only if there are no Red Flags
+  or the user explicitly confirms committing.
+
 ## Runtime and cloud safety
 
 - Use the [local setup guide](docs/local-development.md). `JOBSCOUT_ENV` selects local, test
@@ -83,7 +95,7 @@ GREEN-to-REFACTOR review and record their findings in the handoff.
 | Collections and failure recovery  | `js-data-structures`, `data-structures`, `error-handling`                                                |
 | Discovery, requirements, planning | `epic-discovery`, `prd`, `plan`, `issues`, `task-lifecycle`                                              |
 | Independent task sessions         | `test-engineer`, `implementation-engineer`                                                               |
-| Architecture and review           | `adr`, `code-review`, `security-review`                                                                  |
+| Architecture and review           | `adr`, `code-review`, `ai-code-review`, `full-code-review`, `security-review`                            |
 | Web, UI and browser               | `nextjs-fullstack`, `frontend-ui-ux`, `material-ui-styling`, `vercel-react-best-practices`, `playwright` |
 | Sources and storage               | `job-source-integration`, `firestore`                                                                    |
 | Agent, models and evaluations     | `google-adk`, `llm-provider-routing`, `ai-evaluation`                                                    |
