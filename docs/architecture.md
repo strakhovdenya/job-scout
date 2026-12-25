@@ -95,3 +95,17 @@ Issue #41 shipped controlled synthetic GPT-OSS `ranking-v1` through the durable 
 ## Direct Cloud Run ranking path (ADR-008)
 
 PR #62 introduced a simplified direct ranking pipeline (`JOBSCOUT_DIRECT_RANKING=1` in `apps/worker/src/manual-foreground/session.ts`) backed by `packages/firestore/src/screening/direct-rank-store.ts` (`screeningJobLocks`, `screeningDirectRanks`, `screeningDailyQuota`), `apps/worker/src/screening/direct-ranking.ts`, and Zod-validated env settings in `apps/worker/src/screening/runtime-settings.ts`. See [ADR-008](decisions/008.md) for the rationale, measured 100-vacancy results, and the follow-up removal plan for the legacy 6-step ledger and M2/M3 harnesses.
+
+## Production Cloud Run Job worker entrypoint (Issue #70)
+
+`apps/worker/src/main.ts` -> `apps/worker/src/worker.ts` -> `apps/worker/src/production-pipeline.ts` implements the stateless Cloud Run Job execution path without touching the local `pnpm foreground` workflow (`apps/worker/src/manual-foreground/*`):
+
+- **Mode separation:**
+  - `JOBSCOUT_PROVIDER_MODE=offline` (`local` / `test`): keeps the safe bootstrap check (`worker.bootstrap`, `processedVacancies: 0`, zero external HTTP/AI calls, exit `0`).
+  - `JOBSCOUT_PROVIDER_MODE=live_integration` (`production`): executes one bounded ingestion + deduplication + ADR-008 direct ranking pass.
+- **Fail-closed startup validation:** Validates `loadRuntimeConfig(env)` (rejecting `FIRESTORE_EMULATOR_HOST`, `demo-` project IDs, and `JOBSCOUT_MOCK_AUTH=true` in production), `loadScreeningRuntimeSettings(env)`, and `loadWorkerJobEnv(env)` (requiring non-blank `GEMINI_API_KEY`, single-segment `JOBSCOUT_WORKER_CONFIG_DOC` matching `^[a-z0-9][a-z0-9_-]{0,63}$`, and `JOBSCOUT_WORKER_DEADLINE_MS` in `60_000..3_300_000`) before touching Firestore or external APIs.
+- **Firestore collections (`packages/firestore/src/worker-store.ts`):**
+  - `workerConfig/<docId>` (default `workerConfig/active`): Zod-validated `WorkerJobConfig` (`schemaVersion: 1`, `datasetId`, `scopeId`, `CandidateProfileV1`, and enabled permitted `jobicy` / `himalayas` source settings + non-expired `SourcePolicy`).
+  - `workerRuns/<runId>`: non-sensitive execution summary (`runId`, `datasetId`, `scopeId`, `startedAt`, `endedAt`, `status`, `sources`, `fetchedCount`, `deduplicatedCount`, `rankedCount`, `reusedCount`, `unrankedCount`, `verdictCounts`, `interrupted`, `errorCode`). Neither logs nor `workerRuns` ever persist `GEMINI_API_KEY`, raw prompts, raw vacancy descriptions, or candidate profile text.
+  - `listActiveDatasetCandidates` reads active ingested vacancies for `datasetId` via `ingestionControl/worker`, `ingestionSources/*`, and `ingestionVacancies` ordered by document ID with zero composite indexes and no emulator-only `ScreeningTarget` dependency.
+- **Graceful `SIGTERM` (`143`):** `main.ts` registers a `SIGTERM` handler that calls `AbortController.abort(143)` instead of exiting immediately, allowing `runDirectRanking` to release `screeningJobLocks`, persist best-effort interrupted telemetry, terminate the Firestore client, and exit with status `143`.

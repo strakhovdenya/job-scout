@@ -171,7 +171,7 @@ describe('runWorker', () => {
 
     await withMockGeminiServer(
       (_attemptIndex, respond) => {
-        respond(200, {}, JSON.stringify(reply()));
+        respond(200, {}, reply());
       },
       async (port, caPem) => {
         const { lines, logger } = captureLogs();
@@ -521,7 +521,8 @@ function makeProductionCandidate(
       title: overrides.title,
       employerName: overrides.employerName,
       description: {
-        ...base.content.description,
+        coverage: 'full_as_supplied' as const,
+        format: 'text' as const,
         original: overrides.description,
         text: overrides.description,
       },

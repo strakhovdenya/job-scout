@@ -26,12 +26,21 @@ export interface VerifiedOwnerFirstTestTarget {
   projectId: 'demo-job-scout-first-test';
 }
 
+export interface VerifiedProductionTarget {
+  environment: 'production';
+  projectId: string;
+}
+
 export type RunIngestionInput = {
   settings: EffectiveSourceSettings;
   signal: AbortSignal;
 } & (
   | { mode: 'offline'; target: VerifiedFixtureTarget }
   | { mode: 'owner_first_test'; target: VerifiedOwnerFirstTestTarget }
+  | {
+      mode: 'production';
+      target: VerifiedProductionTarget | Readonly<Record<string, unknown>>;
+    }
 );
 
 export type DueMaintenanceResult =

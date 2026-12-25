@@ -156,12 +156,7 @@ async function seedIngestedVacancy(targetDb: Firestore) {
     runId: firstRunId,
     source: 'jobicy',
     sequence: 0,
-    fetchedDelta: {
-      ...noFetched,
-      pages: 1,
-      recordsReturned: 1,
-      validatedFeedObservations: 1,
-    },
+    fetchedDelta: noFetched,
     observations: [observation],
   });
   if (committed.kind !== 'committed') {
