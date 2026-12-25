@@ -40,6 +40,7 @@ terraform.rc
 .DS_Store
 Thumbs.db
 
-# Local editor settings
+# Local editor settings and scratch experiments
 .vscode/
 .idea/
+.local/

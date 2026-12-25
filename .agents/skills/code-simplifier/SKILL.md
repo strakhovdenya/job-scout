@@ -17,8 +17,10 @@ Preserve approved behavior, security, resource limits and frozen artifacts.
   inputs and precise expectations. Examine behavioral diversity, redundant scenarios,
   fixture size, helper complexity and whether instrumentation needs its current generality.
 - During implementation and after GREEN, look for unnecessary generalization, concurrency,
-  indirection, coordination and duplicate validation. Review control flow and responsibility.
-  Keep public contracts, error details, ordering, cancellation and cleanup.
+  indirection, coordination and duplicate validation. Review control flow, responsibility,
+  module granularity, isolation and coupling using SOLID, GRASP and GoF principles. Keep
+  diffs minimal outside the authorized scope while preserving public contracts, error
+  details, ordering, cancellation and cleanup.
 - Record concrete findings and their disposition in the existing handoff. Retain existing structure
   when a change adds indirection or would exceed the approved scope. Rerun applicable checks
   after review and verify frozen bytes.

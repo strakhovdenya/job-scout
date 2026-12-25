@@ -2,11 +2,11 @@
 
 Use the [canonical synthetic example](templates/github-issue.md) as the issue body. GitHub's three entry templates point to this single format. The [validator](../scripts/issue-contract.ts) owns syntax and required sections.
 
-The Context explains the current problem, its significance, the intended behavior, and exclusions. Affects lists the authorized files or narrow directory surfaces, including tests and docs. Docs to Read identifies the relevant rules and ADRs or states why none apply. Dependencies names real prerequisites and their status or says `None.` An unresolved prerequisite blocks implementation.
+The Context explains the current problem, its significance, the intended behavior, exclusions, and explicit prohibitions (what must not be added or changed, such as new dependencies, Firestore schema changes, extra services or unrelated contracts). Affects lists the authorized files or narrow directory surfaces, including tests and docs. Docs to Read identifies the relevant rules, compatibility specs and ADRs or states why none apply. Dependencies names real prerequisites and their status or says `None.` An unresolved prerequisite blocks implementation.
 
 In Context or Docs to Read, cite the approved PRD and technical plan revisions, accepted ADRs and public contract locations or planned signatures. Describe independent test scope in Test Requirement, including observable scenarios and expected evidence. Specify permitted test and implementation paths under Affects and explicitly authorize any necessary nonfunctional scaffolding. Use one Issue for both sessions.
 
-Use level-two headings and top-level bullets. Preserve stable IDs. Use `- INV-1 <rule>` for invariants and `- [ ] AC-1 [behavior] <observable outcome>. Verify: <target>` for criteria. Test Requirement uses `TR` and Definition of Done uses `DOD`. Prefer named tests covering observable behavior, including failure paths. Avoid vague, conditional, local-only or process-only gated criteria. Only list ordering as a requirement when the behavior requires it.
+Use level-two headings and top-level bullets. Preserve stable IDs. Use `- INV-1 <rule>` for invariants and `- [ ] AC-1 [behavior] <observable outcome>. Verify: <target>` for criteria. Test Requirement uses `TR` and Definition of Done uses `DOD`. Prefer named tests covering observable behavior, including failure paths. Avoid vague, unmeasured (such as "fast" or "low memory"), conditional, local-only or process-only gated criteria. Only list ordering as a requirement when the behavior requires it.
 
 | Type         | Evidence target                                    |
 | ------------ | -------------------------------------------------- |

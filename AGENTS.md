@@ -23,8 +23,16 @@ See [vision](docs/product-vision.md), [roadmap](docs/roadmap.md) and
   module one cohesive responsibility and keep control flow explicit. Use multiline braced
   bodies and simple pure-value ternaries. Preserve approved boundaries and behavior when
   simplifying code.
-- Retain the lockfile and reviewed lifecycle allowlist. Justify meaningful dependency
-  changes. A new framework, database or workspace package needs an ADR.
+- Retain the lockfile and reviewed lifecycle allowlist. Do not introduce non-JS/TS
+  runtimes (such as Python) where Node/TypeScript suffices, and do not adopt JS
+  packages without TypeScript typings. Before installing a dependency, stop and
+  present the owner with built-in alternatives, typings, license and footprint for
+  approval. A new framework, database or workspace package needs an ADR.
+- Keep diffs minimal and strictly scoped to the approved task: do not rewrite
+  unrelated code or drift into adjacent fixes or optimizations. Within changed code,
+  readability still outranks brevity. Stop and confirm if scope or change volume
+  grows unexpectedly. For non-code tasks, follow the requested output format (such as
+  a minimal diff, table, checklist, Mermaid diagram, ADR or bounded summary).
 - Preserve unknown language, geographic and employment eligibility. Never guess facts,
   links or recruiter contacts. Separate general and application email addresses.
   A skip needs verbatim evidence, and textual presence does not prove semantic support.
@@ -93,7 +101,7 @@ GREEN-to-REFACTOR review and record their findings in the handoff.
 | TypeScript, JavaScript, design    | `typescript-engineering`, `js-conventions`, `modern-javascript`, `js-gof`                                |
 | Craftsmanship and readability     | `clean-code-ts-react`, `code-simplifier`                                                                 |
 | Collections and failure recovery  | `js-data-structures`, `data-structures`, `error-handling`                                                |
-| Discovery, requirements, planning | `epic-discovery`, `prd`, `plan`, `issues`, `task-lifecycle`                                              |
+| Discovery, requirements, planning | `epic-discovery`, `prd`, `plan`, `issues`, `task-brief`, `task-lifecycle`, `prompt-retro`                |
 | Independent task sessions         | `test-engineer`, `implementation-engineer`                                                               |
 | Architecture and review           | `adr`, `code-review`, `ai-code-review`, `full-code-review`, `security-review`                            |
 | Web, UI and browser               | `nextjs-fullstack`, `frontend-ui-ux`, `material-ui-styling`, `vercel-react-best-practices`, `playwright` |

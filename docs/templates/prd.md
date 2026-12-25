@@ -33,9 +33,17 @@ Carry over the epic's exclusions and clarify relevant adjacent work.
 
 Record what must always hold. Name the policy, provider, format, or pipeline step that can vary and its existing boundary. Write “No variation point” when there is none.
 
+## Input examples and sources
+
+Show concrete representative input examples (synthetic) and state their exact sources (HTTP payload, JSON fixture, Firestore collection, memory, env or CLI arguments).
+
+## Priority order and trade-offs
+
+Rank competing qualities explicitly for this feature (for example: Security > Correctness and reliability > Free-tier cost > Latency and memory > Convenience). State permitted trade-offs (such as caching in memory to reduce Firestore reads) and forbidden ones.
+
 ## Technical constraints
 
-List established constraints such as privacy, quotas or supported environments.
+List established constraints and explicit prohibitions: privacy, quotas, supported environments, schema or contract freezes, and disallowed runtimes or dependencies.
 
 ## Functional requirements
 
@@ -43,7 +51,7 @@ State behavior and state changes the user can observe.
 
 ## Non-functional requirements
 
-Give measurable reliability, usability, latency, security or cost requirements where they matter.
+Give measurable reliability, usability, latency, memory, security or cost requirements with concrete numbers and units (or an explicit bounded investigation budget). Avoid vague targets such as "fast" or "low memory".
 
 ## Acceptance criteria
 

@@ -14,12 +14,13 @@ lifecycles or test boundaries when they change independently. Favor high cohesio
 coupling. Use responsibility to choose boundaries. File length, function length and nesting
 depth have no quotas. Keep small collaborators together when they express one concept.
 
-Apply SOLID pragmatically, use KISS for control flow, apply DRY to shared knowledge and let
-YAGNI keep speculative infrastructure out. Prefer composition and existing domain rules,
-schemas and contracts. Extract a helper or abstraction when it improves clarity, enforces
-correctness, creates a useful test seam, centralizes shared knowledge or supports an approved
-extension. A single-use helper can meet those conditions. Local duplication is acceptable
-when the concepts change independently.
+Apply SOLID, GRASP (Information Expert, Low Coupling, High Cohesion, Protected
+Variations) and GoF pragmatically, use KISS for control flow, apply DRY to shared
+knowledge and let YAGNI keep speculative infrastructure out. Prefer composition and
+existing domain rules, schemas and contracts. Extract a helper or abstraction when it
+improves clarity, enforces correctness, creates a useful test seam, centralizes shared
+knowledge or supports an approved extension. A single-use helper can meet those
+conditions. Local duplication is acceptable when the concepts change independently.
 
 Implement current requirements and keep compatible boundaries for concrete approved
 extensions. Defer downstream behavior until its own approval. Keep policy independent of
@@ -104,7 +105,7 @@ exceptions and how to review them.
 
 ## Effects, errors and tests
 
-Make asynchronous completion and failure explicit. Preserve inputs when ownership is shared, make state transitions predictable, and design retryable effects to be idempotent. Choose arrays for small ordered sequences, maps for repeated keyed lookup, and sets for membership or deduplication. Measure first before choosing heavier structures. Keep queues, concurrency, timeouts, retries and provider spend bounded. Pass cancellation to the underlying operation where supported and release resources on success and failure.
+Make asynchronous completion and failure explicit. Preserve inputs when ownership is shared, make state transitions predictable, and design retryable effects to be idempotent. Choose arrays for small ordered sequences, maps for repeated keyed lookup, and sets for membership or deduplication. Measure first before choosing heavier structures or applying V8 hot-path optimizations (such as consistent object shapes and monomorphic call sites), and only optimize against a concrete measured bottleneck and numeric target (latency, memory, or I/O count). Keep queues, concurrency, timeouts, retries and provider spend bounded. Pass cancellation to the underlying operation where supported and release resources on success and failure.
 
 Classify expected operational errors separately from programming defects. Preserve causes internally and use stable, non-sensitive client-facing errors. Log useful operation and outcome fields, avoid duplicate logs and redact secrets, full prompts and identifying text. Prefer deterministic tests at meaningful boundaries with injected I/O and clocks. Reproduce one important failure per regression test. See [development](development.md) for the checks and [skills inventory](skills-inventory.md) for deeper implementation examples.
 

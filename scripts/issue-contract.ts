@@ -27,7 +27,7 @@ const evidence = new Map<string, RegExp>([
   ['absence', new RegExp(`^absent "[^"]+" in ${repositoryPath}$`)],
 ]);
 const invalidWording =
-  /^(?:if )|\b(?:if applicable|manually|locally|merged into|comment on the issue)\b/i;
+  /^(?:if )|\b(?:if applicable|manually|locally|merged into|comment on the issue|(?:work|run|be) fast|quickly|low memory|less memory|minimal memory|efficiently)\b/i;
 
 export function readSections(markdown: string): {
   content: Map<string, string[]>;

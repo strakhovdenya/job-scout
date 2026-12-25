@@ -10,6 +10,8 @@ After the task: The issue linter rejects missing scope and accepts a complete sy
 
 Boundary: The linter checks local Markdown. Approval and GitHub automation are separate.
 
+Prohibitions: Do not add runtime dependencies, change unrelated scripts or weaken existing check rules.
+
 Public contract: `lintIssue(markdown)` reports contract errors as strings and returns an empty list for a valid body. This synthetic task has no separate product PRD or technical plan.
 
 ## Affects

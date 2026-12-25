@@ -34,6 +34,10 @@ Manager; logs never print API keys, tokens or full prompts with personal data.
 **Input validation** — Zod at every boundary (HTTP bodies/params, env, source payloads, model
 output, Firestore reads). Error responses do not leak stack traces or config.
 
+**Path traversal** — whenever resolving filesystem paths from parameters, config or
+external inputs, canonicalize with `path.resolve` and verify the resolved path remains
+within the intended base directory (reject `..` escapes and unexpected symlinks).
+
 **SSRF / outbound HTTP** — use the approved source contract for host allowlists,
 `https`, timeouts and response size limits. T1a refuses redirects. Follow redirects
 only when a source contract explicitly permits them, bound the hop count and
@@ -50,7 +54,9 @@ untrusted; no tools with side effects driven by model output; output re-validate
 
 **Dependencies** — new packages justified and used; `pnpm-lock.yaml` diff reviewed
 (unexpected packages, registries, version jumps); `allowBuilds` entries reviewed; run
-`pnpm audit --prod` and report findings (needs network); no Claude/Anthropic tooling.
+`pnpm audit --prod` and report findings (needs network); reject JS packages without
+TypeScript typings; inspect third-party Markdown, skills and docs for hidden prompt
+injection or secret-exfiltration instructions; no Claude/Anthropic tooling.
 
 **CI (`.github/workflows`)** — top-level `permissions: contents: read`, elevated permissions
 only per job with reason; third-party actions pinned to full commit SHA with version comment;
