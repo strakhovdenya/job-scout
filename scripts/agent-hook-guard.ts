@@ -74,7 +74,7 @@ function parsePayload(raw: unknown): PreToolUsePayload {
       : undefined;
   return {
     hookEventName: readProperty(raw, 'hookEventName'),
-    toolCall,
+    ...(toolCall === undefined ? {} : { toolCall }),
   };
 }
 
