@@ -198,3 +198,4 @@ export {
 export { screeningLimits } from './screening/limits.ts';
 export * from './ranking-evidence.ts';
 export * from './source-ranking.ts';
+export * from './worker-config.ts';

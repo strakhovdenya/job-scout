@@ -826,3 +826,173 @@ it('orders simultaneous scheduling limits and leaves the terminal reserve untouc
   expect(stops.filter((stop) => expected.includes(stop))).toEqual(expected);
   expect(fixture.command.held).toEqual(noCost);
 });
+
+it('admits permitted production ingestion targets and rejects blocked policies', async () => {
+  const prodRuntime = loadRuntimeConfig({
+    JOBSCOUT_ENV: 'production',
+    JOBSCOUT_PROVIDER_MODE: 'live_integration',
+    GOOGLE_CLOUD_PROJECT: 'job-scout-prod-eu',
+    JOBSCOUT_AI_MAX_REQUESTS_PER_RUN: '25',
+    JOBSCOUT_AI_MAX_TOKENS_PER_RUN: '100000',
+  });
+
+  const prodSettings = resolveSourceSettings({
+    runtime: prodRuntime,
+    source: 'jobicy',
+    settings: fixtureSettings,
+    now: observedAt,
+  });
+  expect(prodSettings.blockReason).toBeNull();
+  expect(prodSettings.policyState).toBe('allowed');
+  expect(prodSettings.enabled).toBe(true);
+  expect(prodSettings.mode).toBe('live_integration');
+  expect(prodSettings.kind).not.toBe('blocked');
+  expect(prodSettings.kind).not.toBe('unavailable');
+
+  // Expired and blocked policies remain rejected in production
+  const expiredProd = resolveSourceSettings({
+    runtime: prodRuntime,
+    source: 'jobicy',
+    settings: {
+      ...fixtureSettings,
+      policy:
+        fixtureSettings.policy === null
+          ? null
+          : { ...fixtureSettings.policy, validUntil: observedAt },
+    },
+    now: observedAt,
+  });
+  expect(expiredProd).toMatchObject({
+    kind: 'blocked',
+    policyState: 'expired',
+    blockReason: 'policy_expired',
+  });
+
+  const blockedProd = resolveSourceSettings({
+    runtime: prodRuntime,
+    source: 'jobicy',
+    settings: {
+      ...fixtureSettings,
+      policy:
+        fixtureSettings.policy === null
+          ? null
+          : { ...fixtureSettings.policy, collect: 'blocked' },
+    },
+    now: observedAt,
+  });
+  expect(blockedProd).toMatchObject({
+    kind: 'blocked',
+    policyState: 'blocked',
+    blockReason: 'policy_blocked',
+  });
+
+  // Production pass succeeds on a verified non-demo production target
+  const prodFixture = scriptedPass({ results: [emptyPage] });
+  const prodPass = await runIngestionPass(
+    {
+      mode: 'production',
+      target: {
+        environment: 'production',
+        projectId: 'job-scout-prod-eu',
+      },
+      signal: prodFixture.controller.signal,
+      settings: prodSettings,
+    },
+    prodFixture.deps,
+  );
+  expect(prodPass).toMatchObject({
+    kind: 'completed',
+    exitCode: 0,
+    run: { result: 'success' },
+  });
+  expect(prodFixture.transport.start).toHaveBeenCalledTimes(1);
+
+  // Rejects demo- project IDs in production mode with zero HTTP attempts
+  const demoProjectFixture = scriptedPass({ results: [emptyPage] });
+  const demoProjectResult = await runIngestionPass(
+    {
+      mode: 'production',
+      target: {
+        environment: 'production',
+        projectId: 'demo-job-scout',
+      },
+      signal: demoProjectFixture.controller.signal,
+      settings: prodSettings,
+    },
+    demoProjectFixture.deps,
+  );
+  expect(demoProjectResult).toEqual({
+    kind: 'refused',
+    reason: 'invalid_input',
+    exitCode: 1,
+  });
+  expect(demoProjectFixture.transport.start).not.toHaveBeenCalled();
+
+  // Rejects emulatorHost in production mode with zero HTTP attempts
+  const emulatorHostFixture = scriptedPass({ results: [emptyPage] });
+  const emulatorTarget = {
+    environment: 'production',
+    projectId: 'job-scout-prod-eu',
+    emulatorHost: '127.0.0.1:8080',
+  };
+  const emulatorHostResult = await runIngestionPass(
+    {
+      mode: 'production',
+      target: emulatorTarget,
+      signal: emulatorHostFixture.controller.signal,
+      settings: prodSettings,
+    },
+    emulatorHostFixture.deps,
+  );
+  expect(emulatorHostResult).toEqual({
+    kind: 'refused',
+    reason: 'invalid_input',
+    exitCode: 1,
+  });
+  expect(emulatorHostFixture.transport.start).not.toHaveBeenCalled();
+
+  // Expired policy in production mode makes zero HTTP attempts
+  const expiredFixture = scriptedPass({ results: [emptyPage] });
+  const expiredPass = await runIngestionPass(
+    {
+      mode: 'production',
+      target: {
+        environment: 'production',
+        projectId: 'job-scout-prod-eu',
+      },
+      signal: expiredFixture.controller.signal,
+      settings: expiredProd,
+    },
+    expiredFixture.deps,
+  );
+  expect(expiredPass.exitCode).not.toBe(0);
+  expect(expiredFixture.transport.start).not.toHaveBeenCalled();
+
+  // Existing offline and owner_first_test modes remain unchanged
+  const offlineFixture = scriptedPass({ results: [emptyPage] });
+  await expect(offlineFixture.run()).resolves.toMatchObject({
+    kind: 'completed',
+    exitCode: 0,
+    run: { result: 'success' },
+  });
+
+  const ownerFirstTestFixture = scriptedPass({ results: [emptyPage] });
+  const ownerFirstTestPass = await runIngestionPass(
+    {
+      mode: 'owner_first_test',
+      target: {
+        environment: 'test',
+        emulatorHost: '127.0.0.1:8083',
+        projectId: 'demo-job-scout-first-test',
+      },
+      signal: ownerFirstTestFixture.controller.signal,
+      settings: ownerFirstTestFixture.input.settings,
+    },
+    ownerFirstTestFixture.deps,
+  );
+  expect(ownerFirstTestPass).toMatchObject({
+    kind: 'completed',
+    exitCode: 0,
+    run: { result: 'success' },
+  });
+});

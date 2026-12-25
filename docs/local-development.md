@@ -585,3 +585,31 @@ allowance and reconcile under the guarded recovery operation before any further
 dispatch. A missing marker, lost ledger or guessed reset grants no additional
 authority. Review every available permitted entry manually and copy chosen entries
 to JobFlow.
+
+## Production Cloud Run Job worker configuration
+
+The local `pnpm foreground` workflow above remains completely unchanged. For the
+stateless Cloud Run Job container (`apps/worker/Dockerfile` -> `node dist/main.js`),
+configuration lives in environment variables and Firestore (`workerConfig/active`)
+rather than local disk files:
+
+| Environment variable               | Required                 | Default / bounds                        | Notes                                                                                  |
+| ---------------------------------- | ------------------------ | --------------------------------------- | -------------------------------------------------------------------------------------- |
+| `JOBSCOUT_ENV`                     | Yes                      | `production`                            | Rejects `FIRESTORE_EMULATOR_HOST`, `demo-` project IDs, and `JOBSCOUT_MOCK_AUTH=true`. |
+| `JOBSCOUT_PROVIDER_MODE`           | Yes                      | `live_integration`                      | `offline` keeps bootstrap-only (`processedVacancies: 0`, exit `0`).                    |
+| `GOOGLE_CLOUD_PROJECT`             | Yes                      | non-`demo-` project ID                  | Target Google Cloud project and direct-rank namespace.                                 |
+| `JOBSCOUT_AI_MAX_REQUESTS_PER_RUN` | Yes (`live_integration`) | positive integer                        | Per-run request ceiling passed to ADR-008 direct ranking.                              |
+| `JOBSCOUT_AI_MAX_TOKENS_PER_RUN`   | Yes (`live_integration`) | positive integer                        | Per-run token ceiling validated at startup.                                            |
+| `GEMINI_API_KEY`                   | Yes (`live_integration`) | non-blank secret                        | Injected via Secret Manager; never logged or written to Firestore.                     |
+| `JOBSCOUT_WORKER_CONFIG_DOC`       | No                       | `active` (`^[a-z0-9][a-z0-9_-]{0,63}$`) | Single-segment Firestore document ID under `workerConfig/`.                            |
+| `JOBSCOUT_WORKER_DEADLINE_MS`      | No                       | `2400000` (`60000..3300000`)            | Bounded total job deadline in milliseconds.                                            |
+
+Optional ADR-008 screening tuning variables (`JOBSCOUT_SCREENING_MAX_CONCURRENCY`,
+`JOBSCOUT_SCREENING_RPM`, `JOBSCOUT_SCREENING_TPM`, `JOBSCOUT_SCREENING_ATTEMPT_TIMEOUT_MS`,
+`JOBSCOUT_SCREENING_MAX_COOLDOWN_WAIT_MS`, `JOBSCOUT_SCREENING_WORK_UNAVAILABLE_RETRIES`,
+`JOBSCOUT_TRACE`) continue to be validated by `loadScreeningRuntimeSettings`.
+
+Run telemetry is stored under `workerRuns/<runId>` and emitted as structured JSON to
+`stdout` without secrets, raw prompts, vacancy descriptions, or candidate profile text.
+On `SIGTERM`, the worker aborts the active `AbortController` with `143`, releases
+`screeningJobLocks`, terminates Firestore, and exits with status `143`.

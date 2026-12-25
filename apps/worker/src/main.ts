@@ -13,17 +13,23 @@ const logger = createJsonLogger(
   },
 );
 
+const shutdownController = new AbortController();
+
 // Node.js running as PID 1 in a container ignores SIGTERM unless a handler is registered.
-// Cloud Run sends SIGTERM before SIGKILL; exit promptly with the conventional status 143.
-// Future long-running operations must persist pending work before this point.
+// Cloud Run sends SIGTERM before SIGKILL; abort the active controller with 143 so in-flight
+// work can release screeningJobLocks, terminate Firestore cleanly, and exit with status 143.
 process.once('SIGTERM', () => {
-  logger.log('WARNING', 'Worker received SIGTERM; exiting.');
-  process.exit(143);
+  logger.log(
+    'WARNING',
+    'Worker received SIGTERM; initiating graceful shutdown.',
+  );
+  shutdownController.abort(143);
 });
 
 process.exitCode = await runWorker({
   env: process.env,
   logger,
+  signal: shutdownController.signal,
   checkDatabase: async (config) => {
     const db = createFirestore(config);
     try {

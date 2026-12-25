@@ -1,4 +1,5 @@
 import {
+  DEMO_PROJECT_PREFIX,
   ingestionRunSchema,
   safeSettingsSchema,
   type IngestionRun,
@@ -17,6 +18,7 @@ import type {
   RunPassResult,
   VerifiedFixtureTarget,
   VerifiedOwnerFirstTestTarget,
+  VerifiedProductionTarget,
 } from './run-contracts.ts';
 import { feedConclusion, runFixtureFeed } from './run-feed.ts';
 import { synchronizeJobicyStatus } from './run-status.ts';
@@ -62,6 +64,26 @@ export function isVerifiedOwnerFirstTestTarget(
     value.emulatorHost === '127.0.0.1:8083' &&
     'projectId' in value &&
     value.projectId === 'demo-job-scout-first-test'
+  );
+}
+
+export function isVerifiedProductionTarget(
+  value: unknown,
+): value is VerifiedProductionTarget {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    Object.keys(value).length !== 2 ||
+    !('environment' in value) ||
+    !('projectId' in value)
+  ) {
+    return false;
+  }
+  return (
+    value.environment === 'production' &&
+    typeof value.projectId === 'string' &&
+    value.projectId.trim().length > 0 &&
+    !value.projectId.startsWith(DEMO_PROJECT_PREFIX)
   );
 }
 
@@ -156,16 +178,25 @@ export async function runIngestionPass(
   deps: RunIngestionDeps,
 ): Promise<RunPassResult> {
   if (
-    !z.enum(['offline', 'owner_first_test']).safeParse(input.mode).success ||
-    input.settings.mode !== 'offline'
+    !z.enum(['offline', 'owner_first_test', 'production']).safeParse(input.mode)
+      .success
   ) {
     return { kind: 'refused', reason: 'live_mode_blocked', exitCode: 1 };
   }
-  if (
-    !(input.mode === 'offline'
-      ? isVerifiedFixtureTarget(input.target)
-      : isVerifiedOwnerFirstTestTarget(input.target))
-  ) {
+  const expectedSettingsMode =
+    input.mode === 'production' ? 'live_integration' : 'offline';
+  if (input.settings.mode !== expectedSettingsMode) {
+    return { kind: 'refused', reason: 'live_mode_blocked', exitCode: 1 };
+  }
+  let validTarget = false;
+  if (input.mode === 'offline') {
+    validTarget = isVerifiedFixtureTarget(input.target);
+  } else if (input.mode === 'owner_first_test') {
+    validTarget = isVerifiedOwnerFirstTestTarget(input.target);
+  } else {
+    validTarget = isVerifiedProductionTarget(input.target);
+  }
+  if (!validTarget) {
     return { kind: 'refused', reason: 'invalid_input', exitCode: 1 };
   }
   const sourceKey = input.settings.source;

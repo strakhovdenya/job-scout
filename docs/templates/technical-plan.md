@@ -10,11 +10,11 @@ Cite current code, tests and ADRs. Trace dependencies and identify contract owne
 
 ## Contracts, data and state
 
-Describe schemas and compatibility, persistence and indexes, state transitions, API and UI flows, and rollout where relevant.
+Describe schemas, contract versions and compatibility references, concrete input/output examples and sources, persistence and indexes, state transitions, API and UI flows, and rollout where relevant.
 
 ## Reliability, security and resource use
 
-Explain validation, error behavior, concurrency, cancellation, idempotency, IAM, rate limits, budget controls, infrastructure and data protection. State risks and recovery paths with owners.
+Explain validation, path/input safety, error behavior, concurrency, cancellation, idempotency, IAM, rate limits, budget controls, measurable resource bounds, priority trade-offs, explicit prohibitions (what must not be added or altered), infrastructure and data protection. State risks and recovery paths with owners.
 
 ## Implementation phases
 

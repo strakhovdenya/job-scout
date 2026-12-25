@@ -24,3 +24,11 @@ it('rejects missing scope, duplicate IDs, manual checks and invalid evidence', (
     ]),
   );
 });
+
+it('rejects vague unmeasured optimization wording in gated criteria', () => {
+  const vague = example.replace(
+    'A synthetic issue with all required headings passes validation.',
+    'A synthetic issue runs fast and uses low memory.',
+  );
+  expect(lintIssue(vague)).toContain('Non-verifiable wording: AC-1');
+});

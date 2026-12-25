@@ -41,7 +41,7 @@ export type EffectiveSourceSettings =
   | {
       kind: 'fixture_ready';
       source: 'jobicy';
-      mode: 'offline';
+      mode: 'offline' | 'live_integration';
       enabled: true;
       policyState: 'allowed';
       policyRevision: string;
@@ -52,7 +52,7 @@ export type EffectiveSourceSettings =
   | {
       kind: 'fixture_ready';
       source: 'himalayas';
-      mode: 'offline';
+      mode: 'offline' | 'live_integration';
       enabled: true;
       policyState: 'allowed';
       policyRevision: string;
@@ -190,11 +190,14 @@ export function resolveSourceSettings({
     budgets: { ...budgets },
     policy: snapshotPolicy(policy),
   };
+  const permittedMode =
+    mode === 'offline' ||
+    (mode === 'live_integration' && runtime.environment === 'production');
   if (
     enabled &&
     policy !== null &&
     policyState === 'allowed' &&
-    mode === 'offline'
+    permittedMode
   ) {
     if (settings.source === 'jobicy') {
       return {

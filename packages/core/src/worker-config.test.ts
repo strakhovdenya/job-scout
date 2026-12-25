@@ -1,0 +1,327 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import {
+  candidateProfileSchema,
+  loadWorkerJobEnv,
+  screeningLimits,
+  workerJobConfigSchema,
+  type SourcePolicy,
+  type SourceSettings,
+} from './index.ts';
+
+const syntheticProfile = z
+  .object({ profile: candidateProfileSchema })
+  .parse(
+    JSON.parse(
+      readFileSync(
+        new URL('./test-fixtures/ranking/example.json', import.meta.url),
+        'utf8',
+      ),
+    ),
+  ).profile;
+
+const validJobicyPolicy: SourcePolicy = {
+  source: 'jobicy',
+  revision: 'jobicy-prod-policy-v1',
+  references: [
+    'https://jobicy.com/terms-and-conditions',
+    'https://jobicy.com/jobs-rss-feed',
+  ],
+  verifiedOn: '2026-12-01',
+  validUntil: '2027-06-01T00:00:00.000Z',
+  scope: 'private_local',
+  collect: 'allowed',
+  status: 'allowed',
+  store: 'allowed',
+  display: 'allowed',
+  measure: 'allowed',
+  export: 'blocked',
+  ai: 'blocked',
+  attribution: { name: 'Jobicy', url: 'https://jobicy.com/' },
+  retention: 'jobicy_pilot',
+  retainNonIdentifyingAggregates: false,
+};
+
+const validJobicySettings: Extract<SourceSettings, { source: 'jobicy' }> = {
+  source: 'jobicy',
+  enabled: true,
+  policy: validJobicyPolicy,
+  hostname: 'jobicy.com',
+  feedEndpoint: 'https://jobicy.com/api/jobs',
+  statusEndpoint: 'https://jobicy.com/api/jobs/status',
+  filters: {
+    count: 50,
+    geo: 'germany,europe,anywhere',
+    industry: 'engineering',
+  },
+  budgets: {
+    maxPages: 2,
+    maxRecords: 100,
+    maxFeedAttempts: 4,
+    maxStatusAttempts: 56,
+    maxAttempts: 60,
+    maxFeedBodyBytes: 4 * 1024 ** 2,
+    maxStatusBodyBytes: 32 * 1024,
+    maxFeedBytes: 16 * 1024 ** 2,
+    maxStatusBytes: 1.75 * 1024 ** 2,
+    maxBytes: 17.75 * 1024 ** 2,
+    maxElapsedMs: 210_000,
+    feedElapsedMs: 30_000,
+    attemptTimeoutMs: 10_000,
+    minRequestSpacingMs: 1_000,
+    maxRetainedRecords: 2_800,
+    confirmationIntervalMs: 86_400_000,
+    maxRetries: 1,
+  },
+};
+
+const validHimalayasPolicy: SourcePolicy = {
+  source: 'himalayas',
+  revision: 'himalayas-prod-policy-v1',
+  references: ['https://himalayas.app/terms'],
+  verifiedOn: '2026-12-01',
+  validUntil: '2027-06-01T00:00:00.000Z',
+  scope: 'private_local',
+  collect: 'allowed',
+  status: 'allowed',
+  store: 'allowed',
+  display: 'allowed',
+  measure: 'allowed',
+  export: 'blocked',
+  ai: 'blocked',
+  attribution: { name: 'Himalayas', url: 'https://himalayas.app/' },
+  retention: 'himalayas_expiring',
+  retainNonIdentifyingAggregates: true,
+};
+
+const validHimalayasSettings: Extract<SourceSettings, { source: 'himalayas' }> =
+  {
+    source: 'himalayas',
+    enabled: true,
+    policy: validHimalayasPolicy,
+    hostname: 'himalayas.app',
+    feedEndpoint: 'https://himalayas.app/jobs/api/search',
+    filters: {
+      count: 20,
+      q: 'typescript',
+      country: 'DE',
+      sort: 'recent',
+    },
+    budgets: {
+      maxPages: 2,
+      maxRecords: 40,
+      maxFeedAttempts: 4,
+      maxStatusAttempts: 0,
+      maxAttempts: 4,
+      maxFeedBodyBytes: 4 * 1024 ** 2,
+      maxStatusBodyBytes: 0,
+      maxFeedBytes: 16 * 1024 ** 2,
+      maxStatusBytes: 0,
+      maxBytes: 16 * 1024 ** 2,
+      maxElapsedMs: 210_000,
+      feedElapsedMs: 90_000,
+      attemptTimeoutMs: 30_000,
+      minRequestSpacingMs: 1_000,
+      maxRetainedRecords: 300,
+      confirmationIntervalMs: 86_400_000,
+      maxRetries: 1,
+    },
+  };
+
+const validWorkerJobConfig = {
+  schemaVersion: 1 as const,
+  datasetId: '79c9e6d8-bdcb-4805-b3fb-d98ae84eaa94',
+  scopeId: 'prod-eu-worker',
+  profile: syntheticProfile,
+  sources: {
+    jobicy: {
+      enabled: true,
+      settings: validJobicySettings,
+      policy: validJobicyPolicy,
+    },
+    himalayas: {
+      enabled: true,
+      settings: validHimalayasSettings,
+      policy: validHimalayasPolicy,
+    },
+  },
+};
+
+const baseLiveEnv = {
+  JOBSCOUT_ENV: 'production',
+  JOBSCOUT_PROVIDER_MODE: 'live_integration',
+  GOOGLE_CLOUD_PROJECT: 'job-scout-prod-eu',
+  JOBSCOUT_AI_MAX_REQUESTS_PER_RUN: '50',
+  JOBSCOUT_AI_MAX_TOKENS_PER_RUN: '250000',
+  GEMINI_API_KEY: 'synthetic-gemini-api-key',
+};
+
+const baseOfflineEnv = {
+  JOBSCOUT_ENV: 'local',
+  JOBSCOUT_PROVIDER_MODE: 'offline',
+  GOOGLE_CLOUD_PROJECT: 'demo-job-scout',
+  FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
+};
+
+describe('workerJobConfigSchema and loadWorkerJobEnv', () => {
+  it('validates production worker config and rejects forbidden states', () => {
+    const parsedConfig = workerJobConfigSchema.safeParse(validWorkerJobConfig);
+    expect(parsedConfig.success).toBe(true);
+
+    const jobicyOnly = workerJobConfigSchema.safeParse({
+      ...validWorkerJobConfig,
+      sources: {
+        jobicy: validWorkerJobConfig.sources.jobicy,
+      },
+    });
+    expect(jobicyOnly.success).toBe(true);
+
+    // Rejects invalid UUID datasetId
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        datasetId: 'not-a-uuid',
+      }).success,
+    ).toBe(false);
+
+    // Rejects blank scopeId
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        scopeId: '   ',
+      }).success,
+    ).toBe(false);
+
+    // Rejects zero enabled sources (all omitted or all disabled)
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {},
+      }).success,
+    ).toBe(false);
+
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          jobicy: {
+            ...validWorkerJobConfig.sources.jobicy,
+            enabled: false,
+            settings: { ...validJobicySettings, enabled: false },
+          },
+          himalayas: {
+            ...validWorkerJobConfig.sources.himalayas,
+            enabled: false,
+            settings: { ...validHimalayasSettings, enabled: false },
+          },
+        },
+      }).success,
+    ).toBe(false);
+
+    // Rejects expired policy dates (validUntil <= verifiedOn)
+    const expiredPolicy: SourcePolicy = {
+      ...validJobicyPolicy,
+      verifiedOn: '2026-12-20',
+      validUntil: '2026-12-01T00:00:00.000Z',
+    };
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          jobicy: {
+            enabled: true,
+            settings: { ...validJobicySettings, policy: expiredPolicy },
+            policy: expiredPolicy,
+          },
+        },
+      }).success,
+    ).toBe(false);
+
+    // loadWorkerJobEnv defaults in live_integration mode
+    const defaultLive = loadWorkerJobEnv(baseLiveEnv);
+    expect(defaultLive).toMatchObject({
+      geminiApiKey: 'synthetic-gemini-api-key',
+      configDocId: 'active',
+      deadlineMs: screeningLimits.commandMs,
+    });
+
+    // Boundary deadline values: 60_000 (min) and 3_300_000 (max)
+    expect(
+      loadWorkerJobEnv({
+        ...baseLiveEnv,
+        JOBSCOUT_WORKER_DEADLINE_MS: '60000',
+        JOBSCOUT_WORKER_CONFIG_DOC: 'staging',
+      }),
+    ).toMatchObject({
+      configDocId: 'staging',
+      deadlineMs: 60_000,
+    });
+
+    expect(
+      loadWorkerJobEnv({
+        ...baseLiveEnv,
+        JOBSCOUT_WORKER_DEADLINE_MS: '3300000',
+      }).deadlineMs,
+    ).toBe(3_300_000);
+
+    // Offline mode allows missing GEMINI_API_KEY
+    expect(loadWorkerJobEnv(baseOfflineEnv)).toMatchObject({
+      configDocId: 'active',
+      deadlineMs: screeningLimits.commandMs,
+    });
+
+    // Rejects missing or blank GEMINI_API_KEY in live_integration
+    expect(() =>
+      loadWorkerJobEnv({
+        ...baseLiveEnv,
+        GEMINI_API_KEY: undefined,
+      }),
+    ).toThrow();
+
+    expect(() =>
+      loadWorkerJobEnv({
+        ...baseLiveEnv,
+        GEMINI_API_KEY: '   ',
+      }),
+    ).toThrow();
+
+    // Rejects out-of-range and non-integer deadlines
+    for (const invalidDeadline of [
+      '59999',
+      '3300001',
+      '0',
+      '-1000',
+      '60000.5',
+      'not-a-number',
+    ]) {
+      expect(
+        () =>
+          loadWorkerJobEnv({
+            ...baseLiveEnv,
+            JOBSCOUT_WORKER_DEADLINE_MS: invalidDeadline,
+          }),
+        invalidDeadline,
+      ).toThrow();
+    }
+
+    // Rejects blank, path-traversal, or multi-segment config doc IDs
+    for (const invalidDocId of [
+      '   ',
+      '..',
+      '../other',
+      'active/sub',
+      'active\\sub',
+      'Active Doc',
+    ]) {
+      expect(
+        () =>
+          loadWorkerJobEnv({
+            ...baseLiveEnv,
+            JOBSCOUT_WORKER_CONFIG_DOC: invalidDocId,
+          }),
+        invalidDocId,
+      ).toThrow();
+    }
+  });
+});

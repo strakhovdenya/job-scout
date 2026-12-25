@@ -55,3 +55,9 @@ export {
   groupV3Schema,
   workIdentityV3Schema,
 } from './screening/documents-v3.ts';
+export {
+  WORKER_COLLECTIONS,
+  listActiveDatasetCandidates,
+  readWorkerJobConfig,
+  saveWorkerRunSummary,
+} from './worker-store.ts';
