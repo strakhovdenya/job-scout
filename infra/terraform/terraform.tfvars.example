@@ -2,3 +2,15 @@
 project_id  = "your-gcp-project-id"
 region      = "europe-west3"
 environment = "production"
+
+# Optional overrides (shown with defaults):
+# worker_image                 = "europe-west3-docker.pkg.dev/your-gcp-project-id/job-scout/worker:latest"
+# github_repository            = "strakhovdenya/job-scout"
+# ai_max_requests_per_run      = 50
+# ai_max_tokens_per_run        = 250000
+# worker_config_doc            = "active"
+# worker_deadline_ms           = 2400000
+# worker_schedule              = "0 7 * * *"
+# worker_schedule_timezone     = "Europe/Berlin"
+# scheduler_paused             = true
+# artifact_registry_keep_count = 2
