@@ -1,0 +1,4 @@
+# Copy to backend.hcl (gitignored) and fill in the out-of-band GCS state bucket.
+# Never commit real backend.hcl or *.tfbackend files.
+bucket = "your-job-scout-terraform-state-bucket"
+prefix = "job-scout/phase1"

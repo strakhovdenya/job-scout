@@ -8,7 +8,8 @@ Terraform requires `>= 1.17.0, < 2.0.0`. CI uses `1.17.2`. The `hashicorp/google
 
 | File                       | Responsibility                                                                                |
 | -------------------------- | --------------------------------------------------------------------------------------------- |
-| `versions.tf`              | Terraform and `hashicorp/google` provider version constraints                                 |
+| `versions.tf`              | Terraform and `hashicorp/google` provider version constraints + opt-in `backend "gcs" {}`     |
+| `backend.hcl.example`      | Placeholder GCS backend config (copy to gitignored `backend.hcl`; never commit real values)   |
 | `providers.tf`             | Google provider configuration and default labels                                              |
 | `variables.tf`             | Validated inputs (project, region, environment, worker image, budgets, schedule, WIF, images) |
 | `apis.tf`                  | Eight required GCP APIs enabled with `disable_on_destroy = false`                             |
@@ -29,9 +30,9 @@ Terraform requires `>= 1.17.0, < 2.0.0`. CI uses `1.17.2`. The `hashicorp/google
   - `job-scout-worker`: `roles/datastore.user`, `roles/logging.logWriter`, and resource-level `roles/secretmanager.secretAccessor` on `gemini-api-key`.
   - `job-scout-scheduler`: resource-level `roles/run.invoker` on `job-scout-worker`.
   - `job-scout-ci`: repository-level `roles/artifactregistry.writer` on `job-scout`, `roles/run.developer`, and `roles/iam.serviceAccountUser` on `job-scout-worker`.
-  - GitHub Actions Workload Identity Pool (`github-actions`) and OIDC provider (`github-oidc`) restricted by `attribute_condition = "assertion.repository == '${var.github_repository}'"`.
+  - GitHub Actions Workload Identity Pool (`github-actions`) and OIDC provider (`github-oidc`) restricted by `attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/main'"`.
   - Zero static service account keys, zero primitive roles (`roles/owner`, `roles/editor`), and zero `allUsers` bindings.
-- **Cloud Run Job (`worker.tf`):** `job-scout-worker` with `task_count = 1`, `max_retries = 0`, `timeout = "2400s"`, `cpu = "1"`, `memory = "512Mi"`, Issue #70 runtime env vars (`JOBSCOUT_ENV=production`, `JOBSCOUT_PROVIDER_MODE=live_integration`, `GOOGLE_CLOUD_PROJECT`, `JOBSCOUT_AI_MAX_REQUESTS_PER_RUN`, `JOBSCOUT_AI_MAX_TOKENS_PER_RUN`, `JOBSCOUT_WORKER_CONFIG_DOC`, `JOBSCOUT_WORKER_DEADLINE_MS`), and `GEMINI_API_KEY` injected via `secret_key_ref` (`version = "latest"`).
+- **Cloud Run Job (`worker.tf`):** `job-scout-worker` with `task_count = 1`, `max_retries = 0`, `timeout = "2400s"`, `cpu = "1"`, `memory = "512Mi"`, Issue #70 runtime env vars (`JOBSCOUT_ENV=production`, `JOBSCOUT_PROVIDER_MODE=live_integration`, `GOOGLE_CLOUD_PROJECT`, `JOBSCOUT_AI_MAX_REQUESTS_PER_RUN`, `JOBSCOUT_AI_MAX_TOKENS_PER_RUN`, `JOBSCOUT_WORKER_CONFIG_DOC`, `JOBSCOUT_WORKER_DEADLINE_MS`), `GEMINI_API_KEY` injected via `secret_key_ref` (`version = "latest"`), and `lifecycle.ignore_changes` on the container image so future `terraform apply` runs never revert CD-deployed digests.
 - **Cloud Scheduler (`worker.tf`):** `job-scout-worker-daily` defaulting to `0 7 * * *` (`Europe/Berlin`) and `paused = true`, sending an OAuth-authenticated `POST` to the Cloud Run Job `:run` endpoint as `job-scout-scheduler`.
 
 ## Free-Tier forecast and caveats
@@ -74,18 +75,17 @@ The tests use `mock_provider "google" {}` with no Google Cloud credentials and p
 
 ## Manual prerequisites before live `terraform apply`
 
-Real provisioning, billing, API activation, remote backend setup, live planning, and apply operations require explicit owner authorization:
+Real provisioning, billing, API activation, remote backend setup, live planning, and apply operations require explicit owner authorization. Follow the step-by-step [M5 Phase 1 owner bootstrap runbook](../../docs/m5-phase1-bootstrap-runbook.md) for:
 
-1. Create the production GCP project (non-`demo-`), link a billing account, and choose the European region (`europe-west3` default or `europe-west1` for Tier 1 overage).
-2. Configure the remote GCS backend (object versioning, uniform access, restricted IAM) before applying in production.
-3. Build and push the initial `apps/worker` container image to Artifact Registry and pass its immutable digest/tag via `worker_image` (the default `worker_image` is a placeholder).
-4. After creating the `gemini-api-key` secret container, add its secret version out-of-band in Secret Manager (never commit it or store it in Terraform state).
-5. Seed `workerConfig/active` in Firestore, run one manual Cloud Run Job execution, inspect `workerRuns/<runId>`, and only then consider setting `scheduler_paused = false`.
+1. Creating the non-`demo-` GCP project, linking billing, and choosing `europe-west3` (Tier 2) vs `europe-west1` (Tier 1).
+2. Creating the versioned, uniform-access GCS remote state bucket out-of-band and copying `backend.hcl.example` to gitignored `backend.hcl`.
+3. Running a targeted apply for APIs and Artifact Registry, pushing the initial `apps/worker` image digest, and running the full `terraform apply`.
+4. Adding the `gemini-api-key` secret version out-of-band and configuring GitHub repository variables for [deploy-worker.yml](../../.github/workflows/deploy-worker.yml).
+5. Seeding `workerConfig/active`, verifying one manual execution and `workerRuns/<runId>`, and keeping `scheduler_paused = true` until verified.
 
 ## Deferred scope
 
 - Cloud Run Service for `apps/web` (deferred until M4 UI is implemented).
-- Remote GCS Terraform state backend (deferred until the real GCP project exists).
 - Logging exclusions, uptime/monitoring alert policies, and billing budget alerts (deferred until live provisioning).
 
 See the [roadmap](../../docs/roadmap.md), [architecture](../../docs/architecture.md), and [architecture decisions](../../docs/decisions/README.md).

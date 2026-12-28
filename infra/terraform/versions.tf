@@ -8,7 +8,7 @@ terraform {
     }
   }
 
-  # Remote state is planned as a GCS backend with versioning and restricted IAM.
-  # It is intentionally not configured until the production project exists.
-  # See README.md.
+  # Opt-in partial GCS backend. Pass -backend-config=backend.hcl for real deployments;
+  # offline CI uses terraform init -backend=false -input=false. See README.md.
+  backend "gcs" {}
 }

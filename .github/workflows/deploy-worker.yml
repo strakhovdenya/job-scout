@@ -1,0 +1,76 @@
+name: Deploy Worker
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and update job-scout-worker
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      # Required for Workload Identity Federation OIDC token exchange with GCP.
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      GCP_CI_SERVICE_ACCOUNT: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+      GCP_ARTIFACT_REPOSITORY: ${{ vars.GCP_ARTIFACT_REPOSITORY }}
+      GCP_WORKER_JOB_NAME: ${{ vars.GCP_WORKER_JOB_NAME || 'job-scout-worker' }}
+    steps:
+      - name: Validate required repository variables
+        run: |
+          for var_name in GCP_PROJECT_ID GCP_REGION GCP_WIF_PROVIDER GCP_CI_SERVICE_ACCOUNT; do
+            if [ -z "${!var_name}" ]; then
+              echo "Missing required repository variable: ${var_name}" >&2
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_CI_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Configure Docker for Artifact Registry
+        run: |
+          gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Build, push, and resolve immutable worker image digest
+        id: image
+        run: |
+          REPO="${GCP_ARTIFACT_REPOSITORY:-${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/job-scout}"
+          IMAGE_TAG="${REPO}/worker:${GITHUB_SHA}"
+          docker build --file apps/worker/Dockerfile --tag "${IMAGE_TAG}" .
+          docker push "${IMAGE_TAG}"
+          IMAGE_DIGEST="$(gcloud artifacts docker images describe "${IMAGE_TAG}" \
+            --format='value(image_summary.fully_qualified_digest)')"
+          if [ -z "${IMAGE_DIGEST}" ]; then
+            echo "Failed to resolve immutable image digest for ${IMAGE_TAG}" >&2
+            exit 1
+          fi
+          echo "digest=${IMAGE_DIGEST}" >> "${GITHUB_OUTPUT}"
+
+      - name: Update Cloud Run Job image digest
+        run: |
+          gcloud run jobs update "${GCP_WORKER_JOB_NAME}" \
+            --image "${{ steps.image.outputs.digest }}" \
+            --region "${GCP_REGION}" \
+            --project "${GCP_PROJECT_ID}"

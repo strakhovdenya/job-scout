@@ -26,6 +26,9 @@ credentials*.json
 *.tfvars
 *.tfvars.json
 !*.tfvars.example
+backend.hcl
+*.tfbackend
+!*.tfbackend.example
 crash.log
 crash.*.log
 override.tf

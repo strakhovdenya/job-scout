@@ -153,10 +153,10 @@ run "enforces_least_privilege_iam_and_github_wif_restriction" {
 
   assert {
     condition = (
-      google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository == '${var.github_repository}'" ||
-      google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository == \"${var.github_repository}\""
+      google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/main'" ||
+      google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository == \"${var.github_repository}\" && assertion.ref == \"refs/heads/main\""
     )
-    error_message = "GitHub WIF attribute_condition must restrict OIDC exchange strictly to assertion.repository == var.github_repository."
+    error_message = "GitHub WIF attribute_condition must restrict OIDC exchange strictly to assertion.repository == var.github_repository and assertion.ref == 'refs/heads/main'."
   }
 
   assert {
@@ -306,10 +306,10 @@ run "propagates_region_keep_count_scheduler_and_github_overrides" {
 
   assert {
     condition = (
-      google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository == 'octocat/job-scout-fork'" ||
-      google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository == \"octocat/job-scout-fork\""
+      google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository == 'octocat/job-scout-fork' && assertion.ref == 'refs/heads/main'" ||
+      google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository == \"octocat/job-scout-fork\" && assertion.ref == \"refs/heads/main\""
     )
-    error_message = "GitHub WIF attribute_condition must honor var.github_repository overrides."
+    error_message = "GitHub WIF attribute_condition must honor var.github_repository overrides while keeping the refs/heads/main restriction."
   }
 }
 
