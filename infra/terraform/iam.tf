@@ -1,3 +1,12 @@
+resource "google_service_account" "web" {
+  project      = var.project_id
+  account_id   = "job-scout-web"
+  display_name = "JobScout Cloud Run Service Web"
+  description  = "Runtime identity for the JobScout private web inbox Cloud Run Service."
+
+  depends_on = [google_project_service.required["iam.googleapis.com"]]
+}
+
 resource "google_service_account" "worker" {
   project      = var.project_id
   account_id   = "job-scout-worker"
@@ -23,6 +32,47 @@ resource "google_service_account" "ci" {
   description  = "CI identity impersonated via GitHub Actions Workload Identity Federation."
 
   depends_on = [google_project_service.required["iam.googleapis.com"]]
+}
+
+resource "google_project_iam_member" "web_firestore" {
+  project = var.project_id
+  role    = "roles/datastore.user"
+  member  = "serviceAccount:${google_service_account.web.email}"
+}
+
+resource "google_project_iam_member" "web_logging" {
+  project = var.project_id
+  role    = "roles/logging.logWriter"
+  member  = "serviceAccount:${google_service_account.web.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "web_auth_secret_accessor" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.auth_secret.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.web.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "web_auth_google_id_accessor" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.auth_google_id.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.web.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "web_auth_google_secret_accessor" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.auth_google_secret.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.web.email}"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "web_public_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.web.name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
 }
 
 resource "google_project_iam_member" "worker_firestore" {
@@ -64,6 +114,12 @@ resource "google_project_iam_member" "ci_run_developer" {
   project = var.project_id
   role    = "roles/run.developer"
   member  = "serviceAccount:${google_service_account.ci.email}"
+}
+
+resource "google_service_account_iam_member" "ci_web_act_as" {
+  service_account_id = "projects/${var.project_id}/serviceAccounts/${google_service_account.web.email}"
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.ci.email}"
 }
 
 resource "google_service_account_iam_member" "ci_worker_act_as" {

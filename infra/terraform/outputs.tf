@@ -18,6 +18,21 @@ output "scheduler_job_name" {
   value       = google_cloud_scheduler_job.worker_daily.name
 }
 
+output "web_service_account_email" {
+  description = "Email of the Cloud Run Service web runtime service account."
+  value       = google_service_account.web.email
+}
+
+output "web_service_name" {
+  description = "Name of the JobScout Cloud Run Service web app."
+  value       = google_cloud_run_v2_service.web.name
+}
+
+output "web_service_url" {
+  description = "HTTPS URL of the JobScout Cloud Run Service web app."
+  value       = google_cloud_run_v2_service.web.uri
+}
+
 output "worker_job_name" {
   description = "Name of the JobScout Cloud Run Job worker."
   value       = google_cloud_run_v2_job.worker.name
