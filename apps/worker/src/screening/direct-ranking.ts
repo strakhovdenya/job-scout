@@ -14,6 +14,7 @@ import {
   screeningLimits,
   type CandidateProfileV1,
   type RankingDecisionsMeterBinding,
+  type RankingDecisionsResult,
 } from '@job-scout/core';
 import type {
   DirectRankStore,
@@ -55,11 +56,33 @@ export type DirectRankingEffects = DecisionsTransportChoice & {
   readonly verifyCapability?: () => Promise<boolean>;
 };
 
+export type ModelVerdict = 'apply' | 'maybe' | 'skip';
+
+function deriveModelVerdict(accepted: RankingDecisionsResult): ModelVerdict {
+  if (
+    accepted.eligibility === 'conflict' ||
+    accepted.technical === 'unrelated' ||
+    accepted.reason === 'hard_conflict' ||
+    accepted.reason === 'outside_scope'
+  ) {
+    return 'skip';
+  }
+  if (
+    accepted.technical === 'direct' &&
+    accepted.eligibility === 'no_conflict' &&
+    accepted.reason !== 'experience_gap'
+  ) {
+    return 'apply';
+  }
+  return 'maybe';
+}
+
 export interface DirectRankingResult {
   readonly locked: boolean;
   readonly ranked: readonly {
     readonly recordId: string;
     readonly priority: number;
+    readonly verdict: ModelVerdict;
     readonly reused: boolean;
   }[];
   readonly unranked: readonly {
@@ -272,6 +295,7 @@ export async function runDirectRanking(
           value: {
             recordId,
             priority: existing.accepted.priority,
+            verdict: deriveModelVerdict(existing.accepted),
             reused: true,
           },
         };
@@ -419,6 +443,7 @@ export async function runDirectRanking(
             value: {
               recordId,
               priority: response.observation.result.priority,
+              verdict: deriveModelVerdict(response.observation.result),
               reused: false,
             },
           };
