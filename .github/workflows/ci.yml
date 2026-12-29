@@ -80,6 +80,10 @@ jobs:
             -e GOOGLE_CLOUD_PROJECT=job-scout-ci \
             -e JOBSCOUT_AI_MAX_REQUESTS_PER_RUN=1 \
             -e JOBSCOUT_AI_MAX_TOKENS_PER_RUN=1 \
+            -e JOBSCOUT_ALLOWED_EMAIL=ci-owner@example.com \
+            -e AUTH_SECRET=ci-smoke-test-secret-0123456789abcdef \
+            -e AUTH_GOOGLE_ID=ci-google-client-id.apps.googleusercontent.com \
+            -e AUTH_GOOGLE_SECRET=ci-google-client-secret \
             job-scout-web:ci
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8080/api/health; then exit 0; fi

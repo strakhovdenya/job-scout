@@ -12,6 +12,7 @@ import {
   readRankingDecisionsProjection,
   readSpans,
   sourceRankingMemberSchema,
+  vacancyDecisionRecordSchema,
   workerRunSummarySchema,
   type InboxRemoteFromGermany,
   type InboxSnapshot,
@@ -19,13 +20,32 @@ import {
   type IngestedVacancy,
   type RankingDecisionsResult,
   type RankingDecisionsSpanMap,
+  type VacancyDecision,
+  type VacancyDecisionRecord,
   type WorkerRunSummary,
 } from '@job-scout/core';
 import { WORKER_COLLECTIONS } from './worker-store.ts';
 
 const DIRECT_RANKS_COLLECTION = 'screeningDirectRanks';
 const VACANCIES_COLLECTION = 'ingestionVacancies';
+export const VACANCY_DECISIONS_COLLECTION = 'vacancyDecisions';
 const LATEST_RUN_QUERY_LIMIT = 5;
+
+/**
+ * Persists a single vacancy decision document keyed by `recordId`.
+ * Validates the input with Zod before writing to Firestore.
+ */
+export async function saveVacancyDecision(
+  db: Firestore,
+  input: VacancyDecisionRecord,
+): Promise<VacancyDecisionRecord> {
+  const record = vacancyDecisionRecordSchema.parse(input);
+  await db
+    .collection(VACANCY_DECISIONS_COLLECTION)
+    .doc(record.recordId)
+    .set(record);
+  return record;
+}
 
 export interface ReadInboxSnapshotOptions {
   readonly limit?: number;
@@ -281,6 +301,7 @@ function buildUncertainties(
 function buildInboxItem(
   vacancy: IngestedVacancy,
   rank: ParsedDirectRank,
+  decision: VacancyDecision,
 ): InboxVacancyItem {
   const { content, identity, origin } = vacancy;
   const remoteFromGermany = deriveRemoteFromGermany(vacancy, rank.accepted);
@@ -312,6 +333,7 @@ function buildInboxItem(
     externalUrl,
     descriptionText,
     verdict: deriveInboxVerdict(rank.accepted),
+    decision,
     technicalFit: rank.accepted.technical,
     eligibilityAssessment: rank.accepted.eligibility,
     reasonCode: rank.accepted.reason,
@@ -388,12 +410,20 @@ export async function readInboxSnapshot(
   }
 
   const vacanciesById = new Map<string, IngestedVacancy>();
+  const decisionsById = new Map<string, VacancyDecision>();
   const malformedVacancyIds = new Set<string>();
   if (uniqueRecordIds.size > 0) {
-    const refs = [...uniqueRecordIds].map((recordId) =>
+    const recordIds = [...uniqueRecordIds];
+    const vacancyRefs = recordIds.map((recordId) =>
       db.collection(VACANCIES_COLLECTION).doc(recordId),
     );
-    const vacancySnapshots = await db.getAll(...refs);
+    const decisionRefs = recordIds.map((recordId) =>
+      db.collection(VACANCY_DECISIONS_COLLECTION).doc(recordId),
+    );
+    const [vacancySnapshots, decisionSnapshots] = await Promise.all([
+      db.getAll(...vacancyRefs),
+      db.getAll(...decisionRefs),
+    ]);
     for (const snapshot of vacancySnapshots) {
       if (!snapshot.exists) {
         continue;
@@ -404,6 +434,17 @@ export async function readInboxSnapshot(
         continue;
       }
       vacanciesById.set(snapshot.id, parsed);
+    }
+    for (const snapshot of decisionSnapshots) {
+      if (!snapshot.exists) {
+        continue;
+      }
+      const parsed = vacancyDecisionRecordSchema.safeParse(snapshot.data());
+      if (!parsed.success || snapshot.id !== parsed.data.recordId) {
+        skippedMalformedCount += 1;
+        continue;
+      }
+      decisionsById.set(snapshot.id, parsed.data.decision);
     }
   }
 
@@ -418,7 +459,8 @@ export async function readInboxSnapshot(
       skippedOrphanCount += 1;
       continue;
     }
-    items.push(buildInboxItem(vacancy, rank));
+    const decision = decisionsById.get(rank.recordId) ?? 'new';
+    items.push(buildInboxItem(vacancy, rank, decision));
   }
 
   return inboxSnapshotSchema.parse({
