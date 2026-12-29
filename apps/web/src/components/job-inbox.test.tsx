@@ -34,6 +34,7 @@ const WORTH_EXPLORING_ITEM: InboxVacancyItem = {
   descriptionText:
     'Remote across Germany and EU. Build TypeScript and Next.js services.',
   verdict: 'worth_exploring',
+  decision: 'new',
   technicalFit: 'direct',
   eligibilityAssessment: 'no_conflict',
   reasonCode: 'direct_alignment',
@@ -62,6 +63,7 @@ const MAYBE_UNKNOWN_ITEM: InboxVacancyItem = {
   externalUrl: 'https://himalayas.app/companies/acme/jobs/platform-eng',
   descriptionText: 'Maintain distributed Node.js services.',
   verdict: 'maybe',
+  decision: 'new',
   technicalFit: 'transfer',
   eligibilityAssessment: 'uncertain',
   reasonCode: 'eligibility_unknown',
@@ -90,6 +92,7 @@ const SKIP_CONFLICT_ITEM: InboxVacancyItem = {
   externalUrl: 'https://apply.example/jobs/103',
   descriptionText: 'Applicants must reside in the United States only.',
   verdict: 'skip',
+  decision: 'new',
   technicalFit: 'direct',
   eligibilityAssessment: 'conflict',
   reasonCode: 'hard_conflict',

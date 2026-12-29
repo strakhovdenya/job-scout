@@ -5,6 +5,7 @@ import type {
   InboxSnapshot,
   InboxVacancyItem,
   InboxVerdict,
+  VacancyDecision,
   WorkerRunSummary,
 } from '@job-scout/core';
 import Alert from '@mui/material/Alert';
@@ -21,15 +22,19 @@ import { ColorSchemeToggle } from '@/components/color-scheme-toggle';
 import { VacancyDetailsDrawer } from '@/components/vacancy-details-drawer';
 
 export type InboxVerdictFilter = 'all' | InboxVerdict;
+export type InboxDecisionFilter = 'all' | VacancyDecision;
 
 export interface JobInboxProps {
   readonly snapshot: InboxSnapshot;
   readonly initialVerdictFilter?: InboxVerdictFilter;
+  readonly initialDecisionFilter?: InboxDecisionFilter;
   readonly initialSelectedRecordId?: string | null;
   readonly errorMessage?: string | null;
+  readonly ownerEmail?: string | null;
+  readonly authMode?: 'oidc' | 'mock' | null;
 }
 
-const FILTER_OPTIONS: readonly {
+const VERDICT_FILTER_OPTIONS: readonly {
   readonly value: InboxVerdictFilter;
   readonly label: string;
 }[] = [
@@ -37,6 +42,16 @@ const FILTER_OPTIONS: readonly {
   { value: 'worth_exploring', label: 'Worth exploring' },
   { value: 'maybe', label: 'Maybe' },
   { value: 'skip', label: 'Skip' },
+];
+
+const DECISION_FILTER_OPTIONS: readonly {
+  readonly value: InboxDecisionFilter;
+  readonly label: string;
+}[] = [
+  { value: 'all', label: 'All' },
+  { value: 'new', label: 'New' },
+  { value: 'saved', label: 'Saved' },
+  { value: 'dismissed', label: 'Dismissed' },
 ];
 
 const VERDICT_LABEL: Record<InboxVerdict, string> = {
@@ -50,6 +65,19 @@ const VERDICT_COLOR: Record<InboxVerdict, 'success' | 'warning' | 'default'> = {
   maybe: 'warning',
   skip: 'default',
 };
+
+const DECISION_LABEL: Record<VacancyDecision, string> = {
+  new: 'New',
+  saved: 'Saved',
+  dismissed: 'Dismissed',
+};
+
+const DECISION_COLOR: Record<VacancyDecision, 'info' | 'success' | 'default'> =
+  {
+    new: 'info',
+    saved: 'success',
+    dismissed: 'default',
+  };
 
 const REMOTE_GERMANY_LABEL: Record<InboxRemoteFromGermany, string> = {
   allowed: 'Allowed',
@@ -68,14 +96,23 @@ const RUN_STATUS_COLOR: Record<
   failed: 'error',
 };
 
+interface DecisionFeedback {
+  readonly severity: 'success' | 'error';
+  readonly message: string;
+}
+
 export function filterInboxItems(
   items: readonly InboxVacancyItem[],
   verdictFilter: InboxVerdictFilter,
+  decisionFilter: InboxDecisionFilter = 'all',
 ): readonly InboxVacancyItem[] {
-  if (verdictFilter === 'all') {
-    return items;
-  }
-  return items.filter((item) => item.verdict === verdictFilter);
+  return items.filter((item) => {
+    const matchesVerdict =
+      verdictFilter === 'all' || item.verdict === verdictFilter;
+    const matchesDecision =
+      decisionFilter === 'all' || item.decision === decisionFilter;
+    return matchesVerdict && matchesDecision;
+  });
 }
 
 function buildSnapshotNotice(snapshot: InboxSnapshot): ReactNode {
@@ -177,10 +214,17 @@ function RunSummaryBanner({
 
 function VacancyRow({
   item,
+  isSaving,
   onSelect,
+  onDecisionChange,
 }: {
   readonly item: InboxVacancyItem;
+  readonly isSaving: boolean;
   readonly onSelect: (recordId: string) => void;
+  readonly onDecisionChange: (
+    recordId: string,
+    decision: VacancyDecision,
+  ) => void;
 }) {
   const employerLocation = item.employerLocation ?? 'Not stated';
   const languages = item.statedLanguages ?? 'Not stated';
@@ -196,11 +240,22 @@ function VacancyRow({
             alignItems: { xs: 'flex-start', sm: 'center' },
           }}
         >
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+          >
             <Chip
               label={VERDICT_LABEL[item.verdict]}
               color={VERDICT_COLOR[item.verdict]}
               size="small"
+            />
+            <Chip
+              label={`Decision: ${DECISION_LABEL[item.decision]}`}
+              color={DECISION_COLOR[item.decision]}
+              size="small"
+              variant="outlined"
             />
             <Typography variant="caption" color="text.secondary">
               {item.sourceName}
@@ -244,7 +299,7 @@ function VacancyRow({
           {item.modelInterpretation}
         </Typography>
 
-        <Box>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
           <Button
             variant="outlined"
             size="small"
@@ -254,7 +309,39 @@ function VacancyRow({
           >
             View details
           </Button>
-        </Box>
+          <Button
+            variant={item.decision === 'saved' ? 'contained' : 'outlined'}
+            size="small"
+            color="success"
+            disabled={isSaving || item.decision === 'saved'}
+            onClick={() => {
+              onDecisionChange(item.recordId, 'saved');
+            }}
+          >
+            Save
+          </Button>
+          <Button
+            variant={item.decision === 'dismissed' ? 'contained' : 'outlined'}
+            size="small"
+            color="inherit"
+            disabled={isSaving || item.decision === 'dismissed'}
+            onClick={() => {
+              onDecisionChange(item.recordId, 'dismissed');
+            }}
+          >
+            Dismiss
+          </Button>
+          <Button
+            variant="text"
+            size="small"
+            disabled={isSaving || item.decision === 'new'}
+            onClick={() => {
+              onDecisionChange(item.recordId, 'new');
+            }}
+          >
+            Reset to new
+          </Button>
+        </Stack>
       </Stack>
     </Paper>
   );
@@ -263,11 +350,18 @@ function VacancyRow({
 function VacancyListSection({
   items,
   filteredItems,
+  savingRecordIds,
   onSelect,
+  onDecisionChange,
 }: {
   readonly items: readonly InboxVacancyItem[];
   readonly filteredItems: readonly InboxVacancyItem[];
+  readonly savingRecordIds: ReadonlySet<string>;
   readonly onSelect: (recordId: string) => void;
+  readonly onDecisionChange: (
+    recordId: string,
+    decision: VacancyDecision,
+  ) => void;
 }) {
   if (items.length === 0) {
     return (
@@ -289,7 +383,7 @@ function VacancyListSection({
           No vacancies match this filter
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Try selecting another screening verdict filter above.
+          Try selecting another verdict or decision filter above.
         </Typography>
       </Paper>
     );
@@ -297,7 +391,13 @@ function VacancyListSection({
   return (
     <Stack spacing={2}>
       {filteredItems.map((item) => (
-        <VacancyRow key={item.recordId} item={item} onSelect={onSelect} />
+        <VacancyRow
+          key={item.recordId}
+          item={item}
+          isSaving={savingRecordIds.has(item.recordId)}
+          onSelect={onSelect}
+          onDecisionChange={onDecisionChange}
+        />
       ))}
     </Stack>
   );
@@ -306,21 +406,84 @@ function VacancyListSection({
 export function JobInbox({
   snapshot,
   initialVerdictFilter = 'all',
+  initialDecisionFilter = 'all',
   initialSelectedRecordId = null,
   errorMessage = null,
+  ownerEmail = null,
+  authMode = null,
 }: JobInboxProps) {
+  const [items, setItems] = useState<readonly InboxVacancyItem[]>(
+    snapshot.items,
+  );
   const [verdictFilter, setVerdictFilter] =
     useState<InboxVerdictFilter>(initialVerdictFilter);
+  const [decisionFilter, setDecisionFilter] = useState<InboxDecisionFilter>(
+    initialDecisionFilter,
+  );
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(
     initialSelectedRecordId,
   );
+  const [savingRecordIds, setSavingRecordIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [feedback, setFeedback] = useState<DecisionFeedback | null>(null);
 
-  const filteredItems = filterInboxItems(snapshot.items, verdictFilter);
+  const filteredItems = filterInboxItems(items, verdictFilter, decisionFilter);
   const selectedItem =
     selectedRecordId === null
       ? null
-      : (snapshot.items.find((item) => item.recordId === selectedRecordId) ??
-        null);
+      : (items.find((item) => item.recordId === selectedRecordId) ?? null);
+
+  async function handleDecisionChange(
+    recordId: string,
+    nextDecision: VacancyDecision,
+  ): Promise<void> {
+    setSavingRecordIds((previous) => {
+      const next = new Set(previous);
+      next.add(recordId);
+      return next;
+    });
+    setFeedback(null);
+    try {
+      const response = await fetch(
+        `/api/vacancies/${encodeURIComponent(recordId)}/decision`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ decision: nextDecision }),
+        },
+      );
+      if (!response.ok) {
+        setFeedback({
+          severity: 'error',
+          message: `Unable to save decision (status ${response.status}). Please try again.`,
+        });
+        return;
+      }
+      setItems((previous) =>
+        previous.map((item) =>
+          item.recordId === recordId
+            ? { ...item, decision: nextDecision }
+            : item,
+        ),
+      );
+      setFeedback({
+        severity: 'success',
+        message: `Updated vacancy decision to ${DECISION_LABEL[nextDecision]}.`,
+      });
+    } catch {
+      setFeedback({
+        severity: 'error',
+        message: 'Network error while saving decision. Please try again.',
+      });
+    } finally {
+      setSavingRecordIds((previous) => {
+        const next = new Set(previous);
+        next.delete(recordId);
+        return next;
+      });
+    }
+  }
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
@@ -338,11 +501,26 @@ export function JobInbox({
               Job Inbox
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Read-only preliminary screening review. Select a vacancy to
-              inspect evidence and copy details for JobFlow.
+              Preliminary screening review. Select a vacancy to inspect
+              evidence, save or dismiss, and copy details for JobFlow.
             </Typography>
+            {ownerEmail !== null && (
+              <Typography variant="caption" color="text.secondary">
+                Signed in as {ownerEmail}
+                {authMode === 'mock' ? ' (local mock auth)' : ''}
+              </Typography>
+            )}
           </Box>
-          <ColorSchemeToggle />
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            {authMode === 'oidc' && (
+              <form action="/api/auth/logout" method="POST">
+                <Button type="submit" variant="outlined" size="small">
+                  Sign out
+                </Button>
+              </form>
+            )}
+            <ColorSchemeToggle />
+          </Stack>
         </Stack>
 
         {errorMessage !== null && (
@@ -351,43 +529,89 @@ export function JobInbox({
           </Alert>
         )}
 
+        {feedback !== null && (
+          <Alert
+            severity={feedback.severity}
+            role={feedback.severity === 'error' ? 'alert' : 'status'}
+          >
+            {feedback.message}
+          </Alert>
+        )}
+
         <RunSummaryBanner latestRun={snapshot.latestRun} />
 
         {buildSnapshotNotice(snapshot)}
 
-        <Stack
-          direction="row"
-          spacing={1}
-          useFlexGap
-          sx={{ flexWrap: 'wrap' }}
-          role="group"
-          aria-label="Filter vacancies by screening verdict"
-        >
-          {FILTER_OPTIONS.map((option) => {
-            const count = filterInboxItems(snapshot.items, option.value).length;
-            const active = verdictFilter === option.value;
-            return (
-              <Button
-                key={option.value}
-                variant={active ? 'contained' : 'outlined'}
-                size="small"
-                aria-pressed={active}
-                onClick={() => {
-                  setVerdictFilter(option.value);
-                }}
-              >
-                {option.label} ({count})
-              </Button>
-            );
-          })}
+        <Stack spacing={1.5}>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ flexWrap: 'wrap' }}
+            role="group"
+            aria-label="Filter vacancies by screening verdict"
+          >
+            {VERDICT_FILTER_OPTIONS.map((option) => {
+              const count = filterInboxItems(
+                items,
+                option.value,
+                decisionFilter,
+              ).length;
+              const active = verdictFilter === option.value;
+              return (
+                <Button
+                  key={option.value}
+                  variant={active ? 'contained' : 'outlined'}
+                  size="small"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setVerdictFilter(option.value);
+                  }}
+                >
+                  {option.label} ({count})
+                </Button>
+              );
+            })}
+          </Stack>
+
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ flexWrap: 'wrap' }}
+            role="group"
+            aria-label="Filter vacancies by decision"
+          >
+            {DECISION_FILTER_OPTIONS.map((option) => {
+              const count = filterInboxItems(items, 'all', option.value).length;
+              const active = decisionFilter === option.value;
+              return (
+                <Button
+                  key={option.value}
+                  variant={active ? 'contained' : 'outlined'}
+                  size="small"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setDecisionFilter(option.value);
+                  }}
+                >
+                  {option.label} ({count})
+                </Button>
+              );
+            })}
+          </Stack>
         </Stack>
 
         <Divider />
 
         <VacancyListSection
-          items={snapshot.items}
+          items={items}
           filteredItems={filteredItems}
+          savingRecordIds={savingRecordIds}
           onSelect={setSelectedRecordId}
+          onDecisionChange={(recordId, decision) => {
+            void handleDecisionChange(recordId, decision);
+          }}
         />
       </Stack>
 

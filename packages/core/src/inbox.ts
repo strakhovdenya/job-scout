@@ -25,6 +25,24 @@ export type InboxRemoteFromGermany = z.infer<
   typeof inboxRemoteFromGermanySchema
 >;
 
+export const VACANCY_DECISIONS = ['new', 'saved', 'dismissed'] as const;
+export const vacancyDecisionSchema = z.enum(VACANCY_DECISIONS);
+export type VacancyDecision = z.infer<typeof vacancyDecisionSchema>;
+
+export const vacancyDecisionRecordSchema = z.strictObject({
+  recordId: z.string().min(1),
+  decision: vacancyDecisionSchema,
+  updatedAt: z.iso.datetime(),
+});
+export type VacancyDecisionRecord = z.infer<typeof vacancyDecisionRecordSchema>;
+
+export const vacancyDecisionRequestSchema = z.strictObject({
+  decision: vacancyDecisionSchema,
+});
+export type VacancyDecisionRequest = z.infer<
+  typeof vacancyDecisionRequestSchema
+>;
+
 export const inboxVacancyItemSchema = z.strictObject({
   recordId: z.string().min(1),
   datasetId: z.uuid(),
@@ -42,6 +60,7 @@ export const inboxVacancyItemSchema = z.strictObject({
   externalUrl: z.string().nullable(),
   descriptionText: z.string().nullable(),
   verdict: inboxVerdictSchema,
+  decision: vacancyDecisionSchema.default('new'),
   technicalFit: rankingDecisionsResultSchema.shape.technical,
   eligibilityAssessment: rankingDecisionsResultSchema.shape.eligibility,
   reasonCode: rankingDecisionsResultSchema.shape.reason,

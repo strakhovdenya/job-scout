@@ -288,6 +288,10 @@ function createStoredVacancy(input: {
   readonly dedupKey: string;
 } {
   const recordId = deriveRecordId(input.source, input.externalId);
+  const jobUrl =
+    input.source === 'himalayas'
+      ? input.externalId
+      : `https://apply.example/jobs/${input.externalId}`;
   const descriptionText = 'Remote across Germany and EU with TypeScript.';
   const content: IngestedVacancy['content'] = {
     title: input.title,
@@ -311,7 +315,7 @@ function createStoredVacancy(input: {
     application: {
       destination: {
         kind: 'employer_ats',
-        url: `https://apply.example/jobs/${input.externalId}`,
+        url: jobUrl,
       },
       applicationEmail: null,
       generalContactEmail: null,
@@ -331,7 +335,7 @@ function createStoredVacancy(input: {
     },
     origin: {
       sourceName: input.source === 'jobicy' ? 'Jobicy' : 'Himalayas',
-      listingUrl: `https://apply.example/jobs/${input.externalId}`,
+      listingUrl: jobUrl,
       attributionUrl:
         input.source === 'jobicy'
           ? 'https://jobicy.com/'
@@ -462,7 +466,8 @@ describe('vacancyDecisions persistence and inbox snapshot integration', () => {
     });
     const undecidedVacancy = createStoredVacancy({
       source: 'himalayas',
-      externalId: '502',
+      externalId:
+        'https://himalayas.app/companies/remote-eu-ag/jobs/senior-full-stack-engineer',
       title: 'Senior Full-Stack Engineer',
       employerName: 'Remote EU AG',
     });
