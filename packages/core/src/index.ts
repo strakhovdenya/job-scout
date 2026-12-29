@@ -1,4 +1,5 @@
 export * from './health.ts';
+export * from './inbox.ts';
 export * from './ingestion/attempt.ts';
 export * from './ingestion/availability.ts';
 export * from './ingestion/canonical-json.ts';
