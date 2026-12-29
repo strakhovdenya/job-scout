@@ -46,6 +46,28 @@ variable "worker_image" {
   }
 }
 
+variable "web_image" {
+  description = "Container image URI for the Cloud Run Service web app in Artifact Registry. Override with the pushed digest or release tag before live apply."
+  type        = string
+  default     = "europe-west3-docker.pkg.dev/job-scout-placeholder/job-scout/web:latest"
+
+  validation {
+    condition     = length(trimspace(var.web_image)) > 0
+    error_message = "web_image must be a non-empty container image reference."
+  }
+}
+
+variable "web_allowed_email" {
+  description = "Single Google account email allowed to access the production JobScout web inbox (JOBSCOUT_ALLOWED_EMAIL)."
+  type        = string
+  default     = "owner@example.com"
+
+  validation {
+    condition     = can(regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$", trimspace(var.web_allowed_email)))
+    error_message = "web_allowed_email must be a valid email address with no spaces."
+  }
+}
+
 variable "github_repository" {
   description = "GitHub repository slug (owner/repo) allowed to exchange OIDC tokens via Workload Identity Federation."
   type        = string
