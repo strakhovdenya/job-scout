@@ -254,9 +254,9 @@ function countVerdicts(ranked: DirectRankingResult['ranked']) {
   let maybe = 0;
   let skip = 0;
   for (const rankedEntry of ranked) {
-    if (rankedEntry.priority >= 80) {
+    if (rankedEntry.verdict === 'apply') {
       apply += 1;
-    } else if (rankedEntry.priority >= 40) {
+    } else if (rankedEntry.verdict === 'maybe') {
       maybe += 1;
     } else {
       skip += 1;
