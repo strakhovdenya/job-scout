@@ -233,6 +233,9 @@ importers:
       '@job-scout/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@job-scout/firestore':
+        specifier: workspace:*
+        version: link:../../packages/firestore
       '@mui/material':
         specifier: ^9.6.0
         version: 9.6.0(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@7.2.0))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.1)(supports-color@7.2.0))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

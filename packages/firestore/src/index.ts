@@ -1,5 +1,6 @@
 export * from './client.ts';
 export * from './emulator.ts';
+export * from './inbox-store.ts';
 export {
   createIngestionCommand,
   FINALIZATION_TIME_MS,

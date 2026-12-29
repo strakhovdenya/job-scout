@@ -9,10 +9,12 @@ RUN corepack enable pnpm
 WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/core/package.json packages/core/
+COPY packages/firestore/package.json packages/firestore/
 COPY apps/web/package.json apps/web/
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
     pnpm install --frozen-lockfile --store-dir=/pnpm-store --filter "@job-scout/web..."
 COPY packages/core packages/core
+COPY packages/firestore packages/firestore
 COPY apps/web apps/web
 RUN pnpm --filter "@job-scout/web..." run build
 

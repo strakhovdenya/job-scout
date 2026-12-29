@@ -73,7 +73,7 @@ function fieldName(field: string | FieldPath): string {
   if (field.isEqual(FieldPath.documentId())) {
     return '__name__';
   }
-  return String(field);
+  return JSON.stringify(field);
 }
 
 function readFieldValue(
@@ -86,12 +86,22 @@ function readFieldValue(
   return doc.data[field];
 }
 
+function toComparableText(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  return '';
+}
+
 function compareValues(left: unknown, right: unknown): number {
   if (typeof left === 'number' && typeof right === 'number') {
     return left - right;
   }
-  const leftText = typeof left === 'string' ? left : String(left ?? '');
-  const rightText = typeof right === 'string' ? right : String(right ?? '');
+  const leftText = toComparableText(left);
+  const rightText = toComparableText(right);
   if (leftText < rightText) {
     return -1;
   }
@@ -361,12 +371,20 @@ function createStoredVacancy(input: {
     contentHash,
     changedAt: null,
     changeFields: [],
-    availability: {
-      state: 'open',
-      reason: 'confirmed',
-      checkedAt: OBSERVED_AT,
-      providerCheckedAt: OBSERVED_AT,
-    },
+    availability:
+      input.source === 'jobicy'
+        ? {
+            state: 'open',
+            reason: 'jobicy_active',
+            checkedAt: OBSERVED_AT,
+            providerCheckedAt: OBSERVED_AT,
+          }
+        : {
+            state: 'open',
+            reason: 'himalayas_200',
+            checkedAt: OBSERVED_AT,
+            providerCheckedAt: null,
+          },
     lastStatusAttemptAt: null,
     statusPendingReason: null,
     deleteAt: DELETE_AT,
