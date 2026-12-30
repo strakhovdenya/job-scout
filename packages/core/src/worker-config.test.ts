@@ -6,6 +6,7 @@ import {
   loadWorkerJobEnv,
   screeningLimits,
   workerJobConfigSchema,
+  workerRunSummarySchema,
   type SourcePolicy,
   type SourceSettings,
 } from './index.ts';
@@ -468,6 +469,100 @@ describe('workerJobConfigSchema and loadWorkerJobEnv', () => {
             policy: validGreenhousePolicy,
           },
         },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('validates optional prefilter and defaults prefilteredCount to 0', () => {
+    // Backward compatibility: omitting prefilter still succeeds
+    const withoutPrefilter =
+      workerJobConfigSchema.safeParse(validWorkerJobConfig);
+    expect(withoutPrefilter.success).toBe(true);
+
+    // Accepts valid prefilter with titleExcludeKeywords and locationIncludeKeywords
+    const withPrefilter = workerJobConfigSchema.safeParse({
+      ...validWorkerJobConfig,
+      prefilter: {
+        titleExcludeKeywords: [
+          'principal',
+          'architect',
+          'data scientist',
+          'rf',
+        ],
+        locationIncludeKeywords: ['germany', 'berlin', 'europe', 'remote'],
+      },
+    });
+    expect(withPrefilter.success).toBe(true);
+
+    // Rejects invalid prefilter shapes (blank keyword, oversized arrays, unknown keys)
+    for (const invalidPrefilter of [
+      { titleExcludeKeywords: ['   '] },
+      { locationIncludeKeywords: [''] },
+      {
+        titleExcludeKeywords: Array.from(
+          { length: 101 },
+          (_, index) => `kw-${String(index)}`,
+        ),
+      },
+      {
+        locationIncludeKeywords: Array.from(
+          { length: 65 },
+          (_, index) => `loc-${String(index)}`,
+        ),
+      },
+      { titleExcludeKeywords: ['principal'], regex: '.*' },
+    ]) {
+      expect(
+        workerJobConfigSchema.safeParse({
+          ...validWorkerJobConfig,
+          prefilter: invalidPrefilter,
+        }).success,
+        JSON.stringify(invalidPrefilter),
+      ).toBe(false);
+    }
+
+    // Backward compatibility: workerRunSummary without prefilteredCount defaults to 0
+    const baseSummary = {
+      runId: '33333333-3333-4333-8333-333333333333',
+      datasetId: '11111111-1111-4111-8111-111111111111',
+      scopeId: 'prod-eu-worker',
+      startedAt: '2026-12-30T10:00:00.000Z',
+      endedAt: '2026-12-30T10:05:00.000Z',
+      status: 'completed' as const,
+      sources: ['greenhouse' as const],
+      fetchedCount: 10,
+      deduplicatedCount: 10,
+      rankedCount: 5,
+      reusedCount: 2,
+      unrankedCount: 0,
+      verdictCounts: { apply: 1, maybe: 2, skip: 4 },
+      interrupted: false,
+      errorCode: null,
+    };
+
+    const legacyParsed = workerRunSummarySchema.safeParse(baseSummary);
+    expect(legacyParsed.success).toBe(true);
+    if (legacyParsed.success) {
+      expect(
+        (legacyParsed.data as Record<string, unknown>).prefilteredCount,
+      ).toBe(0);
+    }
+
+    const explicitParsed = workerRunSummarySchema.safeParse({
+      ...baseSummary,
+      prefilteredCount: 3,
+    });
+    expect(explicitParsed.success).toBe(true);
+    if (explicitParsed.success) {
+      expect(
+        (explicitParsed.data as Record<string, unknown>).prefilteredCount,
+      ).toBe(3);
+    }
+
+    expect(
+      workerRunSummarySchema.safeParse({
+        ...baseSummary,
+        prefilteredCount: -1,
       }).success,
     ).toBe(false);
   });
