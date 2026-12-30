@@ -21,6 +21,7 @@ import { createPageHistory } from './preview.ts';
 import { runDurableAttempt, type FeedAttempts } from './run-attempt.ts';
 import type { RunIngestionDeps } from './run-contracts.ts';
 import { sourceErrorSchema } from './source-error.ts';
+import { readGreenhousePage } from './sources/greenhouse.ts';
 import { readHimalayasPage } from './sources/himalayas.ts';
 import { readJobicyPage } from './sources/jobicy.ts';
 
@@ -163,6 +164,11 @@ export async function runFixtureFeed({
   let nextOrdinal = 0;
   let recordsReturned = 0;
   let useful = false;
+  const boardHealth: { succeeded: number; lastSkippedError: StopCode | null } =
+    {
+      succeeded: 0,
+      lastSkippedError: null,
+    };
   const delivery = { hasCapacityDeferrals: false };
   let cursor: PageCursor | null = null;
 
@@ -456,37 +462,59 @@ export async function runFixtureFeed({
       evidence.repeat = pageHistory(value);
       return null;
     };
-    if (effective.source === 'greenhouse') {
-      return { kind: 'stop', stops: ['unsupported_source'] };
+    let page: PageResult;
+    if (effective.source === 'jobicy') {
+      page = await readJobicyPage(
+        {
+          settings: effective.settings,
+          cursor,
+          remainingItems: budgets.maxRecords - recordsReturned,
+          observedAt: deps.now(),
+          runId,
+          policyRevision,
+        },
+        get,
+        inspectPage,
+      );
+    } else if (effective.source === 'himalayas') {
+      page = await readHimalayasPage(
+        {
+          settings: effective.settings,
+          cursor,
+          remainingItems: budgets.maxRecords - recordsReturned,
+          observedAt: deps.now(),
+          runId,
+          policyRevision,
+        },
+        get,
+        inspectPage,
+      );
+    } else {
+      page = await readGreenhousePage(
+        {
+          settings: effective.settings,
+          cursor,
+          remainingItems: budgets.maxRecords - recordsReturned,
+          observedAt: deps.now(),
+          runId,
+          policyRevision,
+        },
+        get,
+        inspectPage,
+      );
     }
-    const page =
-      effective.source === 'jobicy'
-        ? await readJobicyPage(
-            {
-              settings: effective.settings,
-              cursor,
-              remainingItems: budgets.maxRecords - recordsReturned,
-              observedAt: deps.now(),
-              runId,
-              policyRevision,
-            },
-            get,
-            inspectPage,
-          )
-        : await readHimalayasPage(
-            {
-              settings: effective.settings,
-              cursor,
-              remainingItems: budgets.maxRecords - recordsReturned,
-              observedAt: deps.now(),
-              runId,
-              policyRevision,
-            },
-            get,
-            inspectPage,
-          );
+    if (page.ok && page.skippedBoardError !== undefined) {
+      if (evidence.failure?.kind === 'retry') {
+        return evidence.failure;
+      }
+      boardHealth.lastSkippedError = page.skippedBoardError;
+      return { kind: 'page', next: page.next };
+    }
     if (evidence.failure !== null) {
       return evidence.failure;
+    }
+    if (page.ok) {
+      boardHealth.succeeded += 1;
     }
     return accountPage(page, evidence.repeat);
   }
@@ -619,6 +647,13 @@ export async function runFixtureFeed({
       const stops = processingStops();
       if (stops.length > 0) {
         return finish(stops);
+      }
+      if (
+        sourceKey === 'greenhouse' &&
+        boardHealth.succeeded === 0 &&
+        boardHealth.lastSkippedError !== null
+      ) {
+        return finish([boardHealth.lastSkippedError]);
       }
       return finish(
         delivery.hasCapacityDeferrals ? ['capacity'] : ['exhausted'],

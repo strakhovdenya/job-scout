@@ -614,7 +614,7 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
     const attempt = createHttpAttempt({
       now: () => '2026-12-30T10:00:00.000Z',
       elapsedMs: () => 0,
-      lookup: () => Promise.resolve(['198.51.100.10']),
+      lookup: () => Promise.resolve(['8.8.8.8']),
       dispatch,
       isAllowedTarget: (target) => isAllowedTarget(resolvedGreenhouse, target),
       scheduleTimeout: () => () => undefined,

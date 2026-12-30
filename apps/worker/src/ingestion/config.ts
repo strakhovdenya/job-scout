@@ -290,6 +290,7 @@ export type PageResult =
       returnedCount: number;
       items: ItemResult[];
       next: PageCursor | null;
+      skippedBoardError?: SourceErrorCode;
     }
   | {
       ok: false;

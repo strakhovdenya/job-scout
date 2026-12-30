@@ -49,7 +49,11 @@ import type { ScreeningRuntimeSettings } from './screening/runtime-settings.ts';
 
 export const PRODUCTION_OPERATION = 'worker.production';
 
-const SOURCE_ORDER: readonly SourceKey[] = ['jobicy', 'himalayas'];
+const SOURCE_ORDER: readonly SourceKey[] = [
+  'jobicy',
+  'himalayas',
+  'greenhouse',
+];
 const DEFAULT_INGESTION_SLICE_MS = 420_000;
 
 export interface ProductionSourceIngestionInput {
@@ -312,6 +316,35 @@ function resolvePermittedSources(
   return permitted;
 }
 
+export function isAllowedTarget(
+  settings: Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }>,
+  target: { source: SourceKey; phase: 'feed' | 'status'; url: URL },
+): boolean {
+  const { source, phase, url } = target;
+  if (settings.source === 'jobicy') {
+    const endpoint =
+      phase === 'feed'
+        ? settings.settings.feedEndpoint
+        : settings.settings.statusEndpoint;
+    return source === 'jobicy' && url.origin + url.pathname === endpoint;
+  }
+  if (settings.source === 'himalayas') {
+    return (
+      source === 'himalayas' &&
+      phase === 'feed' &&
+      url.origin + url.pathname === settings.settings.feedEndpoint
+    );
+  }
+  return (
+    source === 'greenhouse' &&
+    phase === 'feed' &&
+    url.origin === 'https://boards-api.greenhouse.io' &&
+    settings.settings.filters.boards.some(
+      (token) => url.pathname === `/v1/boards/${token}/jobs`,
+    )
+  );
+}
+
 export function createDefaultProductionSeams(
   config: RuntimeConfig,
   clock: {
@@ -346,22 +379,7 @@ export function createDefaultProductionSeams(
           return records.map((record) => record.address);
         },
         dispatch,
-        isAllowedTarget({ source, phase, url }) {
-          if (input.settings.source === 'jobicy') {
-            const endpoint =
-              phase === 'feed'
-                ? input.settings.settings.feedEndpoint
-                : input.settings.settings.statusEndpoint;
-            return (
-              source === 'jobicy' && url.origin + url.pathname === endpoint
-            );
-          }
-          return (
-            source === 'himalayas' &&
-            phase === 'feed' &&
-            url.origin + url.pathname === input.settings.settings.feedEndpoint
-          );
-        },
+        isAllowedTarget: (target) => isAllowedTarget(input.settings, target),
         scheduleTimeout(delayMs, onTimeout) {
           const timer = setTimeout(onTimeout, delayMs);
           return () => {
