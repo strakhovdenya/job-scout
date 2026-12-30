@@ -21,7 +21,10 @@ import { createPageHistory } from './preview.ts';
 import { runDurableAttempt, type FeedAttempts } from './run-attempt.ts';
 import type { RunIngestionDeps } from './run-contracts.ts';
 import { sourceErrorSchema } from './source-error.ts';
-import { readGreenhousePage } from './sources/greenhouse.ts';
+import {
+  DEFAULT_MAX_DETAIL_FETCHES,
+  readGreenhousePage,
+} from './sources/greenhouse.ts';
 import { readHimalayasPage } from './sources/himalayas.ts';
 import { readJobicyPage } from './sources/jobicy.ts';
 
@@ -167,6 +170,7 @@ export async function runFixtureFeed({
   let pages = 0;
   let nextOrdinal = 0;
   let recordsReturned = 0;
+  let detailFetchesUsed = 0;
   let useful = false;
   const boardHealth: { succeeded: number; lastSkippedError: StopCode | null } =
     {
@@ -503,6 +507,64 @@ export async function runFixtureFeed({
         inspectPage,
       );
     } else {
+      const maxDetailFetches =
+        effective.settings.budgets.maxDetailFetches ??
+        DEFAULT_MAX_DETAIL_FETCHES;
+      const fetchDetail: SourceGet = async (request) => {
+        if (signal.aborted) {
+          return {
+            ok: false,
+            error: { kind: 'cancelled' },
+            httpStatus: null,
+          };
+        }
+        const detailEntry = deps.elapsedMs();
+        const detailLeaseRemainingMs =
+          Date.parse(lease.expiresAt) - Date.parse(deps.now());
+        const detailDeadlineMs = Math.min(
+          feedDeadlineMs,
+          detailEntry + detailLeaseRemainingMs,
+          detailEntry + budgets.attemptTimeoutMs,
+        );
+        const reply = await deps.attempt({
+          request,
+          attemptId: {
+            runId,
+            source: 'greenhouse',
+            phase: 'feed',
+            requestOrdinal,
+            attemptNumber: 1,
+          },
+          maxBodyBytes: maxBody(),
+          deadlineMs: detailDeadlineMs,
+          signal,
+          authorizeAndStart: async (start) => ({
+            started: true,
+            response: await start(),
+          }),
+        });
+        if (reply.kind === 'json_body') {
+          return {
+            ok: true,
+            body: reply.body,
+            headersAt: reply.response.headersAt,
+          };
+        }
+        if (reply.kind === 'http_error') {
+          return {
+            ok: false,
+            error: { kind: 'http_error' },
+            httpStatus: reply.response.status,
+          };
+        }
+        const safe = sourceErrorSchema.safeParse({ kind: reply.reason });
+        return {
+          ok: false,
+          error: safe.success ? safe.data : { kind: 'transport' },
+          httpStatus:
+            reply.kind === 'failed' ? (reply.response?.status ?? null) : null,
+        };
+      };
       page = await readGreenhousePage(
         {
           settings: effective.settings,
@@ -514,7 +576,17 @@ export async function runFixtureFeed({
         },
         get,
         inspectPage,
+        {
+          fetchDetail,
+          remainingDetailFetches: Math.max(
+            0,
+            maxDetailFetches - detailFetchesUsed,
+          ),
+        },
       );
+      if (page.ok) {
+        detailFetchesUsed += page.detailFetchesUsed ?? 0;
+      }
     }
     if (page.ok && page.skippedBoardError !== undefined) {
       if (evidence.failure?.kind === 'retry') {

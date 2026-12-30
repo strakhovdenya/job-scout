@@ -291,6 +291,7 @@ export type PageResult =
       items: ItemResult[];
       next: PageCursor | null;
       skippedBoardError?: SourceErrorCode;
+      detailFetchesUsed?: number;
     }
   | {
       ok: false;

@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import type { PageCursor, PageResult } from '../config.ts';
+import {
+  compileGreenhouseIndexFilters,
+  matchesGreenhouseIndexFilter,
+  type GreenhouseIndexFilters,
+} from './greenhouse-filter.ts';
 
 const jobsSchema = z.custom<unknown[]>(Array.isArray);
 const envelopeSchema = z.object({
   jobs: jobsSchema,
-});
-const departmentSchema = z.object({
-  name: z.string(),
 });
 
 export interface GreenhousePage {
@@ -17,41 +19,33 @@ export interface GreenhousePage {
 type DecodedPage =
   { ok: true; page: GreenhousePage } | Extract<PageResult, { ok: false }>;
 
-function matchesDepartmentFilter(
-  job: unknown,
-  normalizedKeywords: readonly string[],
-): boolean {
-  if (normalizedKeywords.length === 0) {
-    return true;
+type DecodedJobDetail =
+  { ok: true; job: Record<string, unknown> } | { ok: false };
+
+function parseUtf8Json(
+  bytes: Uint8Array,
+): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return {
+      ok: true,
+      value: JSON.parse(
+        new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+      ),
+    };
+  } catch {
+    return { ok: false };
   }
-  if (typeof job !== 'object' || job === null || !('departments' in job)) {
-    return true;
-  }
-  const { departments } = job;
-  if (!Array.isArray(departments) || departments.length === 0) {
-    return true;
-  }
-  return departments.some((entry: unknown) => {
-    const parsed = departmentSchema.safeParse(entry);
-    if (!parsed.success) {
-      return false;
-    }
-    const lowerName = parsed.data.name.toLowerCase();
-    return normalizedKeywords.some((keyword) => lowerName.includes(keyword));
-  });
 }
 
-export function decodeGreenhousePage(
+export function decodeGreenhouseIndexPage(
   bytes: Uint8Array,
   remainingItems: number,
   currentPage: number,
   totalBoards: number,
-  departmentIncludeKeywords?: readonly string[],
+  filters: GreenhouseIndexFilters = {},
 ): DecodedPage {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
+  const parsed = parseUtf8Json(bytes);
+  if (!parsed.ok) {
     return {
       ok: false,
       returnedCount: null,
@@ -59,7 +53,7 @@ export function decodeGreenhousePage(
     };
   }
 
-  const decoded = envelopeSchema.safeParse(raw);
+  const decoded = envelopeSchema.safeParse(parsed.value);
   if (!decoded.success) {
     return {
       ok: false,
@@ -68,11 +62,9 @@ export function decodeGreenhousePage(
     };
   }
 
-  const normalizedKeywords = (departmentIncludeKeywords ?? [])
-    .map((keyword) => keyword.trim().toLowerCase())
-    .filter((keyword) => keyword.length > 0);
+  const compiledFilters = compileGreenhouseIndexFilters(filters);
   const kept = decoded.data.jobs.filter((job) =>
-    matchesDepartmentFilter(job, normalizedKeywords),
+    matchesGreenhouseIndexFilter(job, compiledFilters),
   );
   const jobs = kept.slice(0, Math.max(0, remainingItems));
   const next =
@@ -81,4 +73,17 @@ export function decodeGreenhousePage(
       : null;
 
   return { ok: true, page: { jobs, next } };
+}
+
+export function decodeGreenhouseJobDetail(bytes: Uint8Array): DecodedJobDetail {
+  const parsed = parseUtf8Json(bytes);
+  if (
+    !parsed.ok ||
+    typeof parsed.value !== 'object' ||
+    parsed.value === null ||
+    Array.isArray(parsed.value)
+  ) {
+    return { ok: false };
+  }
+  return { ok: true, job: parsed.value as Record<string, unknown> };
 }

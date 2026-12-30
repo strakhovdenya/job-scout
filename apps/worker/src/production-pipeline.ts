@@ -317,6 +317,28 @@ function resolvePermittedSources(
   return permitted;
 }
 
+const GREENHOUSE_DETAIL_ID_PATTERN = /^[1-9]\d{0,18}$/u;
+
+function isAllowedGreenhousePath(
+  pathname: string,
+  boards: readonly string[],
+): boolean {
+  for (const token of boards) {
+    const indexPath = `/v1/boards/${token}/jobs`;
+    if (pathname === indexPath) {
+      return true;
+    }
+    const detailPrefix = `${indexPath}/`;
+    if (
+      pathname.startsWith(detailPrefix) &&
+      GREENHOUSE_DETAIL_ID_PATTERN.test(pathname.slice(detailPrefix.length))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function isAllowedTarget(
   settings: Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }>,
   target: { source: SourceKey; phase: 'feed' | 'status'; url: URL },
@@ -340,9 +362,7 @@ export function isAllowedTarget(
     source === 'greenhouse' &&
     phase === 'feed' &&
     url.origin === 'https://boards-api.greenhouse.io' &&
-    settings.settings.filters.boards.some(
-      (token) => url.pathname === `/v1/boards/${token}/jobs`,
-    )
+    isAllowedGreenhousePath(url.pathname, settings.settings.filters.boards)
   );
 }
 
