@@ -581,7 +581,7 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
         source: 'greenhouse' as const,
         phase: 'feed' as const,
         url: new URL(
-          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/10042',
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
         ),
       },
       {
@@ -859,5 +859,227 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
         expect(summaries[0]?.rankedCount).toBe(1);
       },
     );
+  });
+
+  it('allows configured Greenhouse job detail URLs and rejects invalid detail paths', async () => {
+    const prodConfig = loadRuntimeConfig(prodEnv);
+    const resolvedGreenhouse = resolveSourceSettings({
+      runtime: prodConfig,
+      source: 'greenhouse',
+      settings: greenhouseTestSettings,
+      now: '2026-12-30T10:00:00.000Z',
+    });
+    expect(resolvedGreenhouse.kind).toBe('fixture_ready');
+    if (resolvedGreenhouse.kind !== 'fixture_ready') {
+      return;
+    }
+
+    const allowedTargets = [
+      {
+        label: 'configured board lightweight index',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
+        ),
+      },
+      {
+        label: 'configured board numeric job detail',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/10042',
+        ),
+      },
+      {
+        label: 'second configured board large numeric job detail',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/example-platform/jobs/9876543210',
+        ),
+      },
+    ];
+    for (const target of allowedTargets) {
+      expect(
+        isAllowedTarget(resolvedGreenhouse, {
+          source: 'greenhouse',
+          phase: 'feed',
+          url: target.url,
+        }),
+        target.label,
+      ).toBe(true);
+    }
+
+    const disallowedTargets = [
+      {
+        label: 'unconfigured board token detail URL',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/unconfigured-board/jobs/10042',
+        ),
+      },
+      {
+        label: 'non-numeric job ID',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/abc123',
+        ),
+      },
+      {
+        label: 'zero job ID',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/0',
+        ),
+      },
+      {
+        label: 'leading-zero job ID',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/010042',
+        ),
+      },
+      {
+        label: 'oversized numeric job ID',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/12345678901234567890',
+        ),
+      },
+      {
+        label: 'extra path segment after numeric job ID',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/10042/questions',
+        ),
+      },
+      {
+        label: 'encoded path traversal in detail path',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/..%2F..%2Funconfigured%2Fjobs%2F10042',
+        ),
+      },
+      {
+        label: 'dot-dot traversal into unconfigured board',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/../../unconfigured/jobs/10042',
+        ),
+      },
+      {
+        label: 'regional EU host detail URL',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.eu.greenhouse.io/v1/boards/acmecloud/jobs/10042',
+        ),
+      },
+      {
+        label: 'unrelated host detail URL',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL('https://evil.example/v1/boards/acmecloud/jobs/10042'),
+      },
+      {
+        label: 'non-HTTPS scheme detail URL',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'http://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/10042',
+        ),
+      },
+      {
+        label: 'status phase disallowed for detail URL',
+        source: 'greenhouse' as const,
+        phase: 'status' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/10042',
+        ),
+      },
+    ];
+    for (const target of disallowedTargets) {
+      expect(isAllowedTarget(resolvedGreenhouse, target), target.label).toBe(
+        false,
+      );
+    }
+
+    const dispatch = vi.fn<HttpsDispatch>().mockResolvedValue({
+      status: 302,
+      retryAfter: [],
+      contentType: [],
+      contentEncoding: [],
+      contentLength: [],
+      body: {
+        read: () => Promise.resolve(null),
+        isExhausted: () => true,
+        close: () => undefined,
+      },
+    });
+    const attempt = createHttpAttempt({
+      now: () => '2026-12-30T10:00:00.000Z',
+      elapsedMs: () => 0,
+      lookup: () => Promise.resolve(['8.8.8.8']),
+      dispatch,
+      isAllowedTarget: (target) => isAllowedTarget(resolvedGreenhouse, target),
+      scheduleTimeout: () => () => undefined,
+    });
+
+    const invalidDetailResult = await attempt({
+      request: {
+        source: 'greenhouse',
+        phase: 'feed',
+        url: 'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/not-numeric',
+      },
+      attemptId: {
+        runId: '92000000-0000-4000-8000-000000000001',
+        source: 'greenhouse',
+        phase: 'feed',
+        requestOrdinal: 0,
+        attemptNumber: 1,
+      },
+      maxBodyBytes: 64 * 1024,
+      deadlineMs: 15_000,
+      signal: new AbortController().signal,
+      authorizeAndStart: async (start) => ({
+        started: true,
+        response: await start(),
+      }),
+    });
+    expect(invalidDetailResult.kind).toBe('not_dispatched');
+    if (invalidDetailResult.kind === 'not_dispatched') {
+      expect(invalidDetailResult.reason).toBe('invalid_target');
+    }
+    expect(dispatch).not.toHaveBeenCalled();
+
+    const redirectDetailResult = await attempt({
+      request: {
+        source: 'greenhouse',
+        phase: 'feed',
+        url: 'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/10042',
+      },
+      attemptId: {
+        runId: '92000000-0000-4000-8000-000000000001',
+        source: 'greenhouse',
+        phase: 'feed',
+        requestOrdinal: 1,
+        attemptNumber: 1,
+      },
+      maxBodyBytes: 64 * 1024,
+      deadlineMs: 15_000,
+      signal: new AbortController().signal,
+      authorizeAndStart: async (start) => ({
+        started: true,
+        response: await start(),
+      }),
+    });
+    expect(redirectDetailResult.kind).toBe('failed');
+    if (redirectDetailResult.kind === 'failed') {
+      expect(redirectDetailResult.reason).toBe('redirect');
+    }
+    expect(dispatch).toHaveBeenCalledTimes(1);
   });
 });
