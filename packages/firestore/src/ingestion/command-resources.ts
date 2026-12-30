@@ -101,7 +101,7 @@ export const statusApplicationCost = (size: number) =>
 export function feedOpportunityCost(pageSize: number): OperationCost {
   const fetched = observationCost(0);
   const observations = observationCost(pageSize);
-  const batches = Math.ceil(pageSize / 20);
+  const batches = Math.max(1, Math.ceil(pageSize / 20));
   return operationCost(
     RESERVE_ATTEMPT_COST.reads +
       ATTEMPT_ADMISSION_COST.reads +
