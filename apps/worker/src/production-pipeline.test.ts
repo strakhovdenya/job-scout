@@ -781,4 +781,83 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
       },
     );
   });
+
+  it('prefilters out-of-scope candidates before direct ranking and records prefilteredCount', async () => {
+    const kept = makeCandidate(
+      '9101',
+      'Senior TypeScript Engineer',
+      'Build Node.js backend APIs in Germany.',
+    );
+    const excludedPrincipal = makeCandidate(
+      '9102',
+      'Principal Software Engineer',
+      'Company-wide architecture leadership.',
+    );
+    const excludedRf = makeCandidate(
+      '9103',
+      'Lead RF Test & Integration Engineer',
+      'RF hardware testing.',
+    );
+
+    const configWithPrefilter = {
+      ...workerConfig,
+      prefilter: {
+        titleExcludeKeywords: ['principal', 'architect', 'rf'],
+      },
+    };
+    const memory = createMemoryDirectStore();
+    const summaries: WorkerRunSummary[] = [];
+    let aiCallCount = 0;
+
+    await withMockDecisionsServer(
+      () => {
+        aiCallCount += 1;
+        return APPLY_AT_68_4;
+      },
+      async ({ port, caPem }) => {
+        const exitCode = await runWorker({
+          env: prodEnv,
+          logger: captureSilentLogger(),
+          signal: new AbortController().signal,
+          now: () => 0,
+          utcNow: () => epoch,
+          wait: () => Promise.resolve(),
+          createRunId: () => '91000000-0000-4000-8000-000000000001',
+          checkDatabase: () => Promise.resolve(),
+          production: {
+            readWorkerJobConfig: () => Promise.resolve(configWithPrefilter),
+            runSourceIngestion: () =>
+              Promise.resolve({
+                kind: 'completed' as const,
+                exitCode: 0 as const,
+                fetchedCount: 3,
+              }),
+            listActiveDatasetCandidates: () =>
+              Promise.resolve([kept, excludedPrincipal, excludedRf]),
+            directRankStore: memory.store,
+            liveTransport: {
+              endpoint: `https://127.0.0.1:${String(port)}/v1beta/decisions`,
+              caPem,
+              lookup: () =>
+                Promise.resolve([{ address: '127.0.0.1', family: 4 as const }]),
+            },
+            saveWorkerRunSummary: (summary) => {
+              summaries.push(summary);
+              return Promise.resolve();
+            },
+            terminate: () => Promise.resolve(),
+          },
+        });
+
+        expect(exitCode).toBe(0);
+        expect(aiCallCount).toBe(1);
+        expect(summaries).toHaveLength(1);
+        expect(summaries[0]?.deduplicatedCount).toBe(3);
+        expect(
+          (summaries[0] as unknown as Record<string, unknown>).prefilteredCount,
+        ).toBe(2);
+        expect(summaries[0]?.rankedCount).toBe(1);
+      },
+    );
+  });
 });

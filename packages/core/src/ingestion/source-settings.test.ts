@@ -418,3 +418,118 @@ it('rejects invalid greenhouse board tokens, duplicate boards, and non-official 
     ).toBe(false);
   }
 });
+
+it('validates optional Greenhouse Phase 2 filter and detail budget fields', () => {
+  const greenhousePolicy: SourcePolicy = {
+    source: 'greenhouse',
+    revision: 'greenhouse-phase2-test-v1',
+    references: ['https://developers.greenhouse.io/job-board.html'],
+    verifiedOn: '2026-12-30',
+    validUntil: '2027-06-30T00:00:00.000Z',
+    scope: 'private_local',
+    collect: 'allowed',
+    status: 'allowed',
+    store: 'allowed',
+    display: 'allowed',
+    measure: 'allowed',
+    export: 'blocked',
+    ai: 'blocked',
+    attribution: { name: 'Greenhouse', url: 'https://boards.greenhouse.io/' },
+    retention: 'greenhouse_curated',
+    retainNonIdentifyingAggregates: false,
+  };
+
+  const baseGreenhouseSettings = {
+    source: 'greenhouse' as const,
+    enabled: true,
+    policy: greenhousePolicy,
+    hostname: 'boards-api.greenhouse.io' as const,
+    feedEndpoint: 'https://boards-api.greenhouse.io/v1/boards' as const,
+    filters: {
+      boards: ['acmecloud'],
+      departmentIncludeKeywords: ['engineering'],
+    },
+    budgets: {
+      maxPages: 10,
+      maxRecords: 500,
+      maxFeedAttempts: 20,
+      maxStatusAttempts: 0 as const,
+      maxAttempts: 20,
+      maxFeedBodyBytes: 4_194_304,
+      maxStatusBodyBytes: 0 as const,
+      maxFeedBytes: 67_108_864,
+      maxStatusBytes: 0 as const,
+      maxBytes: 67_108_864,
+      maxElapsedMs: 360_000,
+      feedElapsedMs: 300_000,
+      attemptTimeoutMs: 15_000,
+      minRequestSpacingMs: 1_000,
+      maxRetainedRecords: 2_800,
+      confirmationIntervalMs: 86_400_000,
+      maxRetries: 1 as const,
+    },
+  };
+
+  // Accepts valid optional Phase 2 filters and maxDetailFetches
+  expect(
+    sourceSettingsSchema.safeParse({
+      ...baseGreenhouseSettings,
+      filters: {
+        ...baseGreenhouseSettings.filters,
+        departmentExcludeKeywords: ['recruiting', 'sales'],
+        locationIncludeKeywords: ['germany', 'berlin', 'europe', 'remote'],
+        titleExcludeKeywords: ['principal', 'architect', 'rf'],
+      },
+      budgets: {
+        ...baseGreenhouseSettings.budgets,
+        maxDetailFetches: 300,
+      },
+    }).success,
+  ).toBe(true);
+
+  // Rejects out-of-bounds Phase 2 filter arrays and maxDetailFetches
+  for (const invalidFilter of [
+    { departmentExcludeKeywords: ['   '] },
+    {
+      departmentExcludeKeywords: Array.from(
+        { length: 33 },
+        (_, index) => `dep-${String(index)}`,
+      ),
+    },
+    { locationIncludeKeywords: [''] },
+    {
+      locationIncludeKeywords: Array.from(
+        { length: 65 },
+        (_, index) => `loc-${String(index)}`,
+      ),
+    },
+    { titleExcludeKeywords: ['   '] },
+    {
+      titleExcludeKeywords: Array.from(
+        { length: 101 },
+        (_, index) => `title-${String(index)}`,
+      ),
+    },
+  ]) {
+    expect(
+      sourceSettingsSchema.safeParse({
+        ...baseGreenhouseSettings,
+        filters: { ...baseGreenhouseSettings.filters, ...invalidFilter },
+      }).success,
+      JSON.stringify(invalidFilter),
+    ).toBe(false);
+  }
+
+  for (const invalidDetailBudget of [0, -1, 501, 1.5]) {
+    expect(
+      sourceSettingsSchema.safeParse({
+        ...baseGreenhouseSettings,
+        budgets: {
+          ...baseGreenhouseSettings.budgets,
+          maxDetailFetches: invalidDetailBudget,
+        },
+      }).success,
+      String(invalidDetailBudget),
+    ).toBe(false);
+  }
+});
