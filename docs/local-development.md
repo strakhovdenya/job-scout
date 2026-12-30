@@ -613,3 +613,23 @@ Run telemetry is stored under `workerRuns/<runId>` and emitted as structured JSO
 `stdout` without secrets, raw prompts, vacancy descriptions, or candidate profile text.
 On `SIGTERM`, the worker aborts the active `AbortController` with `143`, releases
 `screeningJobLocks`, terminates Firestore, and exits with status `143`.
+
+### Optional Greenhouse source in `workerConfig/active`
+
+Production runs can enable the curated Greenhouse source by adding an optional
+`sources.greenhouse` entry inside Firestore `workerConfig/active` (kept outside Git;
+never commit real company board lists):
+
+- `settings.source`: `'greenhouse'`
+- `settings.hostname`: `'boards-api.greenhouse.io'`
+- `settings.feedEndpoint`: `'https://boards-api.greenhouse.io/v1/boards'`
+- `settings.filters.boards`: `1..100` unique lowercase tokens matching `^[a-z0-9][a-z0-9_-]{0,63}$` (for example, synthetic `["acmecloud"]` in local/test configs)
+- `settings.filters.departmentIncludeKeywords` (optional): up to `32` case-insensitive substrings; missing or empty `departments` arrays are kept conservatively (fail-open)
+- `settings.budgets`: bounded per-run caps (`maxPages <= 100`, `maxRecords <= 2_500`, `maxRetries: 1`, `minRequestSpacingMs >= 1_000`, `maxStatusAttempts: 0`)
+- `policy`: non-expired `SourcePolicy` with `retention: 'greenhouse_curated'`, `export: 'blocked'`, and `ai: 'blocked'`
+
+Offline unit tests for the Greenhouse adapter and deduplication run with no network or emulator:
+
+```sh
+pnpm exec vitest run --project unit apps/worker/src/ingestion/sources/greenhouse-feed.test.ts apps/worker/src/production-pipeline.test.ts apps/worker/src/screening/deduplication.test.ts
+```
