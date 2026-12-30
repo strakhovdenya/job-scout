@@ -1,17 +1,31 @@
 import { createPrivateKey, X509Certificate } from 'node:crypto';
 import { createServer } from 'node:https';
-import type { WorkerRunSummary } from '@job-scout/core';
+import {
+  deriveRecordId,
+  loadRuntimeConfig,
+  type WorkerRunSummary,
+} from '@job-scout/core';
 import type {
   DirectRankRecord,
   DirectRankStore,
   SourceRankingCandidate,
 } from '@job-scout/firestore';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { resolveSourceSettings } from './ingestion/config.ts';
+import { createHttpAttempt, type HttpsDispatch } from './ingestion/http.ts';
+import {
+  greenhouseTestPolicy,
+  greenhouseTestSettings,
+} from './ingestion/test-fixtures/greenhouse-feed/settings.ts';
 import {
   fixturePolicy,
   fixtureSettings,
 } from './ingestion/test-fixtures/jobicy-feed/settings.ts';
 import { createJsonLogger } from './logger.ts';
+import {
+  isAllowedTarget,
+  type ProductionSourceIngestionInput,
+} from './production-pipeline.ts';
 import {
   datasetId as fixtureDatasetId,
   example,
@@ -498,6 +512,271 @@ describe('workerRuns.verdictCounts (Issue #75)', () => {
           apply: 1,
           maybe: 1,
           skip: 1,
+        });
+      },
+    );
+  });
+});
+
+describe('Greenhouse production pipeline wiring (Issue #82)', () => {
+  it('enforces Greenhouse SSRF allowlist and ingests enabled Greenhouse boards offline', async () => {
+    const prodConfig = loadRuntimeConfig(prodEnv);
+    const resolvedGreenhouse = resolveSourceSettings({
+      runtime: prodConfig,
+      source: 'greenhouse',
+      settings: greenhouseTestSettings,
+      now: '2026-12-30T10:00:00.000Z',
+    });
+    expect(resolvedGreenhouse.kind).toBe('fixture_ready');
+    if (resolvedGreenhouse.kind !== 'fixture_ready') {
+      return;
+    }
+
+    expect(
+      isAllowedTarget(resolvedGreenhouse, {
+        source: 'greenhouse',
+        phase: 'feed',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs?content=true',
+        ),
+      }),
+    ).toBe(true);
+    expect(
+      isAllowedTarget(resolvedGreenhouse, {
+        source: 'greenhouse',
+        phase: 'feed',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/example-platform/jobs?content=true',
+        ),
+      }),
+    ).toBe(true);
+
+    const disallowedTargets = [
+      {
+        label: 'unconfigured board token',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/unconfigured-board/jobs?content=true',
+        ),
+      },
+      {
+        label: 'regional EU host outside allowlist',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.eu.greenhouse.io/v1/boards/acmecloud/jobs?content=true',
+        ),
+      },
+      {
+        label: 'unrelated host',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://evil.example/v1/boards/acmecloud/jobs?content=true',
+        ),
+      },
+      {
+        label: 'unexpected subpath',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/10042',
+        ),
+      },
+      {
+        label: 'status phase disallowed for greenhouse',
+        source: 'greenhouse' as const,
+        phase: 'status' as const,
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs?content=true',
+        ),
+      },
+    ];
+    for (const target of disallowedTargets) {
+      expect(isAllowedTarget(resolvedGreenhouse, target), target.label).toBe(
+        false,
+      );
+    }
+
+    const dispatch = vi.fn<HttpsDispatch>().mockResolvedValue({
+      status: 302,
+      retryAfter: [],
+      contentType: [],
+      contentEncoding: [],
+      contentLength: [],
+      body: {
+        read: () => Promise.resolve(null),
+        isExhausted: () => true,
+        close: () => undefined,
+      },
+    });
+    const attempt = createHttpAttempt({
+      now: () => '2026-12-30T10:00:00.000Z',
+      elapsedMs: () => 0,
+      lookup: () => Promise.resolve(['8.8.8.8']),
+      dispatch,
+      isAllowedTarget: (target) => isAllowedTarget(resolvedGreenhouse, target),
+      scheduleTimeout: () => () => undefined,
+    });
+
+    const blockedResult = await attempt({
+      request: {
+        source: 'greenhouse',
+        phase: 'feed',
+        url: 'https://boards-api.greenhouse.io/v1/boards/unconfigured-board/jobs?content=true',
+      },
+      attemptId: {
+        runId: '82000000-0000-4000-8000-000000000001',
+        source: 'greenhouse',
+        phase: 'feed',
+        requestOrdinal: 0,
+        attemptNumber: 1,
+      },
+      maxBodyBytes: 64 * 1024,
+      deadlineMs: 15_000,
+      signal: new AbortController().signal,
+      authorizeAndStart: async (start) => ({
+        started: true,
+        response: await start(),
+      }),
+    });
+    expect(blockedResult.kind).toBe('not_dispatched');
+    if (blockedResult.kind === 'not_dispatched') {
+      expect(blockedResult.reason).toBe('invalid_target');
+    }
+    expect(dispatch).not.toHaveBeenCalled();
+
+    const redirectResult = await attempt({
+      request: {
+        source: 'greenhouse',
+        phase: 'feed',
+        url: 'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs?content=true',
+      },
+      attemptId: {
+        runId: '82000000-0000-4000-8000-000000000001',
+        source: 'greenhouse',
+        phase: 'feed',
+        requestOrdinal: 1,
+        attemptNumber: 1,
+      },
+      maxBodyBytes: 64 * 1024,
+      deadlineMs: 15_000,
+      signal: new AbortController().signal,
+      authorizeAndStart: async (start) => ({
+        started: true,
+        response: await start(),
+      }),
+    });
+    expect(redirectResult.kind).toBe('failed');
+    if (redirectResult.kind === 'failed') {
+      expect(redirectResult.reason).toBe('redirect');
+    }
+    expect(dispatch).toHaveBeenCalledTimes(1);
+
+    const greenhouseExternalId = 'acmecloud:8201';
+    const baseVacancy = unchecked('8201');
+    const greenhouseVacancy = {
+      ...baseVacancy,
+      identity: {
+        source: 'greenhouse' as const,
+        externalId: greenhouseExternalId,
+        recordId: deriveRecordId('greenhouse', greenhouseExternalId),
+      },
+      content: {
+        ...baseVacancy.content,
+        title: 'Senior Backend Engineer (TypeScript)',
+        employerName: 'Acme Cloud GmbH',
+        sourceEmployerKey: 'acmecloud',
+        description: {
+          coverage: 'full_as_supplied' as const,
+          format: 'text' as const,
+          original: 'Build Node.js and TypeScript services.',
+          text: 'Build Node.js and TypeScript services.',
+        },
+        application: {
+          destination: {
+            kind: 'employer_ats' as const,
+            url: 'https://boards.greenhouse.io/acmecloud/jobs/8201',
+          },
+          applicationEmail: null,
+          generalContactEmail: null,
+        },
+      },
+    };
+    const greenhouseCandidate: SourceRankingCandidate = {
+      vacancy: greenhouseVacancy,
+      health: { ...clearHealth, source: 'greenhouse' as const },
+      authority: applied(greenhouseVacancy),
+    };
+
+    const greenhouseWorkerConfig = {
+      schemaVersion: 1 as const,
+      datasetId: fixtureDatasetId,
+      scopeId: 'prod-eu-greenhouse',
+      profile: example.profile,
+      sources: {
+        greenhouse: {
+          enabled: true,
+          settings: greenhouseTestSettings,
+          policy: greenhouseTestPolicy,
+        },
+      },
+    };
+    const memory = createMemoryDirectStore();
+    const ingestionInputs: ProductionSourceIngestionInput[] = [];
+    const summaries: WorkerRunSummary[] = [];
+
+    await withMockDecisionsServer(
+      () => APPLY_AT_68_4,
+      async ({ port, caPem }) => {
+        const exitCode = await runWorker({
+          env: prodEnv,
+          logger: captureSilentLogger(),
+          signal: new AbortController().signal,
+          now: () => 0,
+          utcNow: () => epoch,
+          wait: () => Promise.resolve(),
+          createRunId: () => '82000000-0000-4000-8000-000000000001',
+          checkDatabase: () => Promise.resolve(),
+          production: {
+            readWorkerJobConfig: () => Promise.resolve(greenhouseWorkerConfig),
+            runSourceIngestion: (ingestionInput) => {
+              ingestionInputs.push(ingestionInput);
+              return Promise.resolve({
+                kind: 'completed' as const,
+                exitCode: 0 as const,
+                fetchedCount: 1,
+              });
+            },
+            listActiveDatasetCandidates: () =>
+              Promise.resolve([greenhouseCandidate]),
+            directRankStore: memory.store,
+            liveTransport: {
+              endpoint: `https://127.0.0.1:${String(port)}/v1beta/decisions`,
+              caPem,
+              lookup: () =>
+                Promise.resolve([{ address: '127.0.0.1', family: 4 as const }]),
+            },
+            saveWorkerRunSummary: (summary) => {
+              summaries.push(summary);
+              return Promise.resolve();
+            },
+            terminate: () => Promise.resolve(),
+          },
+        });
+
+        expect(exitCode).toBe(0);
+        expect(ingestionInputs).toHaveLength(1);
+        expect(ingestionInputs[0]?.source).toBe('greenhouse');
+        expect(ingestionInputs[0]?.settings.source).toBe('greenhouse');
+        expect(summaries).toHaveLength(1);
+        expect(summaries[0]?.sources).toStrictEqual(['greenhouse']);
+        expect(summaries[0]?.rankedCount).toBe(1);
+        expect(summaries[0]?.verdictCounts).toStrictEqual({
+          apply: 1,
+          maybe: 0,
+          skip: 0,
         });
       },
     );
