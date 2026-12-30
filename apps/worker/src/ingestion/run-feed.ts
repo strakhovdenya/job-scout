@@ -40,7 +40,11 @@ interface AttemptStop {
 type PageOutcome =
   | AttemptStop
   | { kind: 'retry'; failure: StopCode; settledAtMs: number }
-  | { kind: 'page'; next: PageCursor | null };
+  | {
+      kind: 'page';
+      next: PageCursor | null;
+      pendingObservations?: readonly VacancyObservation[];
+    };
 
 const noFetched: FetchedDelta = {
   pages: 0,
@@ -358,6 +362,15 @@ export async function runFixtureFeed({
     if (repeat !== null) {
       return { kind: 'stop', stops: processingStops(repeat) };
     }
+    // Greenhouse boards have variable sizes, so commit their observation batches
+    // outside the zero-item opportunity hold to reserve each batch's exact cost.
+    if (effective.source === 'greenhouse' && observations.length > 0) {
+      return {
+        kind: 'page',
+        next: page.next,
+        pendingObservations: observations,
+      };
+    }
     for (let offset = 0; offset < observations.length; offset += 20) {
       const stops = processingStops();
       if (stops.length > 0) {
@@ -635,6 +648,25 @@ export async function runFixtureFeed({
     }
     if (step.kind !== 'page') {
       return finish([step.failure]);
+    }
+    if (step.pendingObservations !== undefined) {
+      for (
+        let offset = 0;
+        offset < step.pendingObservations.length;
+        offset += 20
+      ) {
+        const stops = processingStops();
+        if (stops.length > 0) {
+          return finish(stops);
+        }
+        const failed = await commit(
+          noFetched,
+          step.pendingObservations.slice(offset, offset + 20),
+        );
+        if (failed !== null) {
+          return finish(failed.stops, failed.uncertain);
+        }
+      }
     }
     const maintenance = await checkMaintenance();
     if (maintenance !== null) {
