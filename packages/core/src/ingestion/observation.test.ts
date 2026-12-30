@@ -221,3 +221,63 @@ it.each([
     vacancyObservationSchema.safeParse({ ...observation, ...change }).success,
   ).toBe(false);
 });
+
+it('validates greenhouse composite externalId format', () => {
+  const hashGreenhouse = (externalId: string) =>
+    createHash('sha256')
+      .update(JSON.stringify(['greenhouse', externalId]), 'utf8')
+      .digest('hex');
+
+  for (const validExternalId of [
+    'acmecloud:10042',
+    'a:1',
+    'acme_cloud-1:987654321',
+    `${'a'.repeat(64)}:${'9'.repeat(19)}`,
+  ]) {
+    const candidate = {
+      source: 'greenhouse',
+      externalId: validExternalId,
+      recordId: hashGreenhouse(validExternalId),
+    };
+    expect(
+      sourceIdentitySchema.safeParse(candidate),
+      validExternalId,
+    ).toStrictEqual({
+      success: true,
+      data: candidate,
+    });
+  }
+
+  for (const invalidExternalId of [
+    '10042',
+    'acmecloud:',
+    ':10042',
+    'acmecloud:0',
+    'acmecloud:010042',
+    'acmecloud:-10042',
+    'acmecloud:abc',
+    'acmecloud:10042:extra',
+    'AcmeCloud:10042',
+    '../acme:10042',
+    'acme cloud:10042',
+    `${'a'.repeat(65)}:10042`,
+    `acmecloud:${'1'.repeat(20)}`,
+  ]) {
+    expect(
+      sourceIdentitySchema.safeParse({
+        source: 'greenhouse',
+        externalId: invalidExternalId,
+        recordId: hashGreenhouse(invalidExternalId),
+      }).success,
+      invalidExternalId,
+    ).toBe(false);
+  }
+
+  expect(
+    sourceIdentitySchema.safeParse({
+      source: 'greenhouse',
+      externalId: 'acmecloud:10042',
+      recordId: '0'.repeat(64),
+    }).success,
+  ).toBe(false);
+});

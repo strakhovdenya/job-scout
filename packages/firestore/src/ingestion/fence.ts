@@ -95,8 +95,8 @@ function initialControl(datasetId: string): Control {
     lease: null,
     activeRunId: null,
     firstAdmittedRunId: null,
-    retainedCounts: { jobicy: 0, himalayas: 0 },
-    deletionGaps: { jobicy: false, himalayas: false },
+    retainedCounts: { jobicy: 0, himalayas: 0, greenhouse: 0 },
+    deletionGaps: { jobicy: false, himalayas: false, greenhouse: false },
     pilotFingerprint: null,
     admittedSlotMask: 0,
   };
@@ -109,12 +109,13 @@ async function reconcileCounts(
   docs: Documents,
   control: Control,
 ) {
-  const limit = MAX_RECORDS.jobicy + MAX_RECORDS.himalayas + 1;
+  const limit =
+    MAX_RECORDS.jobicy + MAX_RECORDS.himalayas + MAX_RECORDS.greenhouse + 1;
   const keys = await tx.query(
     docs.vacancies.select('identity', 'source'),
     limit,
   );
-  const counts = { jobicy: 0, himalayas: 0 };
+  const counts = { jobicy: 0, himalayas: 0, greenhouse: 0 };
   for (const snapshot of keys.docs) {
     const { identity, source } = snapshot.data();
     const parsed = validateProjectedIdentity(identity, source, snapshot.id);
@@ -160,7 +161,12 @@ export function createLeaseOperations(
       reference: docs.control,
       bucket: 'work',
       cost: operationCost(
-        2 * (MAX_RECORDS.jobicy + MAX_RECORDS.himalayas + 6) + 2,
+        2 *
+          (MAX_RECORDS.jobicy +
+            MAX_RECORDS.himalayas +
+            MAX_RECORDS.greenhouse +
+            6) +
+          2,
         6,
       ),
       async execute(tx) {

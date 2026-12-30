@@ -66,6 +66,15 @@ import type { IngestionStorage } from './transaction.ts';
 type Documents = ReturnType<typeof ingestionDocuments>;
 const invalidInput = { ok: false, reason: 'invalid_input' } as const;
 
+function isStatusUnsupported(
+  source: AttemptId['source'],
+  phase: AttemptId['phase'],
+): boolean {
+  return (
+    (source === 'himalayas' || source === 'greenhouse') && phase === 'status'
+  );
+}
+
 function validateContext(
   input: ReserveAttemptInput,
   context: StatusBatchContext | undefined,
@@ -265,8 +274,7 @@ export function createAttemptOperations(
       });
       if (
         !parsed.success ||
-        (parsed.data.source === 'himalayas' &&
-          parsed.data.phase === 'status') ||
+        isStatusUnsupported(parsed.data.source, parsed.data.phase) ||
         !ingestionCountSchema.safeParse(input.sequence).success ||
         !ingestionCountSchema.min(1).safeParse(input.maxBodyBytes).success ||
         (input.phase === 'feed'
@@ -540,7 +548,7 @@ export function createAttemptOperations(
       lease = validateLease(input.lease);
       attempt = attemptIdSchema.parse(input.attemptId);
       if (
-        (attempt.source === 'himalayas' && attempt.phase === 'status') ||
+        isStatusUnsupported(attempt.source, attempt.phase) ||
         !Number.isFinite(input.deadlineMs)
       ) {
         return invalidInput;
@@ -628,7 +636,7 @@ export function createAttemptOperations(
       attempt = attemptIdSchema.parse(input.attemptId);
       receipt = attemptReceiptSchema.parse(input.receipt);
       if (
-        (attempt.source === 'himalayas' && attempt.phase === 'status') ||
+        isStatusUnsupported(attempt.source, attempt.phase) ||
         !ingestionCountSchema.safeParse(input.sequence).success
       ) {
         throw new Error('Invalid receipt');

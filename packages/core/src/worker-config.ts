@@ -70,10 +70,13 @@ const workerSourcesSchema = z
   .strictObject({
     jobicy: createWorkerSourceEntrySchema('jobicy').optional(),
     himalayas: createWorkerSourceEntrySchema('himalayas').optional(),
+    greenhouse: createWorkerSourceEntrySchema('greenhouse').optional(),
   })
   .refine(
     (sources) =>
-      sources.jobicy?.enabled === true || sources.himalayas?.enabled === true,
+      sources.jobicy?.enabled === true ||
+      sources.himalayas?.enabled === true ||
+      sources.greenhouse?.enabled === true,
     {
       path: ['sources'],
       error: 'At least one worker source must be enabled',

@@ -29,9 +29,13 @@ import {
   type ReceiptDelta,
 } from './contracts.ts';
 
-export const SOURCES = ['jobicy', 'himalayas'] as const;
+export const SOURCES = ['jobicy', 'himalayas', 'greenhouse'] as const;
 export const MAX_HISTORY = 64;
-export const MAX_RECORDS = { jobicy: 2_800, himalayas: 2_800 };
+export const MAX_RECORDS = {
+  jobicy: 2_800,
+  himalayas: 2_800,
+  greenhouse: 2_800,
+};
 
 type Cleanup = { kind: 'clear' } | { kind: 'pending'; reason: StopCode };
 export interface Control {
@@ -165,6 +169,21 @@ function readCleanup(value: unknown): Cleanup {
   });
 }
 
+function readControlSourceMap(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== 'object') {
+    throw new IngestionRepositoryError('unusable_record');
+  }
+  const keys = Object.keys(value);
+  if (
+    keys.length === 2 &&
+    Object.hasOwn(value, 'jobicy') &&
+    Object.hasOwn(value, 'himalayas')
+  ) {
+    return Object.fromEntries(Object.entries(value));
+  }
+  return exactFields(value, SOURCES);
+}
+
 export function readControl(snapshot: DocumentSnapshot): Control | null {
   if (!snapshot.exists) {
     return null;
@@ -181,8 +200,8 @@ export function readControl(snapshot: DocumentSnapshot): Control | null {
     'pilotFingerprint',
     'admittedSlotMask',
   ]);
-  const { jobicy, himalayas } = exactFields(data.retainedCounts, SOURCES);
-  const deletionGaps = exactFields(data.deletionGaps, SOURCES);
+  const retainedCounts = readControlSourceMap(data.retainedCounts);
+  const deletionGaps = readControlSourceMap(data.deletionGaps);
   const activeRunId = parseStored(
     ingestionUuidSchema.nullable(),
     data.activeRunId,
@@ -213,16 +232,25 @@ export function readControl(snapshot: DocumentSnapshot): Control | null {
       retainedCounts: {
         jobicy: parseStored(
           ingestionCountSchema.max(MAX_RECORDS.jobicy),
-          jobicy,
+          retainedCounts.jobicy,
         ),
         himalayas: parseStored(
           ingestionCountSchema.max(MAX_RECORDS.himalayas),
-          himalayas,
+          retainedCounts.himalayas,
         ),
+        greenhouse: Object.hasOwn(retainedCounts, 'greenhouse')
+          ? parseStored(
+              ingestionCountSchema.max(MAX_RECORDS.greenhouse),
+              retainedCounts.greenhouse,
+            )
+          : 0,
       },
       deletionGaps: {
         jobicy: boolean(deletionGaps.jobicy),
         himalayas: boolean(deletionGaps.himalayas),
+        greenhouse: Object.hasOwn(deletionGaps, 'greenhouse')
+          ? boolean(deletionGaps.greenhouse)
+          : false,
       },
       pilotFingerprint: null,
       admittedSlotMask: 0,

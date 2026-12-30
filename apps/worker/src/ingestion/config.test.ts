@@ -472,3 +472,162 @@ it('refuses himalayas preview with mismatched jobicy settings and zero attempts'
   expect(cli.output.join('\n')).toContain('invalid_settings');
   expect(cli.attempt).not.toHaveBeenCalled();
 });
+
+it('resolves enabled greenhouse settings and blocks expired policy', () => {
+  const greenhousePolicy = {
+    source: 'greenhouse',
+    revision: 'greenhouse-fixture-v1',
+    references: [
+      'https://developers.greenhouse.io/job-board.html?ref=private-query',
+      'https://www.greenhouse.com/legal#private-fragment',
+    ],
+    verifiedOn: '2026-11-29',
+    validUntil: '2026-12-07T10:00:00.000Z',
+    scope: 'private_local',
+    collect: 'allowed',
+    status: 'allowed',
+    store: 'allowed',
+    display: 'allowed',
+    measure: 'allowed',
+    export: 'blocked',
+    ai: 'blocked',
+    attribution: { name: 'Greenhouse', url: 'https://www.greenhouse.com/' },
+    retention: 'greenhouse_curated',
+    retainNonIdentifyingAggregates: false,
+  } as const;
+
+  const greenhouseSettings = {
+    source: 'greenhouse',
+    enabled: true,
+    policy: greenhousePolicy,
+    hostname: 'boards-api.greenhouse.io',
+    feedEndpoint: 'https://boards-api.greenhouse.io/v1/boards',
+    filters: {
+      boards: ['acmecloud'],
+      departmentIncludeKeywords: ['engineering'],
+    },
+    budgets: {
+      maxPages: 1,
+      maxRecords: 100,
+      maxFeedAttempts: 2,
+      maxStatusAttempts: 0,
+      maxAttempts: 2,
+      maxFeedBodyBytes: 4_194_304,
+      maxStatusBodyBytes: 0,
+      maxFeedBytes: 16_777_216,
+      maxStatusBytes: 0,
+      maxBytes: 16_777_216,
+      maxElapsedMs: 360_000,
+      feedElapsedMs: 300_000,
+      attemptTimeoutMs: 15_000,
+      minRequestSpacingMs: 1_000,
+      maxRetainedRecords: 2_800,
+      confirmationIntervalMs: 86_400_000,
+      maxRetries: 1,
+    },
+  } as const;
+
+  const ready = resolveSourceSettings({
+    runtime: offline,
+    source: 'greenhouse',
+    settings: greenhouseSettings,
+    now: observedAt,
+  });
+
+  expect(ready).toStrictEqual({
+    kind: 'fixture_ready',
+    source: 'greenhouse',
+    mode: 'offline',
+    enabled: true,
+    policyState: 'allowed',
+    policyRevision: greenhousePolicy.revision,
+    blockReason: null,
+    settings: greenhouseSettings,
+    snapshot: {
+      filters: greenhouseSettings.filters,
+      budgets: greenhouseSettings.budgets,
+      policy: {
+        references: [
+          'https://developers.greenhouse.io/job-board.html',
+          'https://www.greenhouse.com/legal',
+        ],
+        verifiedOn: greenhousePolicy.verifiedOn,
+        validUntil: greenhousePolicy.validUntil,
+        scope: 'private_local',
+        collect: 'allowed',
+        status: 'allowed',
+        store: 'allowed',
+        display: 'allowed',
+        measure: 'allowed',
+        export: 'blocked',
+        ai: 'blocked',
+        retention: 'greenhouse_curated',
+        retainNonIdentifyingAggregates: false,
+      },
+    },
+  });
+
+  const expired = resolveSourceSettings({
+    runtime: offline,
+    source: 'greenhouse',
+    settings: {
+      ...greenhouseSettings,
+      policy: { ...greenhousePolicy, validUntil: observedAt },
+    },
+    now: observedAt,
+  });
+  expect(expired).toMatchObject({
+    kind: 'blocked',
+    source: 'greenhouse',
+    policyState: 'expired',
+    blockReason: 'policy_expired',
+  });
+
+  const missingPolicy = resolveSourceSettings({
+    runtime: offline,
+    source: 'greenhouse',
+    settings: { ...greenhouseSettings, policy: null },
+    now: observedAt,
+  });
+  expect(missingPolicy).toMatchObject({
+    kind: 'blocked',
+    source: 'greenhouse',
+    policyState: 'missing',
+    policyRevision: null,
+    blockReason: 'policy_missing',
+  });
+
+  const disabled = resolveSourceSettings({
+    runtime: offline,
+    source: 'greenhouse',
+    settings: { ...greenhouseSettings, enabled: false },
+    now: observedAt,
+  });
+  expect(disabled).toMatchObject({
+    kind: 'blocked',
+    source: 'greenhouse',
+    enabled: false,
+    blockReason: 'source_disabled',
+  });
+
+  const invalid = resolveSourceSettings({
+    runtime: offline,
+    source: 'greenhouse',
+    settings: {
+      ...greenhouseSettings,
+      filters: { boards: ['acmecloud', 'acmecloud'] },
+    },
+    now: observedAt,
+  });
+  expect(invalid).toStrictEqual({
+    kind: 'unavailable',
+    source: 'greenhouse',
+    mode: 'offline',
+    enabled: null,
+    policyState: null,
+    policyRevision: null,
+    blockReason: 'invalid_settings',
+    settings: null,
+    snapshot: null,
+  });
+});

@@ -6,10 +6,12 @@ import {
   ingestionInstantSchema,
   ingestionRunSchema,
   ingestionUuidSchema,
+  sourceKeySchema,
   stopCodesSchema,
   workOutcomeSchema,
   type IngestionRun,
   type SourceHealth,
+  type SourceKey,
   type StopCode,
 } from '@job-scout/core';
 import { operationCost } from './command-resources.ts';
@@ -146,7 +148,7 @@ export async function requireSource(
   tx: IngestionTransaction,
   docs: Documents,
   control: Control,
-  sourceKey: 'jobicy' | 'himalayas' = 'jobicy',
+  sourceKey: SourceKey = 'jobicy',
 ) {
   const ref = docs.source(sourceKey);
   const source = readSource(await tx.get(ref), sourceKey);
@@ -204,8 +206,9 @@ function parseConclusion(input: unknown): RunConclusion {
         'feedRemainder',
         'stopCodes',
       ]);
+    const parsedSource = sourceKeySchema.safeParse(source);
     if (
-      (source !== 'jobicy' && source !== 'himalayas') ||
+      !parsedSource.success ||
       (feedRemainder !== 'known' && feedRemainder !== 'unknown')
     ) {
       refuse('invalid_input');
@@ -214,7 +217,7 @@ function parseConclusion(input: unknown): RunConclusion {
       kind,
       sources: [
         {
-          source,
+          source: parsedSource.data,
           feedRemainder,
           collection: parseTrack(collection),
           status: parseTrack(status),
@@ -621,7 +624,7 @@ export function createReadOperations(
   docs: Documents,
 ) {
   async function readHealth(): Promise<readonly SourceHealth[]> {
-    return storage.inspect(operationCost(2), async (hold) => {
+    return storage.inspect(operationCost(SOURCES.length), async (hold) => {
       const items: SourceHealth[] = [];
       for (const key of SOURCES) {
         hold.charge(operationCost(1));

@@ -4,6 +4,21 @@ import { httpsUrlSchema, instantSchema, nonblankText } from './values.ts';
 
 const policyDecisionSchema = z.enum(['allowed', 'blocked', 'unresolved']);
 
+const GREENHOUSE_REFERENCE_HOSTS = new Set([
+  'docs.greenhouse.io',
+  'developers.greenhouse.io',
+  'www.greenhouse.com',
+  'greenhouse.com',
+  'boards.greenhouse.io',
+  'job-boards.greenhouse.io',
+]);
+
+const EXPECTED_RETENTION: Readonly<Record<SourceKey, string>> = {
+  jobicy: 'jobicy_pilot',
+  himalayas: 'himalayas_expiring',
+  greenhouse: 'greenhouse_curated',
+};
+
 function isOfficialReference(source: SourceKey, reference: string): boolean {
   const url = URL.parse(reference);
   if (url === null) {
@@ -11,6 +26,9 @@ function isOfficialReference(source: SourceKey, reference: string): boolean {
   }
   if (source === 'himalayas') {
     return url.hostname === 'himalayas.app';
+  }
+  if (source === 'greenhouse') {
+    return GREENHOUSE_REFERENCE_HOSTS.has(url.hostname);
   }
   return (
     url.hostname === 'jobicy.com' ||
@@ -39,7 +57,11 @@ export const sourcePolicySchema = z
       name: nonblankText(200),
       url: httpsUrlSchema,
     }),
-    retention: z.enum(['jobicy_pilot', 'himalayas_expiring']),
+    retention: z.enum([
+      'jobicy_pilot',
+      'himalayas_expiring',
+      'greenhouse_curated',
+    ]),
     retainNonIdentifyingAggregates: z.boolean(),
   })
   .refine(
@@ -54,12 +76,10 @@ export const sourcePolicySchema = z
       error: 'Expected official source attribution',
     },
   )
-  .refine(
-    ({ source, retention }) =>
-      retention ===
-      (source === 'jobicy' ? 'jobicy_pilot' : 'himalayas_expiring'),
-    { path: ['retention'], error: 'Retention must match the source' },
-  );
+  .refine(({ source, retention }) => retention === EXPECTED_RETENTION[source], {
+    path: ['retention'],
+    error: 'Retention must match the source',
+  });
 
 export type SourcePolicy = z.infer<typeof sourcePolicySchema>;
 
@@ -152,6 +172,50 @@ export const himalayasFiltersSchema = z.strictObject({
   ]),
 });
 
+export const greenhouseBoardTokenSchema = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/u);
+
+export const greenhouseFiltersSchema = z.strictObject({
+  boards: z
+    .array(greenhouseBoardTokenSchema)
+    .min(1)
+    .max(100)
+    .refine((boards) => new Set(boards).size === boards.length, {
+      error: 'Duplicate Greenhouse board tokens are not allowed',
+    }),
+  departmentIncludeKeywords: z.array(nonblankText(64)).max(32).optional(),
+});
+
+export const greenhouseBudgetsSchema = z
+  .strictObject({
+    maxPages: positiveInt.max(100),
+    maxRecords: positiveInt.max(2_500),
+    maxFeedAttempts: positiveInt.max(200),
+    maxStatusAttempts: z.literal(0),
+    maxAttempts: positiveInt.max(200),
+    maxFeedBodyBytes: positiveInt.max(4 * MEBIBYTE),
+    maxStatusBodyBytes: z.literal(0),
+    maxFeedBytes: positiveInt.max(64 * MEBIBYTE),
+    maxStatusBytes: z.literal(0),
+    maxBytes: positiveInt.max(64 * MEBIBYTE),
+    maxElapsedMs: positiveInt.max(360_000),
+    feedElapsedMs: positiveInt.max(300_000),
+    attemptTimeoutMs: positiveInt.max(15_000),
+    minRequestSpacingMs: positiveInt.min(1_000),
+    maxRetainedRecords: positiveInt.max(2_800),
+    confirmationIntervalMs: positiveInt.max(86_400_000),
+    maxRetries: z.literal(1),
+  })
+  .refine(
+    (budget) =>
+      budget.feedElapsedMs <= budget.maxElapsedMs &&
+      budget.maxFeedAttempts <= budget.maxAttempts &&
+      budget.maxFeedBodyBytes <= budget.maxFeedBytes &&
+      budget.maxFeedBytes <= budget.maxBytes,
+    'Inconsistent Greenhouse budgets',
+  );
+
 export const sourceSettingsSchema = z.discriminatedUnion('source', [
   z
     .strictObject({
@@ -180,6 +244,23 @@ export const sourceSettingsSchema = z.discriminatedUnion('source', [
       feedEndpoint: z.literal('https://himalayas.app/jobs/api/search'),
       filters: himalayasFiltersSchema,
       budgets: himalayasBudgetsSchema,
+    })
+    .refine(
+      ({ source, policy }) => policy === null || policy.source === source,
+      {
+        path: ['policy', 'source'],
+        error: 'Policy must match the configured source',
+      },
+    ),
+  z
+    .strictObject({
+      source: z.literal('greenhouse'),
+      enabled: z.boolean(),
+      policy: sourcePolicySchema.nullable(),
+      hostname: z.literal('boards-api.greenhouse.io'),
+      feedEndpoint: z.literal('https://boards-api.greenhouse.io/v1/boards'),
+      filters: greenhouseFiltersSchema,
+      budgets: greenhouseBudgetsSchema,
     })
     .refine(
       ({ source, policy }) => policy === null || policy.source === source,

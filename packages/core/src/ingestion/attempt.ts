@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const sourceKeySchema = z.enum(['jobicy', 'himalayas']);
+export const sourceKeySchema = z.enum(['jobicy', 'himalayas', 'greenhouse']);
 export type SourceKey = z.infer<typeof sourceKeySchema>;
 
 export const attemptIdSchema = z.strictObject({

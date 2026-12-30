@@ -220,3 +220,201 @@ it('accepts exactly two attempts per retained batch and both phase ceilings', ()
     true,
   );
 });
+
+const greenhousePolicy = {
+  source: 'greenhouse',
+  revision: 'greenhouse-policy-fixture',
+  references: [
+    'https://developers.greenhouse.io/job-board.html',
+    'https://www.greenhouse.com/legal',
+  ],
+  verifiedOn: '2026-12-20',
+  validUntil: '2027-06-01T00:00:00.000Z',
+  scope: 'private_local',
+  collect: 'allowed',
+  status: 'allowed',
+  store: 'allowed',
+  display: 'allowed',
+  measure: 'allowed',
+  export: 'blocked',
+  ai: 'blocked',
+  attribution: { name: 'Greenhouse', url: 'https://www.greenhouse.com/' },
+  retention: 'greenhouse_curated',
+  retainNonIdentifyingAggregates: false,
+} as const;
+
+const greenhouseSettings = {
+  source: 'greenhouse',
+  enabled: true,
+  policy: greenhousePolicy,
+  hostname: 'boards-api.greenhouse.io',
+  feedEndpoint: 'https://boards-api.greenhouse.io/v1/boards',
+  filters: {
+    boards: ['acmecloud', 'example-cloud_1'],
+    departmentIncludeKeywords: ['engineering', 'platform'],
+  },
+  budgets: {
+    maxPages: 100,
+    maxRecords: 2_500,
+    maxFeedAttempts: 200,
+    maxStatusAttempts: 0,
+    maxAttempts: 200,
+    maxFeedBodyBytes: 4_194_304,
+    maxStatusBodyBytes: 0,
+    maxFeedBytes: 67_108_864,
+    maxStatusBytes: 0,
+    maxBytes: 67_108_864,
+    maxElapsedMs: 360_000,
+    feedElapsedMs: 300_000,
+    attemptTimeoutMs: 15_000,
+    minRequestSpacingMs: 1_000,
+    maxRetainedRecords: 2_800,
+    confirmationIntervalMs: 86_400_000,
+    maxRetries: 1,
+  },
+} as const;
+
+it('accepts valid greenhouse settings and budgets', () => {
+  expect(sourcePolicySchema.safeParse(greenhousePolicy)).toStrictEqual({
+    success: true,
+    data: greenhousePolicy,
+  });
+  expect(sourceSettingsSchema.safeParse(greenhouseSettings)).toStrictEqual({
+    success: true,
+    data: greenhouseSettings,
+  });
+
+  const withoutKeywordsOrPolicy = {
+    ...greenhouseSettings,
+    policy: null,
+    filters: { boards: ['a', `b${'c'.repeat(63)}`] },
+  };
+  expect(sourceSettingsSchema.safeParse(withoutKeywordsOrPolicy)).toStrictEqual(
+    {
+      success: true,
+      data: withoutKeywordsOrPolicy,
+    },
+  );
+
+  for (const reference of [
+    'https://docs.greenhouse.io/job-board',
+    'https://developers.greenhouse.io/job-board.html',
+    'https://www.greenhouse.com/legal',
+    'https://greenhouse.com/privacy',
+    'https://boards.greenhouse.io/acmecloud',
+    'https://job-boards.greenhouse.io/acmecloud',
+  ]) {
+    expect(
+      sourcePolicySchema.safeParse({
+        ...greenhousePolicy,
+        references: [reference],
+        attribution: { name: 'Greenhouse', url: reference },
+      }).success,
+      reference,
+    ).toBe(true);
+  }
+});
+
+it('rejects invalid greenhouse board tokens, duplicate boards, and non-official references', () => {
+  for (const invalidBoards of [
+    [],
+    ['../other'],
+    ['acme/jobs'],
+    ['AcmeCloud'],
+    ['acme cloud'],
+    ['-acme'],
+    ['_acme'],
+    [''],
+    ['a'.repeat(65)],
+    ['acmecloud', 'acmecloud'],
+    Array.from({ length: 101 }, (_, index) => `acme-${String(index)}`),
+  ]) {
+    expect(
+      sourceSettingsSchema.safeParse({
+        ...greenhouseSettings,
+        filters: { ...greenhouseSettings.filters, boards: invalidBoards },
+      }).success,
+      JSON.stringify(invalidBoards.slice(0, 3)),
+    ).toBe(false);
+  }
+
+  for (const policyChange of [
+    { references: ['https://unrelated.example/greenhouse'] },
+    { references: ['https://boards-api.eu.greenhouse.io/v1/boards'] },
+    { attribution: { name: 'Other', url: 'https://unrelated.example/' } },
+    { retention: 'jobicy_pilot' },
+    { retention: 'himalayas_expiring' },
+    { ai: 'allowed' },
+    { export: 'allowed' },
+  ]) {
+    expect(
+      sourcePolicySchema.safeParse({ ...greenhousePolicy, ...policyChange })
+        .success,
+      JSON.stringify(policyChange),
+    ).toBe(false);
+  }
+
+  expect(
+    sourcePolicySchema.safeParse({ ...policy, retention: 'greenhouse_curated' })
+      .success,
+  ).toBe(false);
+
+  for (const settingsChange of [
+    { hostname: 'boards-api.eu.greenhouse.io' },
+    { feedEndpoint: 'https://boards-api.eu.greenhouse.io/v1/boards' },
+    { policy },
+    {
+      filters: {
+        ...greenhouseSettings.filters,
+        departmentIncludeKeywords: ['   '],
+      },
+    },
+    {
+      filters: {
+        ...greenhouseSettings.filters,
+        departmentIncludeKeywords: Array.from(
+          { length: 33 },
+          (_, index) => `dept-${String(index)}`,
+        ),
+      },
+    },
+  ]) {
+    expect(
+      sourceSettingsSchema.safeParse({
+        ...greenhouseSettings,
+        ...settingsChange,
+      }).success,
+      JSON.stringify(settingsChange),
+    ).toBe(false);
+  }
+
+  for (const budgetChange of [
+    { maxPages: 101 },
+    { maxRecords: 2_501 },
+    { maxFeedAttempts: 201 },
+    { maxStatusAttempts: 1 },
+    { maxStatusBodyBytes: 1_024 },
+    { maxStatusBytes: 1_024 },
+    { maxFeedBodyBytes: 4_194_305 },
+    { maxFeedBytes: 67_108_865 },
+    { maxBytes: 67_108_865 },
+    { maxElapsedMs: 360_001 },
+    { feedElapsedMs: 300_001 },
+    { attemptTimeoutMs: 15_001 },
+    { minRequestSpacingMs: 999 },
+    { maxRetainedRecords: 2_801 },
+    { maxRetries: 2 },
+    { feedElapsedMs: 300_000, maxElapsedMs: 299_999 },
+    { maxFeedAttempts: 10, maxAttempts: 9 },
+    { maxFeedBodyBytes: 2_048, maxFeedBytes: 1_024 },
+    { maxFeedBytes: 2_048, maxBytes: 1_024 },
+  ]) {
+    expect(
+      sourceSettingsSchema.safeParse({
+        ...greenhouseSettings,
+        budgets: { ...greenhouseSettings.budgets, ...budgetChange },
+      }).success,
+      JSON.stringify(budgetChange),
+    ).toBe(false);
+  }
+});

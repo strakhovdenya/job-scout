@@ -11,6 +11,8 @@ import {
   type StatusApplication,
 } from './run-evidence.ts';
 import {
+  greenhouseBudgetsSchema,
+  greenhouseFiltersSchema,
   himalayasBudgetsSchema,
   himalayasFiltersSchema,
   jobicyBudgetsSchema,
@@ -246,6 +248,14 @@ const safePolicySchema = z
         attribution: { name: 'Himalayas', url: 'https://himalayas.app/' },
       }).success;
     }
+    if (policy.retention === 'greenhouse_curated') {
+      return sourcePolicySchema.safeParse({
+        ...policy,
+        source: 'greenhouse',
+        revision: 'snapshot',
+        attribution: { name: 'Greenhouse', url: 'https://www.greenhouse.com/' },
+      }).success;
+    }
     return sourcePolicySchema.safeParse({
       ...policy,
       source: 'jobicy',
@@ -255,8 +265,16 @@ const safePolicySchema = z
   });
 
 const snapshotSchema = z.strictObject({
-  filters: z.union([jobicyFiltersSchema, himalayasFiltersSchema]),
-  budgets: z.union([jobicyBudgetsSchema, himalayasBudgetsSchema]),
+  filters: z.union([
+    jobicyFiltersSchema,
+    himalayasFiltersSchema,
+    greenhouseFiltersSchema,
+  ]),
+  budgets: z.union([
+    jobicyBudgetsSchema,
+    himalayasBudgetsSchema,
+    greenhouseBudgetsSchema,
+  ]),
   policy: safePolicySchema.nullable(),
 });
 
