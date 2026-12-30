@@ -82,22 +82,44 @@ variable "github_repository" {
 variable "ai_max_requests_per_run" {
   description = "Maximum AI provider requests allowed per Cloud Run Job execution (JOBSCOUT_AI_MAX_REQUESTS_PER_RUN)."
   type        = number
-  default     = 50
+  default     = 1000
 
   validation {
-    condition     = var.ai_max_requests_per_run >= 1 && var.ai_max_requests_per_run <= 500 && floor(var.ai_max_requests_per_run) == var.ai_max_requests_per_run
-    error_message = "ai_max_requests_per_run must be an integer between 1 and 500."
+    condition     = var.ai_max_requests_per_run >= 1 && var.ai_max_requests_per_run <= 2000 && floor(var.ai_max_requests_per_run) == var.ai_max_requests_per_run
+    error_message = "ai_max_requests_per_run must be an integer between 1 and 2000."
   }
 }
 
 variable "ai_max_tokens_per_run" {
   description = "Maximum AI tokens allowed per Cloud Run Job execution (JOBSCOUT_AI_MAX_TOKENS_PER_RUN)."
   type        = number
-  default     = 250000
+  default     = 6000000
 
   validation {
-    condition     = var.ai_max_tokens_per_run >= 1000 && var.ai_max_tokens_per_run <= 1000000 && floor(var.ai_max_tokens_per_run) == var.ai_max_tokens_per_run
-    error_message = "ai_max_tokens_per_run must be an integer between 1000 and 1000000."
+    condition     = var.ai_max_tokens_per_run >= 1000 && var.ai_max_tokens_per_run <= 10000000 && floor(var.ai_max_tokens_per_run) == var.ai_max_tokens_per_run
+    error_message = "ai_max_tokens_per_run must be an integer between 1000 and 10000000."
+  }
+}
+
+variable "screening_tpm" {
+  description = "Screening rate-limit pacer TPM budget (JOBSCOUT_SCREENING_TPM), kept below Decisions API Free Tier 50K TPM."
+  type        = number
+  default     = 45000
+
+  validation {
+    condition     = var.screening_tpm >= 1000 && var.screening_tpm <= 1000000 && floor(var.screening_tpm) == var.screening_tpm
+    error_message = "screening_tpm must be an integer between 1000 and 1000000."
+  }
+}
+
+variable "screening_rpm" {
+  description = "Screening rate-limit pacer RPM budget (JOBSCOUT_SCREENING_RPM)."
+  type        = number
+  default     = 8
+
+  validation {
+    condition     = var.screening_rpm >= 1 && var.screening_rpm <= 600 && floor(var.screening_rpm) == var.screening_rpm
+    error_message = "screening_rpm must be an integer between 1 and 600."
   }
 }
 
@@ -113,9 +135,9 @@ variable "worker_config_doc" {
 }
 
 variable "worker_deadline_ms" {
-  description = "Wall-clock execution deadline in milliseconds passed to the worker (JOBSCOUT_WORKER_DEADLINE_MS)."
+  description = "Wall-clock execution deadline in milliseconds passed to the worker (JOBSCOUT_WORKER_DEADLINE_MS), kept below Cloud Run 2400s timeout for graceful exit."
   type        = number
-  default     = 2400000
+  default     = 2280000
 
   validation {
     condition     = var.worker_deadline_ms >= 60000 && var.worker_deadline_ms <= 3300000 && floor(var.worker_deadline_ms) == var.worker_deadline_ms

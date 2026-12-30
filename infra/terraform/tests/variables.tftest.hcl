@@ -53,13 +53,23 @@ run "accepts_phase1_defaults" {
   }
 
   assert {
-    condition     = var.ai_max_requests_per_run == 50
-    error_message = "Default ai_max_requests_per_run must be 50."
+    condition     = var.ai_max_requests_per_run == 1000
+    error_message = "Default ai_max_requests_per_run must be 1000."
   }
 
   assert {
-    condition     = var.ai_max_tokens_per_run == 250000
-    error_message = "Default ai_max_tokens_per_run must be 250000."
+    condition     = var.ai_max_tokens_per_run == 6000000
+    error_message = "Default ai_max_tokens_per_run must be 6000000."
+  }
+
+  assert {
+    condition     = var.screening_tpm == 45000
+    error_message = "Default screening_tpm must be 45000."
+  }
+
+  assert {
+    condition     = var.screening_rpm == 8
+    error_message = "Default screening_rpm must be 8."
   }
 
   assert {
@@ -68,8 +78,8 @@ run "accepts_phase1_defaults" {
   }
 
   assert {
-    condition     = var.worker_deadline_ms == 2400000
-    error_message = "Default worker_deadline_ms must be 2400000."
+    condition     = var.worker_deadline_ms == 2280000
+    error_message = "Default worker_deadline_ms must be 2280000."
   }
 
   assert {
@@ -157,7 +167,7 @@ run "rejects_ai_max_requests_per_run_above_limit" {
   command = plan
 
   variables {
-    ai_max_requests_per_run = 501
+    ai_max_requests_per_run = 2001
   }
 
   expect_failures = [var.ai_max_requests_per_run]
@@ -177,7 +187,7 @@ run "rejects_ai_max_tokens_per_run_above_limit" {
   command = plan
 
   variables {
-    ai_max_tokens_per_run = 1000001
+    ai_max_tokens_per_run = 10000001
   }
 
   expect_failures = [var.ai_max_tokens_per_run]
