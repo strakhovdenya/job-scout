@@ -57,6 +57,16 @@ resource "google_cloud_run_v2_job" "worker" {
         }
 
         env {
+          name  = "JOBSCOUT_SCREENING_TPM"
+          value = tostring(var.screening_tpm)
+        }
+
+        env {
+          name  = "JOBSCOUT_SCREENING_RPM"
+          value = tostring(var.screening_rpm)
+        }
+
+        env {
           name = "GEMINI_API_KEY"
 
           value_source {

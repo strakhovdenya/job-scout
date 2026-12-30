@@ -213,6 +213,8 @@ run "configures_bounded_cloud_run_worker_job" {
         JOBSCOUT_AI_MAX_TOKENS_PER_RUN   = tostring(var.ai_max_tokens_per_run)
         JOBSCOUT_WORKER_CONFIG_DOC       = var.worker_config_doc
         JOBSCOUT_WORKER_DEADLINE_MS      = tostring(var.worker_deadline_ms)
+        JOBSCOUT_SCREENING_TPM           = tostring(var.screening_tpm)
+        JOBSCOUT_SCREENING_RPM           = tostring(var.screening_rpm)
         } : anytrue([
           for e in google_cloud_run_v2_job.worker.template[0].template[0].containers[0].env :
           e.name == k && e.value == expected
