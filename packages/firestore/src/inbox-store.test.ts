@@ -666,7 +666,7 @@ describe('readInboxSnapshot', () => {
     for (const query of fake.queries) {
       expect(query.orderByFields.length).toBeLessThanOrEqual(1);
       expect(query.limit).not.toBeNull();
-      expect(query.limit ?? 0).toBeLessThanOrEqual(201);
+      expect(query.limit ?? 0).toBeLessThanOrEqual(1_001);
     }
   });
 
@@ -809,5 +809,136 @@ describe('readInboxSnapshot', () => {
     });
     expect(clampedSnapshot.limit).toBeLessThanOrEqual(200);
     expect(clampedSnapshot.items).toHaveLength(4);
+  });
+
+  it('prioritizes older worth_exploring and maybe ranks ahead of newer skip ranks within the limit', async () => {
+    const fake = new InMemoryFirestoreDouble();
+
+    const olderWorthExploring = createStoredVacancy({
+      source: 'jobicy',
+      externalId: '401',
+      title: 'Senior TypeScript Engineer',
+      employerName: 'Example EU GmbH',
+      descriptionText: 'Remote TypeScript role across Germany and EU.',
+      locationText: 'Remote, Europe',
+      workLocation: { kind: 'worldwide' },
+      requiredLanguages: { kind: 'unknown' },
+      externalUrl: 'https://apply.example/jobs/401',
+    });
+    const olderMaybe = createStoredVacancy({
+      source: 'himalayas',
+      externalId: 'https://himalayas.app/companies/example/jobs/402',
+      title: 'Full-Stack Developer',
+      employerName: 'Example Remote Co',
+      descriptionText: 'TypeScript and React product work.',
+      locationText: 'Europe',
+      workLocation: { kind: 'worldwide' },
+      requiredLanguages: { kind: 'unknown' },
+      externalUrl: 'https://apply.example/jobs/402',
+    });
+    const newerSkip1 = createStoredVacancy({
+      source: 'greenhouse',
+      externalId: 'acmecloud:9001',
+      title: 'Unrelated Hardware Engineer',
+      employerName: 'Acme Cloud',
+      descriptionText: 'On-site hardware engineering.',
+      locationText: 'Austin, TX',
+      workLocation: { kind: 'countries', values: ['US'] },
+      requiredLanguages: { kind: 'unknown' },
+      externalUrl: 'https://boards.greenhouse.io/acmecloud/jobs/9001',
+    });
+    const newerSkip2 = createStoredVacancy({
+      source: 'greenhouse',
+      externalId: 'acmecloud:9002',
+      title: 'Unrelated Sales Engineer',
+      employerName: 'Acme Cloud',
+      descriptionText: 'US sales engineering.',
+      locationText: 'New York, NY',
+      workLocation: { kind: 'countries', values: ['US'] },
+      requiredLanguages: { kind: 'unknown' },
+      externalUrl: 'https://boards.greenhouse.io/acmecloud/jobs/9002',
+    });
+
+    for (const vacancy of [
+      olderWorthExploring,
+      olderMaybe,
+      newerSkip1,
+      newerSkip2,
+    ]) {
+      fake.setDoc('ingestionVacancies', vacancy.identity.recordId, vacancy);
+    }
+
+    const ranks = [
+      createDirectRankDoc({
+        vacancy: olderWorthExploring,
+        quoteSentence: 'Remote TypeScript role across Germany and EU.',
+        accepted: {
+          rawScore: 4,
+          priority: 80,
+          technical: 'direct',
+          eligibility: 'no_conflict',
+          reason: 'direct_alignment',
+        },
+        includeExcerpt: true,
+        updatedAtMs: 1_766_916_000_000,
+      }),
+      createDirectRankDoc({
+        vacancy: olderMaybe,
+        quoteSentence: 'TypeScript and React product work.',
+        accepted: {
+          rawScore: 3,
+          priority: 60,
+          technical: 'transfer',
+          eligibility: 'uncertain',
+          reason: 'eligibility_unknown',
+        },
+        includeExcerpt: false,
+        updatedAtMs: 1_766_916_100_000,
+      }),
+      createDirectRankDoc({
+        vacancy: newerSkip1,
+        quoteSentence: 'On-site hardware engineering.',
+        accepted: {
+          rawScore: 0,
+          priority: 0,
+          technical: 'direct',
+          eligibility: 'conflict',
+          reason: 'hard_conflict',
+        },
+        includeExcerpt: true,
+        updatedAtMs: 1_766_916_500_000,
+      }),
+      createDirectRankDoc({
+        vacancy: newerSkip2,
+        quoteSentence: 'US sales engineering.',
+        accepted: {
+          rawScore: 0,
+          priority: 0,
+          technical: 'direct',
+          eligibility: 'conflict',
+          reason: 'hard_conflict',
+        },
+        includeExcerpt: true,
+        updatedAtMs: 1_766_916_600_000,
+      }),
+    ];
+
+    for (const rank of ranks) {
+      fake.setDoc('screeningDirectRanks', rank.docId, rank.data);
+    }
+
+    const snapshot = await readInboxSnapshot(fake.asFirestore(), { limit: 3 });
+    expect(snapshot.truncated).toBe(true);
+    expect(snapshot.items.map((item) => item.verdict)).toStrictEqual([
+      'worth_exploring',
+      'maybe',
+      'skip',
+    ]);
+    expect(snapshot.items.map((item) => item.source)).toStrictEqual([
+      'jobicy',
+      'himalayas',
+      'greenhouse',
+    ]);
+    expect(snapshot.items[2]?.recordId).toBe(newerSkip2.identity.recordId);
   });
 });

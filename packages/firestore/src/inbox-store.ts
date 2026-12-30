@@ -30,6 +30,17 @@ const DIRECT_RANKS_COLLECTION = 'screeningDirectRanks';
 const VACANCIES_COLLECTION = 'ingestionVacancies';
 export const VACANCY_DECISIONS_COLLECTION = 'vacancyDecisions';
 const LATEST_RUN_QUERY_LIMIT = 5;
+const DIRECT_RANK_SCAN_LIMIT = 1_000;
+
+function verdictSortRank(verdict: InboxVacancyItem['verdict']): 0 | 1 | 2 {
+  if (verdict === 'worth_exploring') {
+    return 0;
+  }
+  if (verdict === 'maybe') {
+    return 1;
+  }
+  return 2;
+}
 
 /**
  * Persists a single vacancy decision document keyed by `recordId`.
@@ -388,26 +399,42 @@ export async function readInboxSnapshot(
     await readLatestWorkerRun(db);
   skippedMalformedCount += malformedRunCount;
 
+  const scanLimit = Math.max(limit, DIRECT_RANK_SCAN_LIMIT);
   const rankSnapshot = await db
     .collection(DIRECT_RANKS_COLLECTION)
     .orderBy('updatedAtMs', 'desc')
-    .limit(limit + 1)
+    .limit(scanLimit + 1)
     .get();
 
-  const truncated = rankSnapshot.docs.length > limit;
-  const boundedRankDocs = rankSnapshot.docs.slice(0, limit);
+  const scanTruncated = rankSnapshot.docs.length > scanLimit;
+  const scannedRankDocs = rankSnapshot.docs.slice(0, scanLimit);
 
   const validRanks: ParsedDirectRank[] = [];
-  const uniqueRecordIds = new Set<string>();
-  for (const doc of boundedRankDocs) {
+  for (const doc of scannedRankDocs) {
     const parsed = parseDirectRank(doc.data());
     if (parsed === null) {
       skippedMalformedCount += 1;
       continue;
     }
     validRanks.push(parsed);
-    uniqueRecordIds.add(parsed.recordId);
   }
+
+  validRanks.sort((left, right) => {
+    const verdictDelta =
+      verdictSortRank(deriveInboxVerdict(left.accepted)) -
+      verdictSortRank(deriveInboxVerdict(right.accepted));
+    if (verdictDelta !== 0) {
+      return verdictDelta;
+    }
+    if (right.updatedAtMs !== left.updatedAtMs) {
+      return right.updatedAtMs - left.updatedAtMs;
+    }
+    return left.recordId.localeCompare(right.recordId);
+  });
+
+  const truncated = scanTruncated || validRanks.length > limit;
+  const selectedRanks = validRanks.slice(0, limit);
+  const uniqueRecordIds = new Set(selectedRanks.map((rank) => rank.recordId));
 
   const vacanciesById = new Map<string, IngestedVacancy>();
   const decisionsById = new Map<string, VacancyDecision>();
@@ -449,7 +476,7 @@ export async function readInboxSnapshot(
   }
 
   const items: InboxVacancyItem[] = [];
-  for (const rank of validRanks) {
+  for (const rank of selectedRanks) {
     if (malformedVacancyIds.has(rank.recordId)) {
       skippedMalformedCount += 1;
       continue;
