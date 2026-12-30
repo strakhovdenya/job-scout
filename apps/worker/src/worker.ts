@@ -28,10 +28,10 @@ export interface WorkerDependencies {
   readonly production?: ProductionPipelineSeams;
 }
 
-function defaultWait(ms: number, signal?: AbortSignal): Promise<void> {
-  if (ms <= 0 || signal?.aborted) {
-    return Promise.resolve();
-  }
+const MAX_WAIT_PASSES = 5;
+
+function waitOnce(ms: number, signal?: AbortSignal): Promise<void> {
+  const delayMs = Math.max(1, Math.ceil(ms));
   return new Promise((resolve) => {
     const onAbort = () => {
       clearTimeout(timer);
@@ -40,9 +40,36 @@ function defaultWait(ms: number, signal?: AbortSignal): Promise<void> {
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
       resolve();
-    }, ms);
+    }, delayMs);
     signal?.addEventListener('abort', onAbort, { once: true });
   });
+}
+
+/**
+ * Waits at least `ms` according to `clockNow` (default `performance.now()`),
+ * guarding against Node.js `setTimeout` waking up a fraction of a millisecond
+ * early and triggering `spacing_wait` / `rate_wait` aborts in `run-feed.ts`.
+ */
+export async function defaultWait(
+  ms: number,
+  signal?: AbortSignal,
+  clockNow: () => number = () => performance.now(),
+  sleepOnce: (
+    delayMs: number,
+    waitSignal?: AbortSignal,
+  ) => Promise<void> = waitOnce,
+): Promise<void> {
+  if (ms <= 0 || signal?.aborted) {
+    return;
+  }
+  const target = clockNow() + ms;
+  for (let pass = 0; pass < MAX_WAIT_PASSES; pass += 1) {
+    const remaining = target - clockNow();
+    if (remaining <= 0 || signal?.aborted) {
+      return;
+    }
+    await sleepOnce(remaining, signal);
+  }
 }
 
 function redactSecret(message: string, secret: string | undefined): string {
