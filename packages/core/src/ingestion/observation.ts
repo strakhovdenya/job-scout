@@ -38,6 +38,9 @@ export const sourceIdentitySchema = z
         const id = Number(externalId);
         return Number.isSafeInteger(id) && id > 0 && String(id) === externalId;
       }
+      if (source === 'greenhouse') {
+        return /^[a-z0-9][a-z0-9_-]{0,63}:[1-9]\d{0,18}$/u.test(externalId);
+      }
       return (
         !/\s/u.test(externalId) &&
         /^https:\/\/himalayas\.app\/companies\/[A-Za-z0-9-]+\/jobs\/[A-Za-z0-9-]+$/u.test(

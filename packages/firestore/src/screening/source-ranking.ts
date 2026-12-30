@@ -22,6 +22,7 @@ import {
   exactFields,
   readControl,
   readSource,
+  type StoredSource,
 } from '../ingestion/documents.ts';
 import { readVacancy } from '../ingestion/vacancy-write.ts';
 import { screeningStoreIds } from './repository.ts';
@@ -172,9 +173,13 @@ export function createSourceRankingRepository(
               const himalayasSource = himalayasSnap
                 ? readSource(himalayasSnap, 'himalayas')
                 : null;
-              const sourcesByKey = {
+              const sourcesByKey: Record<
+                'jobicy' | 'himalayas' | 'greenhouse',
+                StoredSource | null
+              > = {
                 jobicy: jobicySource,
                 himalayas: himalayasSource,
+                greenhouse: null,
               };
               const anySource = jobicySource ?? himalayasSource;
               if (
@@ -261,11 +266,15 @@ export function createSourceRankingRepository(
                   candidates: [],
                 };
               }
-              const healthByKey = {
+              const healthByKey: Record<
+                'jobicy' | 'himalayas' | 'greenhouse',
+                SourceHealth | null
+              > = {
                 jobicy: jobicySource ? publicHealth(jobicySource) : null,
                 himalayas: himalayasSource
                   ? publicHealth(himalayasSource)
                   : null,
+                greenhouse: null,
               };
               const evidence = [];
               const inventoryDocs =
@@ -415,11 +424,15 @@ export function createSourceRankingRepository(
               ingestion.source('jobicy'),
               ingestion.source('himalayas'),
             );
-            const sourcesByKey = {
+            const sourcesByKey: Record<
+              'jobicy' | 'himalayas' | 'greenhouse',
+              StoredSource | null
+            > = {
               jobicy: jobicySnap ? readSource(jobicySnap, 'jobicy') : null,
               himalayas: himalayasSnap
                 ? readSource(himalayasSnap, 'himalayas')
                 : null,
+              greenhouse: null,
             };
             const anySource = sourcesByKey.jobicy ?? sourcesByKey.himalayas;
             if (

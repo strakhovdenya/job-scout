@@ -15,10 +15,8 @@ export type SettingsFor<S extends SourceKey> = Extract<
 >;
 
 export interface SourceConfigSnapshot {
-  filters:
-    SettingsFor<'jobicy'>['filters'] | SettingsFor<'himalayas'>['filters'];
-  budgets:
-    SettingsFor<'jobicy'>['budgets'] | SettingsFor<'himalayas'>['budgets'];
+  filters: SourceSettings['filters'];
+  budgets: SourceSettings['budgets'];
   policy: Pick<
     SourcePolicy,
     | 'references'
@@ -58,6 +56,17 @@ export type EffectiveSourceSettings =
       policyRevision: string;
       blockReason: null;
       settings: SettingsFor<'himalayas'>;
+      snapshot: SourceConfigSnapshot;
+    }
+  | {
+      kind: 'fixture_ready';
+      source: 'greenhouse';
+      mode: 'offline' | 'live_integration';
+      enabled: true;
+      policyState: 'allowed';
+      policyRevision: string;
+      blockReason: null;
+      settings: SettingsFor<'greenhouse'>;
       snapshot: SourceConfigSnapshot;
     }
   | {
@@ -212,9 +221,22 @@ export function resolveSourceSettings({
         snapshot,
       };
     }
+    if (settings.source === 'himalayas') {
+      return {
+        kind: 'fixture_ready',
+        source: 'himalayas',
+        mode,
+        enabled,
+        policyState,
+        policyRevision: policy.revision,
+        blockReason: null,
+        settings,
+        snapshot,
+      };
+    }
     return {
       kind: 'fixture_ready',
-      source: 'himalayas',
+      source: 'greenhouse',
       mode,
       enabled,
       policyState,

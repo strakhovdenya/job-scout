@@ -1,6 +1,7 @@
 import type {
   FetchedDelta,
   SourceHealth,
+  SourceKey,
   StopCode,
   VacancyObservation,
 } from '@job-scout/core';
@@ -51,7 +52,7 @@ const noFetched: FetchedDelta = {
 export function feedConclusion(
   stops: readonly StopCode[],
   useful = false,
-  source: 'jobicy' | 'himalayas' = 'jobicy',
+  source: SourceKey = 'jobicy',
 ): SourceConclusion {
   const first = stops[0];
   let outcome: SourceConclusion['collection']['outcome'] = 'failed';
@@ -455,6 +456,9 @@ export async function runFixtureFeed({
       evidence.repeat = pageHistory(value);
       return null;
     };
+    if (effective.source === 'greenhouse') {
+      return { kind: 'stop', stops: ['unsupported_source'] };
+    }
     const page =
       effective.source === 'jobicy'
         ? await readJobicyPage(
@@ -504,9 +508,11 @@ export async function runFixtureFeed({
         : state.lastStartMs + budgets.minRequestSpacingMs;
     const earliest = Math.max(waitUntilMs, spacingUntilMs);
     const initialStops = schedulingStops(waitUntilMs, spacingUntilMs);
+    const expectedItems =
+      settings.source === 'greenhouse' ? 0 : settings.filters.count;
     const willFit = await withIngestionOpportunity<PageOutcome>(
       deps.command,
-      settings.filters.count,
+      expectedItems,
       async () => {
         if (initialStops.length > 0) {
           return { kind: 'stop', stops: initialStops };
