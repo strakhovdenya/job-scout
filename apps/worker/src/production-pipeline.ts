@@ -40,6 +40,7 @@ import {
 } from './ingestion/run.ts';
 import type { Logger } from './logger.ts';
 import { deduplicateByVacancy } from './screening/deduplication.ts';
+import { prefilterCandidates } from './screening/prefilter.ts';
 import {
   runDirectRanking,
   type DirectRankingEffects,
@@ -572,6 +573,10 @@ export async function executeProductionPipeline(
       workerConfig.datasetId,
     );
     const deduplicated = deduplicateByVacancy(candidates);
+    const prefiltered = prefilterCandidates(
+      deduplicated.items,
+      workerConfig.prefilter,
+    );
     const meterBinding: RankingDecisionsMeterBinding = {
       providerProjectId: config.googleCloudProject,
       model: rankingDecisionsModel,
@@ -583,7 +588,7 @@ export async function executeProductionPipeline(
         datasetId: workerConfig.datasetId,
         scopeId: workerConfig.scopeId,
         profile: workerConfig.profile,
-        candidates: deduplicated.items,
+        candidates: prefiltered.items,
         meterBinding,
         modelProfile: {
           model: rankingDecisionsModel,
@@ -644,6 +649,7 @@ export async function executeProductionPipeline(
       sources: sourceNames,
       fetchedCount,
       deduplicatedCount: deduplicated.items.length,
+      prefilteredCount: prefiltered.prefilteredCount,
       rankedCount,
       reusedCount,
       unrankedCount,
@@ -673,6 +679,7 @@ export async function executeProductionPipeline(
         sources: summary.sources,
         fetchedCount: summary.fetchedCount,
         deduplicatedCount: summary.deduplicatedCount,
+        prefilteredCount: summary.prefilteredCount,
         rankedCount: summary.rankedCount,
         reusedCount: summary.reusedCount,
         unrankedCount: summary.unrankedCount,

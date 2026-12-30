@@ -185,6 +185,9 @@ export const greenhouseFiltersSchema = z.strictObject({
       error: 'Duplicate Greenhouse board tokens are not allowed',
     }),
   departmentIncludeKeywords: z.array(nonblankText(64)).max(32).optional(),
+  departmentExcludeKeywords: z.array(nonblankText(64)).max(32).optional(),
+  locationIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
+  titleExcludeKeywords: z.array(nonblankText(64)).max(100).optional(),
 });
 
 export const greenhouseBudgetsSchema = z
@@ -206,6 +209,7 @@ export const greenhouseBudgetsSchema = z
     maxRetainedRecords: positiveInt.max(2_800),
     confirmationIntervalMs: positiveInt.max(86_400_000),
     maxRetries: z.literal(1),
+    maxDetailFetches: positiveInt.max(500).optional(),
   })
   .refine(
     (budget) =>

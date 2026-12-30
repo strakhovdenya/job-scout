@@ -218,6 +218,7 @@ describe('Firestore worker store integration', () => {
       sources: ['jobicy'] as const,
       fetchedCount: 1,
       deduplicatedCount: 1,
+      prefilteredCount: 0,
       rankedCount: 1,
       reusedCount: 0,
       unrankedCount: 0,

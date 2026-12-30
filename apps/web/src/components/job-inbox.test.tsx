@@ -115,6 +115,7 @@ const POPULATED_SNAPSHOT: InboxSnapshot = {
     sources: ['jobicy', 'himalayas'],
     fetchedCount: 12,
     deduplicatedCount: 10,
+    prefilteredCount: 0,
     rankedCount: 3,
     reusedCount: 0,
     unrankedCount: 0,

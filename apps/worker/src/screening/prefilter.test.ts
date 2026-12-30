@@ -15,12 +15,14 @@ function makeCandidate(
     workLocation?: IngestedVacancy['content']['workLocation'];
   },
 ): { readonly vacancy: IngestedVacancy } {
-  const url =
-    source === 'greenhouse'
-      ? `https://boards.greenhouse.io/acmecloud/jobs/${externalId.split(':')[1] ?? '1000'}`
-      : source === 'jobicy'
-        ? `https://jobicy.com/jobs/${externalId}`
-        : externalId;
+  let url: string;
+  if (source === 'greenhouse') {
+    url = `https://boards.greenhouse.io/acmecloud/jobs/${externalId.split(':')[1] ?? '1000'}`;
+  } else if (source === 'jobicy') {
+    url = `https://jobicy.com/jobs/${externalId}`;
+  } else {
+    url = externalId;
+  }
   return {
     vacancy: {
       identity: {

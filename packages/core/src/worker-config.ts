@@ -6,7 +6,7 @@ import {
   type SourcePolicy,
   type SourceSettings,
 } from './ingestion/source-settings.ts';
-import { instantSchema } from './ingestion/values.ts';
+import { instantSchema, nonblankText } from './ingestion/values.ts';
 import { loadRuntimeConfig, RuntimeConfigError } from './runtime-config.ts';
 import { candidateProfileSchema } from './screening/candidate-profile.ts';
 import { screeningLimits } from './screening/limits.ts';
@@ -83,12 +83,20 @@ const workerSourcesSchema = z
     },
   );
 
+export const workerPrefilterSchema = z.strictObject({
+  titleExcludeKeywords: z.array(nonblankText(64)).max(100).optional(),
+  locationIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
+});
+
+export type WorkerPrefilter = z.infer<typeof workerPrefilterSchema>;
+
 export const workerJobConfigSchema = z.strictObject({
   schemaVersion: z.literal(1),
   datasetId: z.uuid(),
   scopeId: workerConfigDocIdSchema,
   profile: candidateProfileSchema,
   sources: workerSourcesSchema,
+  prefilter: workerPrefilterSchema.optional(),
 });
 
 export type WorkerJobConfig = z.infer<typeof workerJobConfigSchema>;
@@ -114,6 +122,7 @@ export const workerRunSummarySchema = z.strictObject({
   sources: z.array(sourceKeySchema).readonly(),
   fetchedCount: z.int().min(0),
   deduplicatedCount: z.int().min(0),
+  prefilteredCount: z.int().min(0).default(0),
   rankedCount: z.int().min(0),
   reusedCount: z.int().min(0),
   unrankedCount: z.int().min(0),
