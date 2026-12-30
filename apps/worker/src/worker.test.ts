@@ -21,7 +21,7 @@ import {
   epoch,
   unchecked,
 } from './screening/test-fixtures/source-ranking/records.ts';
-import { BOOTSTRAP_OPERATION, runWorker } from './worker.ts';
+import { BOOTSTRAP_OPERATION, defaultWait, runWorker } from './worker.ts';
 
 const localEnv = {
   JOBSCOUT_ENV: 'local',
@@ -588,6 +588,46 @@ function createMemoryDirectStore(): {
     getAcquiredCount: () => acquiredCount,
   };
 }
+
+describe('defaultWait', () => {
+  it('re-sleeps after an early timer wakeup until the monotonic target is reached', async () => {
+    let clockMs = 100;
+    const delays: number[] = [];
+    const sleepOnce = (delayMs: number) => {
+      delays.push(delayMs);
+      if (delays.length === 1) {
+        // Simulate libuv/setTimeout waking up 0.4ms early.
+        clockMs += delayMs - 0.4;
+      } else {
+        clockMs += delayMs;
+      }
+      return Promise.resolve();
+    };
+
+    await defaultWait(1_000, undefined, () => clockMs, sleepOnce);
+
+    expect(clockMs).toBeGreaterThanOrEqual(1_100);
+    expect(delays).toHaveLength(2);
+    expect(delays[0]).toBe(1_000);
+    expect(delays[1]).toBeCloseTo(0.4, 5);
+  });
+
+  it('stops re-sleeping immediately when aborted', async () => {
+    const controller = new AbortController();
+    let calls = 0;
+    await defaultWait(
+      1_000,
+      controller.signal,
+      () => 0,
+      () => {
+        calls += 1;
+        controller.abort();
+        return Promise.resolve();
+      },
+    );
+    expect(calls).toBe(1);
+  });
+});
 
 async function withMockGeminiServer(
   handler: (
