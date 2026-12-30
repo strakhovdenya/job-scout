@@ -624,7 +624,7 @@ export function createReadOperations(
   docs: Documents,
 ) {
   async function readHealth(): Promise<readonly SourceHealth[]> {
-    return storage.inspect(operationCost(2), async (hold) => {
+    return storage.inspect(operationCost(SOURCES.length), async (hold) => {
       const items: SourceHealth[] = [];
       for (const key of SOURCES) {
         hold.charge(operationCost(1));
