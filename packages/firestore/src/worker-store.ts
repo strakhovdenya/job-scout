@@ -14,6 +14,7 @@ import {
   type WorkerRunSummary,
 } from '@job-scout/core';
 import {
+  SOURCES,
   ingestionDocuments,
   publicHealth,
   readControl,
@@ -27,7 +28,7 @@ export const WORKER_COLLECTIONS = Object.freeze({
   runs: 'workerRuns',
 });
 
-const DEFAULT_CANDIDATE_LIMIT = 1_000;
+const DEFAULT_CANDIDATE_LIMIT = 2_800;
 const MAX_CANDIDATE_LIMIT = 2_800;
 
 /**
@@ -90,20 +91,16 @@ export async function listActiveDatasetCandidates(
     return [];
   }
 
-  const [jobicySnap, himalayasSnap] = await db.getAll(
-    ingestion.source('jobicy'),
-    ingestion.source('himalayas'),
+  const sourceSnaps = await db.getAll(
+    ...SOURCES.map((source) => ingestion.source(source)),
   );
-  const jobicySource = jobicySnap ? readSource(jobicySnap, 'jobicy') : null;
-  const himalayasSource = himalayasSnap
-    ? readSource(himalayasSnap, 'himalayas')
-    : null;
   const healthBySource: Partial<Record<SourceKey, SourceHealth>> = {};
-  if (jobicySource !== null) {
-    healthBySource.jobicy = publicHealth(jobicySource);
-  }
-  if (himalayasSource !== null) {
-    healthBySource.himalayas = publicHealth(himalayasSource);
+  for (const [index, source] of SOURCES.entries()) {
+    const snap = sourceSnaps[index];
+    const parsed = snap ? readSource(snap, source) : null;
+    if (parsed !== null) {
+      healthBySource[source] = publicHealth(parsed);
+    }
   }
 
   const vacancySnapshots = await ingestion.vacancies
