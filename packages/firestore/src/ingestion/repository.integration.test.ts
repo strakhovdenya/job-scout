@@ -31,6 +31,7 @@ import {
   knownWait,
   leaseToken,
   noFetched,
+  runningSource,
   runSeed,
   successfulFinish,
 } from './test-fixtures/run-documents.ts';
@@ -1654,4 +1655,181 @@ it('checks the replacement fence when a delayed transaction callback starts', as
     continueCallback.resolve('continue');
     await releaseSettled;
   }
+});
+
+it('parses legacy two-source ingestionControl without greenhouse keys and rejects greenhouse status attempts', async () => {
+  const { repository, verifier } = openRepository();
+
+  await verifier.doc(controlPath).set({
+    datasetId,
+    generation: 0,
+    cleanup: { kind: 'clear' },
+    lease: null,
+    activeRunId: null,
+    firstAdmittedRunId: null,
+    retainedCounts: { jobicy: 0, himalayas: 0 },
+    deletionGaps: { jobicy: false, himalayas: false },
+    pilotFingerprint: null,
+    admittedSlotMask: 0,
+  });
+
+  const acquired = await repository.acquireLease(firstToken);
+  expect(acquired).toMatchObject({
+    ok: true,
+    lease: {
+      datasetId,
+      generation: 0,
+      token: firstToken,
+    },
+  });
+  if (!acquired.ok) {
+    return;
+  }
+  const { lease } = acquired;
+
+  const updatedControl = await verifier.doc(controlPath).get();
+  expect(updatedControl.data()).toMatchObject({
+    retainedCounts: { jobicy: 0, himalayas: 0, greenhouse: 0 },
+    deletionGaps: { jobicy: false, himalayas: false, greenhouse: false },
+  });
+
+  const greenhouseSeed = {
+    id: firstRunId,
+    mode: 'offline' as const,
+    startedAt: instant,
+    endedAt: null,
+    pilotId: null,
+    slotId: null,
+    result: 'running' as const,
+    sources: [
+      {
+        ...runningSource,
+        source: 'greenhouse' as const,
+        effectiveSettings: {
+          kind: 'fixture_ready' as const,
+          enabled: true as const,
+          policyState: 'allowed' as const,
+          policyRevision: 'greenhouse-fixture-v1',
+          blockReason: null,
+          snapshot: {
+            filters: {
+              boards: ['acmecloud'],
+              departmentIncludeKeywords: ['engineering'],
+            },
+            budgets: {
+              maxPages: 1,
+              maxRecords: 100,
+              maxFeedAttempts: 2,
+              maxStatusAttempts: 0,
+              maxAttempts: 2,
+              maxFeedBodyBytes: 4_194_304,
+              maxStatusBodyBytes: 0,
+              maxFeedBytes: 16_777_216,
+              maxStatusBytes: 0,
+              maxBytes: 16_777_216,
+              maxElapsedMs: 360_000,
+              feedElapsedMs: 300_000,
+              attemptTimeoutMs: 15_000,
+              minRequestSpacingMs: 1_000,
+              maxRetainedRecords: 2_800,
+              confirmationIntervalMs: 86_400_000,
+              maxRetries: 1 as const,
+            },
+            policy: {
+              references: ['https://developers.greenhouse.io/job-board.html'],
+              verifiedOn: '2026-11-29',
+              validUntil: '2026-12-07T10:00:00.000Z',
+              scope: 'private_local' as const,
+              collect: 'allowed' as const,
+              status: 'allowed' as const,
+              store: 'allowed' as const,
+              display: 'allowed' as const,
+              measure: 'allowed' as const,
+              export: 'blocked' as const,
+              ai: 'blocked' as const,
+              retention: 'greenhouse_curated' as const,
+              retainNonIdentifyingAggregates: false,
+            },
+          },
+        },
+      },
+    ],
+  };
+
+  await expect(
+    repository.startRun(lease, greenhouseSeed),
+  ).resolves.toMatchObject({
+    kind: 'started',
+    run: { id: firstRunId, result: 'running' },
+  });
+
+  const greenhouseStatusAttempt = {
+    runId: firstRunId,
+    source: 'greenhouse' as const,
+    phase: 'status' as const,
+    requestOrdinal: 0,
+    attemptNumber: 1 as const,
+  };
+  const statusContext = {
+    lease,
+    batchId: {
+      runId: firstRunId,
+      source: 'greenhouse' as const,
+      requestOrdinal: 0,
+    },
+    requestedRecordIds: ['a'.repeat(64)],
+  };
+
+  await expect(
+    repository.reserveAttempt(
+      {
+        lease,
+        ...greenhouseStatusAttempt,
+        sequence: 0,
+        maxBodyBytes: 128,
+        statusMemberCount: 1,
+      },
+      statusContext,
+    ),
+  ).resolves.toStrictEqual({ ok: false, reason: 'invalid_input' });
+
+  await expect(
+    repository.checkAttemptAdmission({
+      lease,
+      attemptId: greenhouseStatusAttempt,
+      deadlineMs: 1_000,
+    }),
+  ).resolves.toStrictEqual({ ok: false, reason: 'invalid_input' });
+
+  await expect(
+    repository.commitAttemptReceipt({
+      lease,
+      attemptId: greenhouseStatusAttempt,
+      sequence: 0,
+      receipt: okReceipt,
+    }),
+  ).resolves.toStrictEqual({ kind: 'refused', reason: 'invalid_input' });
+
+  await expect(
+    repository.reserveAttempt({
+      lease,
+      runId: firstRunId,
+      source: 'greenhouse',
+      phase: 'feed',
+      sequence: 0,
+      requestOrdinal: 0,
+      attemptNumber: 1,
+      maxBodyBytes: 128,
+      statusMemberCount: null,
+    }),
+  ).resolves.toMatchObject({
+    ok: true,
+    attemptId: {
+      runId: firstRunId,
+      source: 'greenhouse',
+      phase: 'feed',
+      requestOrdinal: 0,
+      attemptNumber: 1,
+    },
+  });
 });

@@ -324,4 +324,151 @@ describe('workerJobConfigSchema and loadWorkerJobEnv', () => {
       ).toThrow();
     }
   });
+
+  it('accepts a valid workerJobConfig with greenhouse source enabled', () => {
+    const validGreenhousePolicy = {
+      source: 'greenhouse',
+      revision: 'greenhouse-prod-policy-v1',
+      references: [
+        'https://developers.greenhouse.io/job-board.html',
+        'https://www.greenhouse.com/legal',
+      ],
+      verifiedOn: '2026-12-20',
+      validUntil: '2027-06-01T00:00:00.000Z',
+      scope: 'private_local',
+      collect: 'allowed',
+      status: 'allowed',
+      store: 'allowed',
+      display: 'allowed',
+      measure: 'allowed',
+      export: 'blocked',
+      ai: 'blocked',
+      attribution: { name: 'Greenhouse', url: 'https://www.greenhouse.com/' },
+      retention: 'greenhouse_curated',
+      retainNonIdentifyingAggregates: false,
+    } as const;
+
+    const validGreenhouseSettings = {
+      source: 'greenhouse',
+      enabled: true,
+      policy: validGreenhousePolicy,
+      hostname: 'boards-api.greenhouse.io',
+      feedEndpoint: 'https://boards-api.greenhouse.io/v1/boards',
+      filters: {
+        boards: ['acmecloud', 'example-platform'],
+        departmentIncludeKeywords: ['engineering', 'software'],
+      },
+      budgets: {
+        maxPages: 10,
+        maxRecords: 500,
+        maxFeedAttempts: 20,
+        maxStatusAttempts: 0,
+        maxAttempts: 20,
+        maxFeedBodyBytes: 4 * 1024 ** 2,
+        maxStatusBodyBytes: 0,
+        maxFeedBytes: 32 * 1024 ** 2,
+        maxStatusBytes: 0,
+        maxBytes: 32 * 1024 ** 2,
+        maxElapsedMs: 360_000,
+        feedElapsedMs: 300_000,
+        attemptTimeoutMs: 15_000,
+        minRequestSpacingMs: 1_000,
+        maxRetainedRecords: 2_800,
+        confirmationIntervalMs: 86_400_000,
+        maxRetries: 1,
+      },
+    } as const;
+
+    const greenhouseEntry = {
+      enabled: true,
+      settings: validGreenhouseSettings,
+      policy: validGreenhousePolicy,
+    };
+
+    // Greenhouse alone satisfies at-least-one-enabled source requirement
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: { greenhouse: greenhouseEntry },
+      }).success,
+    ).toBe(true);
+
+    // Greenhouse alongside jobicy and himalayas
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          ...validWorkerJobConfig.sources,
+          greenhouse: greenhouseEntry,
+        },
+      }).success,
+    ).toBe(true);
+
+    // Rejects greenhouse disabled when no other source is enabled
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          greenhouse: {
+            ...greenhouseEntry,
+            enabled: false,
+            settings: { ...validGreenhouseSettings, enabled: false },
+          },
+        },
+      }).success,
+    ).toBe(false);
+
+    // Rejects expired greenhouse policy window (validUntil <= verifiedOn)
+    const expiredGreenhousePolicy = {
+      ...validGreenhousePolicy,
+      verifiedOn: '2026-12-20',
+      validUntil: '2026-12-01T00:00:00.000Z',
+    };
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          greenhouse: {
+            enabled: true,
+            settings: {
+              ...validGreenhouseSettings,
+              policy: expiredGreenhousePolicy,
+            },
+            policy: expiredGreenhousePolicy,
+          },
+        },
+      }).success,
+    ).toBe(false);
+
+    // Rejects mismatched source settings under sources.greenhouse
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          greenhouse: {
+            enabled: true,
+            settings: validJobicySettings,
+            policy: validGreenhousePolicy,
+          },
+        },
+      }).success,
+    ).toBe(false);
+
+    // Rejects duplicate board tokens in greenhouse settings
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          greenhouse: {
+            enabled: true,
+            settings: {
+              ...validGreenhouseSettings,
+              filters: { boards: ['acmecloud', 'acmecloud'] },
+            },
+            policy: validGreenhousePolicy,
+          },
+        },
+      }).success,
+    ).toBe(false);
+  });
 });
