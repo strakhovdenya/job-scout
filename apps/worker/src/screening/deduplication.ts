@@ -39,9 +39,18 @@ function locationScore(vacancy: IngestedVacancy): number {
   }
 }
 
+const EMPLOYER_ATS_BONUS = 1_500_000;
+
 function qualityScore(vacancy: IngestedVacancy): number {
   const descriptionLength = vacancy.content.description.text?.length ?? 0;
-  return locationScore(vacancy) * 1_000_000 + descriptionLength;
+  const hasDescription =
+    vacancy.content.description.coverage !== 'missing' && descriptionLength > 0;
+  const atsBonus =
+    hasDescription &&
+    vacancy.content.application.destination?.kind === 'employer_ats'
+      ? EMPLOYER_ATS_BONUS
+      : 0;
+  return locationScore(vacancy) * 1_000_000 + atsBonus + descriptionLength;
 }
 
 function candidateKeys(vacancy: IngestedVacancy): string[] {
