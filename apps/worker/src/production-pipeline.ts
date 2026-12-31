@@ -38,6 +38,11 @@ import {
   runIngestionPass,
   type VerifiedProductionTarget,
 } from './ingestion/run.ts';
+import {
+  applyPrefilterForEffectiveSource,
+  isAllowedForEffectiveSource,
+  SOURCE_ORDER,
+} from './ingestion/sources/registry.ts';
 import type { Logger } from './logger.ts';
 import { deduplicateByVacancy } from './screening/deduplication.ts';
 import { prefilterCandidates } from './screening/prefilter.ts';
@@ -50,11 +55,6 @@ import type { ScreeningRuntimeSettings } from './screening/runtime-settings.ts';
 
 export const PRODUCTION_OPERATION = 'worker.production';
 
-const SOURCE_ORDER: readonly SourceKey[] = [
-  'jobicy',
-  'himalayas',
-  'greenhouse',
-];
 const DEFAULT_INGESTION_SLICE_MS = 420_000;
 
 export interface ProductionSourceIngestionInput {
@@ -278,62 +278,6 @@ function resolveAbortExitCode(signal: AbortSignal): 130 | 143 {
   return signal.reason === 143 ? 143 : 130;
 }
 
-function mergeKeywordUnion(
-  base: readonly string[] | undefined,
-  inherited: readonly string[] | undefined,
-): string[] | undefined {
-  if (
-    (base === undefined || base.length === 0) &&
-    (inherited === undefined || inherited.length === 0)
-  ) {
-    return base === undefined ? undefined : [...base];
-  }
-  const merged = new Set<string>();
-  for (const keyword of base ?? []) {
-    merged.add(keyword);
-  }
-  for (const keyword of inherited ?? []) {
-    merged.add(keyword);
-  }
-  return [...merged];
-}
-
-function mergeGreenhousePrefilter(
-  resolved: Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }>,
-  prefilter: WorkerJobConfig['prefilter'],
-): Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }> {
-  if (resolved.source !== 'greenhouse' || prefilter === undefined) {
-    return resolved;
-  }
-  const { filters } = resolved.settings;
-  const titleIncludeKeywords = mergeKeywordUnion(
-    filters.titleIncludeKeywords,
-    prefilter.titleIncludeKeywords,
-  );
-  const titleExcludeKeywords = mergeKeywordUnion(
-    filters.titleExcludeKeywords,
-    prefilter.titleExcludeKeywords,
-  );
-  const locationIncludeKeywords = mergeKeywordUnion(
-    filters.locationIncludeKeywords,
-    prefilter.locationIncludeKeywords,
-  );
-  return {
-    ...resolved,
-    settings: {
-      ...resolved.settings,
-      filters: {
-        ...filters,
-        ...(titleIncludeKeywords === undefined ? {} : { titleIncludeKeywords }),
-        ...(titleExcludeKeywords === undefined ? {} : { titleExcludeKeywords }),
-        ...(locationIncludeKeywords === undefined
-          ? {}
-          : { locationIncludeKeywords }),
-      },
-    },
-  };
-}
-
 function resolvePermittedSources(
   config: RuntimeConfig,
   workerConfig: WorkerJobConfig,
@@ -364,7 +308,9 @@ function resolvePermittedSources(
         `Source ${source} is not permitted in production (${resolved.blockReason})`,
       );
     }
-    permitted.push(mergeGreenhousePrefilter(resolved, workerConfig.prefilter));
+    permitted.push(
+      applyPrefilterForEffectiveSource(resolved, workerConfig.prefilter),
+    );
   }
 
   if (permitted.length === 0) {
@@ -373,53 +319,11 @@ function resolvePermittedSources(
   return permitted;
 }
 
-const GREENHOUSE_DETAIL_ID_PATTERN = /^[1-9]\d{0,18}$/u;
-
-function isAllowedGreenhousePath(
-  pathname: string,
-  boards: readonly string[],
-): boolean {
-  for (const token of boards) {
-    const departmentsPath = `/v1/boards/${token}/departments`;
-    if (pathname === departmentsPath) {
-      return true;
-    }
-    const detailPrefix = `/v1/boards/${token}/jobs/`;
-    if (
-      pathname.startsWith(detailPrefix) &&
-      GREENHOUSE_DETAIL_ID_PATTERN.test(pathname.slice(detailPrefix.length))
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export function isAllowedTarget(
   settings: Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }>,
   target: { source: SourceKey; phase: 'feed' | 'status'; url: URL },
 ): boolean {
-  const { source, phase, url } = target;
-  if (settings.source === 'jobicy') {
-    const endpoint =
-      phase === 'feed'
-        ? settings.settings.feedEndpoint
-        : settings.settings.statusEndpoint;
-    return source === 'jobicy' && url.origin + url.pathname === endpoint;
-  }
-  if (settings.source === 'himalayas') {
-    return (
-      source === 'himalayas' &&
-      phase === 'feed' &&
-      url.origin + url.pathname === settings.settings.feedEndpoint
-    );
-  }
-  return (
-    source === 'greenhouse' &&
-    phase === 'feed' &&
-    url.origin === 'https://boards-api.greenhouse.io' &&
-    isAllowedGreenhousePath(url.pathname, settings.settings.filters.boards)
-  );
+  return isAllowedForEffectiveSource(settings, target);
 }
 
 export function createDefaultProductionSeams(
