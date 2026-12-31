@@ -1833,3 +1833,185 @@ it('parses legacy two-source ingestionControl without greenhouse keys and reject
     },
   });
 });
+
+it('supports ashby feed ingestion, rejects ashby status phase, and defaults missing legacy control fields', async () => {
+  const { repository, verifier } = openRepository();
+
+  await verifier.doc(controlPath).set({
+    datasetId,
+    generation: 0,
+    cleanup: { kind: 'clear' },
+    lease: null,
+    activeRunId: null,
+    firstAdmittedRunId: null,
+    retainedCounts: { jobicy: 0, himalayas: 0, greenhouse: 0 },
+    deletionGaps: { jobicy: false, himalayas: false, greenhouse: false },
+    pilotFingerprint: null,
+    admittedSlotMask: 0,
+  });
+
+  const acquired = await repository.acquireLease(firstToken);
+  expect(acquired).toMatchObject({
+    ok: true,
+    lease: {
+      datasetId,
+      generation: 0,
+      token: firstToken,
+    },
+  });
+  if (!acquired.ok) {
+    return;
+  }
+  const { lease } = acquired;
+
+  const updatedControl = await verifier.doc(controlPath).get();
+  expect(updatedControl.data()).toMatchObject({
+    retainedCounts: { jobicy: 0, himalayas: 0, greenhouse: 0, ashby: 0 },
+    deletionGaps: {
+      jobicy: false,
+      himalayas: false,
+      greenhouse: false,
+      ashby: false,
+    },
+  });
+
+  const ashbySeed = {
+    id: firstRunId,
+    mode: 'offline' as const,
+    startedAt: instant,
+    endedAt: null,
+    pilotId: null,
+    slotId: null,
+    result: 'running' as const,
+    sources: [
+      {
+        ...runningSource,
+        source: 'ashby' as const,
+        effectiveSettings: {
+          kind: 'fixture_ready' as const,
+          enabled: true as const,
+          policyState: 'allowed' as const,
+          policyRevision: 'ashby-fixture-v1',
+          blockReason: null,
+          snapshot: {
+            filters: {
+              boards: ['acme-cloud'],
+              departmentIncludeKeywords: ['engineering'],
+            },
+            budgets: {
+              maxPages: 1,
+              maxRecords: 100,
+              maxFeedAttempts: 2,
+              maxStatusAttempts: 0,
+              maxAttempts: 2,
+              maxFeedBodyBytes: 8_388_608,
+              maxStatusBodyBytes: 0,
+              maxFeedBytes: 16_777_216,
+              maxStatusBytes: 0,
+              maxBytes: 16_777_216,
+              maxElapsedMs: 360_000,
+              feedElapsedMs: 300_000,
+              attemptTimeoutMs: 15_000,
+              minRequestSpacingMs: 1_000,
+              maxRetainedRecords: 2_800,
+              confirmationIntervalMs: 86_400_000,
+              maxRetries: 1 as const,
+            },
+            policy: {
+              references: [
+                'https://developers.ashbyhq.com/docs/public-job-posting-api',
+              ],
+              verifiedOn: '2026-12-31',
+              validUntil: '2027-06-01T00:00:00.000Z',
+              scope: 'private_local' as const,
+              collect: 'allowed' as const,
+              status: 'allowed' as const,
+              store: 'allowed' as const,
+              display: 'allowed' as const,
+              measure: 'allowed' as const,
+              export: 'blocked' as const,
+              ai: 'blocked' as const,
+              retention: 'ashby_curated' as const,
+              retainNonIdentifyingAggregates: false,
+            },
+          },
+        },
+      },
+    ],
+  };
+
+  await expect(repository.startRun(lease, ashbySeed)).resolves.toMatchObject({
+    kind: 'started',
+    run: { id: firstRunId, result: 'running' },
+  });
+
+  const ashbyStatusAttempt = {
+    runId: firstRunId,
+    source: 'ashby' as const,
+    phase: 'status' as const,
+    requestOrdinal: 0,
+    attemptNumber: 1 as const,
+  };
+  const statusContext = {
+    lease,
+    batchId: {
+      runId: firstRunId,
+      source: 'ashby' as const,
+      requestOrdinal: 0,
+    },
+    requestedRecordIds: ['a'.repeat(64)],
+  };
+
+  await expect(
+    repository.reserveAttempt(
+      {
+        lease,
+        ...ashbyStatusAttempt,
+        sequence: 0,
+        maxBodyBytes: 128,
+        statusMemberCount: 1,
+      },
+      statusContext,
+    ),
+  ).resolves.toStrictEqual({ ok: false, reason: 'invalid_input' });
+
+  await expect(
+    repository.checkAttemptAdmission({
+      lease,
+      attemptId: ashbyStatusAttempt,
+      deadlineMs: 1_000,
+    }),
+  ).resolves.toStrictEqual({ ok: false, reason: 'invalid_input' });
+
+  await expect(
+    repository.commitAttemptReceipt({
+      lease,
+      attemptId: ashbyStatusAttempt,
+      sequence: 0,
+      receipt: okReceipt,
+    }),
+  ).resolves.toStrictEqual({ kind: 'refused', reason: 'invalid_input' });
+
+  await expect(
+    repository.reserveAttempt({
+      lease,
+      runId: firstRunId,
+      source: 'ashby',
+      phase: 'feed',
+      sequence: 0,
+      requestOrdinal: 0,
+      attemptNumber: 1,
+      maxBodyBytes: 128,
+      statusMemberCount: null,
+    }),
+  ).resolves.toMatchObject({
+    ok: true,
+    attemptId: {
+      runId: firstRunId,
+      source: 'ashby',
+      phase: 'feed',
+      requestOrdinal: 0,
+      attemptNumber: 1,
+    },
+  });
+});

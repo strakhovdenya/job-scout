@@ -281,3 +281,72 @@ it('validates greenhouse composite externalId format', () => {
     }).success,
   ).toBe(false);
 });
+
+it('validates ashby externalId format in vacancy observations', () => {
+  const hashAshby = (externalId: string) =>
+    createHash('sha256')
+      .update(JSON.stringify(['ashby', externalId]), 'utf8')
+      .digest('hex');
+
+  for (const validExternalId of [
+    'acme-cloud:8f3c2d10-4b7a-4e91-9a12-123456789abc',
+    'Acme.IO:job_123',
+    'org_1:a',
+  ]) {
+    const ashbyIdentity = {
+      source: 'ashby',
+      externalId: validExternalId,
+      recordId: hashAshby(validExternalId),
+    };
+    expect(
+      sourceIdentitySchema.safeParse(ashbyIdentity),
+      validExternalId,
+    ).toStrictEqual({
+      success: true,
+      data: ashbyIdentity,
+    });
+
+    expect(
+      vacancyObservationSchema.safeParse({
+        ...observation,
+        identity: ashbyIdentity,
+        origin: {
+          ...observation.origin,
+          sourceName: 'Ashby',
+          listingUrl: 'https://jobs.ashbyhq.com/acme-cloud/8f3c2d10',
+          attributionUrl: 'https://www.ashbyhq.com/',
+        },
+      }).success,
+      validExternalId,
+    ).toBe(true);
+  }
+
+  for (const invalidExternalId of [
+    '8f3c2d10-4b7a-4e91-9a12-123456789abc',
+    'acme-cloud:',
+    ':8f3c2d10',
+    '../acme:8f3c2d10',
+    'acme..cloud:8f3c2d10',
+    'acme/cloud:8f3c2d10',
+    'acme cloud:8f3c2d10',
+    'acme-cloud:job with space',
+    `${'a'.repeat(65)}:job-1`,
+  ]) {
+    expect(
+      sourceIdentitySchema.safeParse({
+        source: 'ashby',
+        externalId: invalidExternalId,
+        recordId: hashAshby(invalidExternalId),
+      }).success,
+      invalidExternalId,
+    ).toBe(false);
+  }
+
+  expect(
+    sourceIdentitySchema.safeParse({
+      source: 'ashby',
+      externalId: 'acme-cloud:8f3c2d10-4b7a-4e91-9a12-123456789abc',
+      recordId: '0'.repeat(64),
+    }).success,
+  ).toBe(false);
+});
