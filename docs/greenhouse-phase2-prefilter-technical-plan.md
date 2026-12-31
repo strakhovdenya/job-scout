@@ -190,3 +190,56 @@ In `isAllowedTarget`:
 ### Unresolved decisions
 
 None — ready for owner approval of this technical plan, after which we can decompose into 2 GitHub Issues (Slice 1 and Slice 2) and start Slice 1.
+
+---
+
+## Phase 2.1 Amendment (2026-12-31)
+
+- **Approved PRD:** [Greenhouse Phase 2 & Cross-Source Pre-Ranking Filter — Phase 2.1 Amendment](greenhouse-phase2-prefilter-prd.md#phase-21-amendment-2026-12-31)
+- **Status:** Approved (owner, 2026-12-31)
+
+### 1. Schema extensions (`packages/core`)
+
+- Add `titleIncludeKeywords: z.array(nonblankText(64)).max(64).optional()` to:
+  - `greenhouseFiltersSchema` in `packages/core/src/ingestion/source-settings.ts`
+  - `workerPrefilterSchema` in `packages/core/src/worker-config.ts`
+- No Firestore schema migrations, no index changes, and no new npm dependencies.
+
+### 2. Greenhouse `/departments` lightweight index (`greenhouse.ts`, `greenhouse-wire.ts`)
+
+- `greenhouseFeedRequest` switches from `${settings.feedEndpoint}/${boardToken}/jobs` to `${settings.feedEndpoint}/${boardToken}/departments`.
+- `decodeGreenhouseIndexPage` parses `{ departments: [...] }`:
+  - Each department entry has optional `id` (`number | null`), `name` (`string`), and `jobs` (`unknown[]`).
+  - A department is treated as a **real** department iff `id !== null`, `name` is non-blank, and `normalizeForTokenMatch(name) !== 'no department'`.
+  - Flatten jobs across departments in first-seen order, deduplicating by positive integer `job.id`:
+    - Attach `departments: [{ name }, ...]` containing all distinct real department names for that job (or `[]` if only under `"No Department"` / `id: null`).
+    - Jobs with invalid/non-numeric `id` are preserved as-is so downstream validation diagnostics remain deterministic.
+  - Evaluate `matchesGreenhouseIndexFilter` on each deduplicated job before applying `remainingItems` and before fetching `/v1/boards/<token>/jobs/<jobId>`.
+
+### 3. Positive `titleIncludeKeywords` matching (`greenhouse-filter.ts`, `prefilter.ts`)
+
+- Compile `titleIncludeKeywords` using the existing `normalizeKeywords` + `hasTokenMatch` token-boundary matcher (no `RegExp`, zero ReDoS risk).
+- When `titleInclude.length > 0`:
+  - In `greenhouse-filter.ts`: if `typeof record.title === 'string'` and `!hasTokenMatch(normalizeForTokenMatch(record.title), compiled.titleInclude)` → exclude (`false`).
+  - In `prefilter.ts`: if `!hasTokenMatch(normalizedTitle, titleIncludes)` → exclude (`false`).
+- Order of checks: `titleExclude` and `titleInclude` both apply; a job must pass both (excluded if it matches `titleExclude` OR fails `titleInclude`).
+
+### 4. Unified prefilter inheritance & SSRF allowlist (`production-pipeline.ts`)
+
+- **SSRF (`isAllowedGreenhousePath`):**
+  - Allow exact `/v1/boards/${token}/departments` **OR** `^/v1/boards/${token}/jobs/[1-9]\d{0,18}$` for configured `token` in `settings.filters.boards`.
+  - Reject `/v1/boards/${token}/jobs` (no longer used), unconfigured tokens, non-numeric IDs, path traversal, other hosts, and redirects.
+- **Prefilter inheritance into Greenhouse index:**
+  - After `resolvePermittedSources` validates both `workerConfig.prefilter` and `sources.greenhouse.settings.filters` individually, merge `workerConfig.prefilter` (`titleIncludeKeywords`, `titleExcludeKeywords`, `locationIncludeKeywords`) into Greenhouse's effective `settings.filters` as a deduplicated union before calling `runSourceIngestion`.
+  - Because each individual list is already Zod-validated (`max(64)` / `max(100)`), merging after schema validation guarantees bounded in-memory size (`<= 128` / `<= 200`) without risking a surprise runtime Zod error when both lists are near their individual caps.
+
+### 5. Phase 2.1 traceability & complexity decisions
+
+| PRD Criterion | Verification Evidence                                                                                                                                                                                                          |
+| :------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AC-7`        | `packages/core/src/worker-config.test.ts`, `packages/core/src/ingestion/source-settings.test.ts`                                                                                                                               |
+| `AC-8`        | `apps/worker/src/ingestion/sources/greenhouse-feed.test.ts` (`/departments` decoding, multi-department merge, `"No Department"` fail-open, `titleIncludeKeywords` + `departmentIncludeKeywords` filtering before detail fetch) |
+| `AC-9`        | `apps/worker/src/screening/prefilter.test.ts`, `apps/worker/src/production-pipeline.test.ts` (merged `prefilter` into Greenhouse index, tightened SSRF allowlist)                                                              |
+| `AC-10`       | `pnpm check`, `pnpm build`, docs sync (`docs/architecture.md`, `docs/local-development.md`, `docs/roadmap.md`)                                                                                                                 |
+
+- **Complexity decision:** Merge `workerConfig.prefilter` into Greenhouse's effective `settings.filters` in `production-pipeline.ts` rather than introducing a second filter parameter across `run-feed.ts` and `config.ts`. Keeps `jobicy` and `himalayas` completely untouched.
