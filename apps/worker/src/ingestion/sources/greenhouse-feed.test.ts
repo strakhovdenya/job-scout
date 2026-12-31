@@ -1471,6 +1471,9 @@ describe('greenhouse feed adapter', () => {
     expect(allMalformed.committed).toHaveLength(0);
     expect(allMalformedResult.conclusion.collection.outcome).toBe('failed');
     expect(allMalformedResult.conclusion.collection.errorClass).toBe(
+      'invalid_response',
+    );
+    expect(allMalformedResult.conclusion.stopCodes).toContain(
       'invalid_envelope',
     );
   });
