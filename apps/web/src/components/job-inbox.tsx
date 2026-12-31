@@ -12,13 +12,21 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
+import Collapse from '@mui/material/Collapse';
 import Container from '@mui/material/Container';
-import Divider from '@mui/material/Divider';
 import Paper from '@mui/material/Paper';
+import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import { useState, type ReactNode } from 'react';
 import { ColorSchemeToggle } from '@/components/color-scheme-toggle';
+import {
+  formatRunDuration,
+  formatUtcDate,
+  formatUtcDateTime,
+} from '@/components/inbox-format';
 import { VacancyDetailsDrawer } from '@/components/vacancy-details-drawer';
 
 export type InboxVerdictFilter = 'all' | InboxVerdict;
@@ -66,6 +74,22 @@ const VERDICT_COLOR: Record<InboxVerdict, 'success' | 'warning' | 'default'> = {
   skip: 'default',
 };
 
+const VERDICT_BORDER_COLOR: Record<InboxVerdict, string> = {
+  worth_exploring: 'success.main',
+  maybe: 'warning.main',
+  skip: 'divider',
+};
+
+const VERDICT_FILTER_COLOR: Record<
+  InboxVerdictFilter,
+  'primary' | 'success' | 'warning' | 'default'
+> = {
+  all: 'primary',
+  worth_exploring: 'success',
+  maybe: 'warning',
+  skip: 'default',
+};
+
 const DECISION_LABEL: Record<VacancyDecision, string> = {
   new: 'New',
   saved: 'Saved',
@@ -99,6 +123,12 @@ const RUN_STATUS_COLOR: Record<
 interface DecisionFeedback {
   readonly severity: 'success' | 'error';
   readonly message: string;
+  readonly undoTarget?:
+    | {
+        readonly recordId: string;
+        readonly previousDecision: VacancyDecision;
+      }
+    | undefined;
 }
 
 export function filterInboxItems(
@@ -115,18 +145,14 @@ export function filterInboxItems(
   });
 }
 
-function buildSnapshotNotice(snapshot: InboxSnapshot): ReactNode {
+function buildAnomalyNotice(snapshot: InboxSnapshot): ReactNode {
   if (
-    !snapshot.truncated &&
     snapshot.skippedOrphanCount === 0 &&
     snapshot.skippedMalformedCount === 0
   ) {
     return null;
   }
   const parts: string[] = [];
-  if (snapshot.truncated) {
-    parts.push(`Showing the most recent ${snapshot.limit} ranked vacancies.`);
-  }
   if (snapshot.skippedOrphanCount > 0) {
     parts.push(`Skipped ${snapshot.skippedOrphanCount} orphan rank record(s).`);
   }
@@ -143,72 +169,154 @@ function RunSummaryBanner({
 }: {
   readonly latestRun: WorkerRunSummary | null;
 }) {
+  const [expanded, setExpanded] = useState(false);
+
   if (latestRun === null) {
     return (
-      <Paper variant="outlined" sx={{ p: 2.5 }}>
-        <Typography component="h2" variant="h6" gutterBottom>
-          Latest worker run
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          No worker runs recorded yet. Results will appear after the next
-          scheduled or manual worker execution.
-        </Typography>
+      <Paper variant="outlined" sx={{ px: 2, py: 1.5 }}>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1}
+          sx={{ alignItems: { xs: 'flex-start', sm: 'center' } }}
+        >
+          <Typography
+            component="h2"
+            variant="subtitle2"
+            sx={{ fontWeight: 600 }}
+          >
+            Latest worker run
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            No worker runs recorded yet. Results will appear after the next
+            scheduled or manual worker execution.
+          </Typography>
+        </Stack>
       </Paper>
     );
   }
 
+  const duration = formatRunDuration(latestRun.startedAt, latestRun.endedAt);
+  const endedLabel = formatUtcDateTime(latestRun.endedAt);
+  const summaryTitle = `Started: ${latestRun.startedAt} · Ended: ${latestRun.endedAt}`;
+
   return (
-    <Paper variant="outlined" sx={{ p: 2.5 }}>
-      <Stack spacing={1.5}>
+    <Paper variant="outlined" sx={{ px: 2, py: 1.5 }}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={1}
+        sx={{
+          justifyContent: 'space-between',
+          alignItems: { xs: 'flex-start', sm: 'center' },
+        }}
+      >
         <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          spacing={1}
-          sx={{
-            justifyContent: 'space-between',
-            alignItems: { xs: 'flex-start', sm: 'center' },
-          }}
+          direction="row"
+          spacing={1.25}
+          useFlexGap
+          sx={{ alignItems: 'center', flexWrap: 'wrap' }}
         >
-          <Typography component="h2" variant="h6">
-            Latest worker run
-          </Typography>
           <Chip
             label={latestRun.status}
             color={RUN_STATUS_COLOR[latestRun.status]}
             size="small"
           />
+          <Typography
+            component="h2"
+            variant="body2"
+            sx={{ fontWeight: 600 }}
+            title={summaryTitle}
+          >
+            Latest run: {endedLabel}
+            {duration !== null ? ` · ${duration}` : ''}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {latestRun.verdictCounts.apply} worth exploring ·{' '}
+            {latestRun.verdictCounts.maybe} maybe ·{' '}
+            {latestRun.verdictCounts.skip} skip
+          </Typography>
         </Stack>
 
-        <Typography variant="body2" color="text.secondary">
-          Started: {latestRun.startedAt} · Ended: {latestRun.endedAt}
-        </Typography>
-
-        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          <Chip label={`Fetched: ${latestRun.fetchedCount}`} size="small" />
-          <Chip
-            label={`Deduplicated: ${latestRun.deduplicatedCount}`}
-            size="small"
-          />
-          <Chip label={`Ranked: ${latestRun.rankedCount}`} size="small" />
-          <Chip label={`Reused: ${latestRun.reusedCount}`} size="small" />
-          <Chip label={`Unranked: ${latestRun.unrankedCount}`} size="small" />
-          <Chip
-            label={`Worth exploring: ${latestRun.verdictCounts.apply}`}
-            size="small"
-            variant="outlined"
-          />
-          <Chip
-            label={`Maybe: ${latestRun.verdictCounts.maybe}`}
-            size="small"
-            variant="outlined"
-          />
-          <Chip
-            label={`Skip: ${latestRun.verdictCounts.skip}`}
-            size="small"
-            variant="outlined"
-          />
-        </Stack>
+        <Button
+          variant="text"
+          size="small"
+          aria-expanded={expanded}
+          onClick={() => {
+            setExpanded((previous) => !previous);
+          }}
+          sx={{ flexShrink: 0 }}
+        >
+          {expanded ? 'Hide details' : 'Run details'}
+        </Button>
       </Stack>
+
+      <Collapse in={expanded}>
+        <Stack spacing={1.25} sx={{ pt: 1.5 }}>
+          <Typography variant="caption" color="text.secondary">
+            Started: {formatUtcDateTime(latestRun.startedAt)} · Ended:{' '}
+            {endedLabel}
+          </Typography>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ flexWrap: 'wrap' }}
+          >
+            <Chip
+              label={`Fetched: ${latestRun.fetchedCount}`}
+              size="small"
+              variant="outlined"
+            />
+            <Chip
+              label={`Deduplicated: ${latestRun.deduplicatedCount}`}
+              size="small"
+              variant="outlined"
+            />
+            <Chip
+              label={`Ranked: ${latestRun.rankedCount}`}
+              size="small"
+              variant="outlined"
+            />
+            <Chip
+              label={`Reused: ${latestRun.reusedCount}`}
+              size="small"
+              variant="outlined"
+            />
+            <Chip
+              label={`Unranked: ${latestRun.unrankedCount}`}
+              size="small"
+              variant="outlined"
+            />
+          </Stack>
+        </Stack>
+      </Collapse>
     </Paper>
+  );
+}
+
+function CardMetadataItem({
+  label,
+  value,
+  muted,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly muted: boolean;
+}) {
+  return (
+    <Typography variant="body2">
+      <Box component="span" sx={{ color: 'text.secondary' }}>
+        {label}:
+      </Box>{' '}
+      <Box
+        component="span"
+        sx={{
+          color: muted ? 'text.secondary' : 'text.primary',
+          fontWeight: muted ? 400 : 500,
+        }}
+      >
+        {value}
+      </Box>
+    </Typography>
   );
 }
 
@@ -226,11 +334,35 @@ function VacancyRow({
     decision: VacancyDecision,
   ) => void;
 }) {
-  const employerLocation = item.employerLocation ?? 'Not stated';
-  const languages = item.statedLanguages ?? 'Not stated';
+  const hasLocation =
+    item.employerLocation !== null && item.employerLocation.trim().length > 0;
+  const employerLocation = hasLocation
+    ? (item.employerLocation ?? 'Not stated')
+    : 'Not stated';
+  const hasLanguages =
+    item.statedLanguages !== null && item.statedLanguages.trim().length > 0;
+  const languages = hasLanguages
+    ? (item.statedLanguages ?? 'Not stated')
+    : 'Not stated';
+  const rawTimestamp = item.publishedAt ?? item.observedAt;
+  const formattedDate = formatUtcDate(rawTimestamp);
 
   return (
-    <Paper variant="outlined" sx={{ p: 2.5 }}>
+    <Paper
+      variant="outlined"
+      sx={{
+        p: 2,
+        borderLeftWidth: 4,
+        borderLeftStyle: 'solid',
+        borderLeftColor: VERDICT_BORDER_COLOR[item.verdict],
+        transition: 'border-color 150ms ease, background-color 150ms ease',
+        '&:hover': {
+          borderTopColor: 'primary.main',
+          borderRightColor: 'primary.main',
+          borderBottomColor: 'primary.main',
+        },
+      }}
+    >
       <Stack spacing={1.25}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
@@ -251,24 +383,54 @@ function VacancyRow({
               color={VERDICT_COLOR[item.verdict]}
               size="small"
             />
-            <Chip
-              label={`Decision: ${DECISION_LABEL[item.decision]}`}
-              color={DECISION_COLOR[item.decision]}
-              size="small"
-              variant="outlined"
-            />
+            {item.decision !== 'new' && (
+              <Chip
+                label={DECISION_LABEL[item.decision]}
+                color={DECISION_COLOR[item.decision]}
+                size="small"
+                variant="outlined"
+              />
+            )}
             <Typography variant="caption" color="text.secondary">
               {item.sourceName}
             </Typography>
           </Stack>
-          <Typography variant="caption" color="text.secondary">
-            {item.publishedAt ?? item.observedAt}
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            title={rawTimestamp}
+          >
+            {formattedDate}
           </Typography>
         </Stack>
 
         <Box>
           <Typography component="h3" variant="h6" sx={{ fontWeight: 600 }}>
-            {item.title}
+            <Box
+              component="button"
+              type="button"
+              onClick={() => {
+                onSelect(item.recordId);
+              }}
+              sx={{
+                all: 'unset',
+                cursor: 'pointer',
+                display: 'inline',
+                color: 'inherit',
+                borderRadius: 0.5,
+                '&:hover': {
+                  textDecoration: 'underline',
+                  color: 'primary.main',
+                },
+                '&:focus-visible': {
+                  outline: '2px solid',
+                  outlineColor: 'primary.main',
+                  outlineOffset: 2,
+                },
+              }}
+            >
+              {item.title}
+            </Box>
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {item.employerName}
@@ -277,18 +439,25 @@ function VacancyRow({
 
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          spacing={{ xs: 0.5, sm: 2 }}
+          spacing={{ xs: 0.5, sm: 2.5 }}
+          useFlexGap
+          sx={{ flexWrap: 'wrap' }}
         >
-          <Typography variant="body2">
-            <strong>Employer location:</strong> {employerLocation}
-          </Typography>
-          <Typography variant="body2">
-            <strong>Remote from Germany:</strong>{' '}
-            {REMOTE_GERMANY_LABEL[item.remoteFromGermany]}
-          </Typography>
-          <Typography variant="body2">
-            <strong>Languages:</strong> {languages}
-          </Typography>
+          <CardMetadataItem
+            label="Employer location"
+            value={employerLocation}
+            muted={!hasLocation}
+          />
+          <CardMetadataItem
+            label="Remote from Germany"
+            value={REMOTE_GERMANY_LABEL[item.remoteFromGermany]}
+            muted={item.remoteFromGermany === 'unknown'}
+          />
+          <CardMetadataItem
+            label="Languages"
+            value={languages}
+            muted={!hasLanguages}
+          />
         </Stack>
 
         <Typography
@@ -299,7 +468,12 @@ function VacancyRow({
           {item.modelInterpretation}
         </Typography>
 
-        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{ flexWrap: 'wrap', alignItems: 'center', pt: 0.25 }}
+        >
           <Button
             variant="outlined"
             size="small"
@@ -321,26 +495,32 @@ function VacancyRow({
             Save
           </Button>
           <Button
-            variant={item.decision === 'dismissed' ? 'contained' : 'outlined'}
+            variant={item.decision === 'dismissed' ? 'contained' : 'text'}
             size="small"
             color="inherit"
             disabled={isSaving || item.decision === 'dismissed'}
             onClick={() => {
               onDecisionChange(item.recordId, 'dismissed');
             }}
+            sx={{
+              color:
+                item.decision === 'dismissed' ? undefined : 'text.secondary',
+            }}
           >
             Dismiss
           </Button>
-          <Button
-            variant="text"
-            size="small"
-            disabled={isSaving || item.decision === 'new'}
-            onClick={() => {
-              onDecisionChange(item.recordId, 'new');
-            }}
-          >
-            Reset to new
-          </Button>
+          {item.decision !== 'new' && (
+            <Button
+              variant="text"
+              size="small"
+              disabled={isSaving}
+              onClick={() => {
+                onDecisionChange(item.recordId, 'new');
+              }}
+            >
+              Reset to new
+            </Button>
+          )}
         </Stack>
       </Stack>
     </Paper>
@@ -389,7 +569,7 @@ function VacancyListSection({
     );
   }
   return (
-    <Stack spacing={2}>
+    <Stack spacing={1.5}>
       {filteredItems.map((item) => (
         <VacancyRow
           key={item.recordId}
@@ -400,6 +580,57 @@ function VacancyListSection({
         />
       ))}
     </Stack>
+  );
+}
+
+function DecisionFeedbackSnackbar({
+  feedback,
+  onClose,
+  onUndo,
+}: {
+  readonly feedback: DecisionFeedback | null;
+  readonly onClose: () => void;
+  readonly onUndo: (
+    recordId: string,
+    previousDecision: VacancyDecision,
+  ) => void;
+}) {
+  if (feedback === null) {
+    return null;
+  }
+
+  const autoHideDuration = feedback.severity === 'error' ? 6000 : 4000;
+  const alertRole = feedback.severity === 'error' ? 'alert' : 'status';
+  const undoTarget = feedback.undoTarget;
+  const undoAction =
+    undoTarget === undefined ? undefined : (
+      <Button
+        color="inherit"
+        size="small"
+        onClick={() => {
+          onUndo(undoTarget.recordId, undoTarget.previousDecision);
+        }}
+      >
+        Undo
+      </Button>
+    );
+
+  return (
+    <Snackbar
+      open
+      autoHideDuration={autoHideDuration}
+      onClose={onClose}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+    >
+      <Alert
+        severity={feedback.severity}
+        role={alertRole}
+        onClose={onClose}
+        action={undoAction}
+      >
+        {feedback.message}
+      </Alert>
+    </Snackbar>
   );
 }
 
@@ -434,10 +665,27 @@ export function JobInbox({
       ? null
       : (items.find((item) => item.recordId === selectedRecordId) ?? null);
 
+  const selectedFilteredIndex =
+    selectedRecordId === null
+      ? -1
+      : filteredItems.findIndex((item) => item.recordId === selectedRecordId);
+  const hasPrevious = selectedFilteredIndex > 0;
+  const hasNext =
+    selectedFilteredIndex >= 0 &&
+    selectedFilteredIndex < filteredItems.length - 1;
+  const positionLabel =
+    selectedFilteredIndex >= 0
+      ? `${selectedFilteredIndex + 1} / ${filteredItems.length}`
+      : null;
+
   async function handleDecisionChange(
     recordId: string,
     nextDecision: VacancyDecision,
+    allowUndo = true,
   ): Promise<void> {
+    const currentItem = items.find((item) => item.recordId === recordId);
+    const previousDecision = currentItem?.decision;
+
     setSavingRecordIds((previous) => {
       const next = new Set(previous);
       next.add(recordId);
@@ -470,6 +718,12 @@ export function JobInbox({
       setFeedback({
         severity: 'success',
         message: `Updated vacancy decision to ${DECISION_LABEL[nextDecision]}.`,
+        undoTarget:
+          allowUndo &&
+          previousDecision !== undefined &&
+          previousDecision !== nextDecision
+            ? { recordId, previousDecision }
+            : undefined,
       });
     } catch {
       setFeedback({
@@ -486,11 +740,11 @@ export function JobInbox({
   }
 
   return (
-    <Container component="main" maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
-      <Stack spacing={3}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, md: 4 } }}>
+      <Stack spacing={2.5}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          spacing={2}
+          spacing={1.5}
           sx={{
             justifyContent: 'space-between',
             alignItems: { xs: 'flex-start', sm: 'center' },
@@ -501,8 +755,8 @@ export function JobInbox({
               Job Inbox
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Preliminary screening review. Select a vacancy to inspect
-              evidence, save or dismiss, and copy details for JobFlow.
+              Preliminary screening review. Inspect evidence, save or dismiss,
+              and copy details for JobFlow.
             </Typography>
             {ownerEmail !== null && (
               <Typography variant="caption" color="text.secondary">
@@ -529,80 +783,90 @@ export function JobInbox({
           </Alert>
         )}
 
-        {feedback !== null && (
-          <Alert
-            severity={feedback.severity}
-            role={feedback.severity === 'error' ? 'alert' : 'status'}
-          >
-            {feedback.message}
-          </Alert>
-        )}
-
         <RunSummaryBanner latestRun={snapshot.latestRun} />
 
-        {buildSnapshotNotice(snapshot)}
+        {buildAnomalyNotice(snapshot)}
 
         <Stack spacing={1.5}>
-          <Stack
-            direction="row"
-            spacing={1}
-            useFlexGap
-            sx={{ flexWrap: 'wrap' }}
-            role="group"
-            aria-label="Filter vacancies by screening verdict"
-          >
-            {VERDICT_FILTER_OPTIONS.map((option) => {
-              const count = filterInboxItems(
-                items,
-                option.value,
-                decisionFilter,
-              ).length;
-              const active = verdictFilter === option.value;
-              return (
-                <Button
-                  key={option.value}
-                  variant={active ? 'contained' : 'outlined'}
-                  size="small"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setVerdictFilter(option.value);
-                  }}
-                >
-                  {option.label} ({count})
-                </Button>
-              );
-            })}
-          </Stack>
+          <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+            <Tabs
+              value={decisionFilter}
+              onChange={(_event, value: InboxDecisionFilter) => {
+                setDecisionFilter(value);
+              }}
+              variant="scrollable"
+              scrollButtons="auto"
+              aria-label="Filter vacancies by decision"
+            >
+              {DECISION_FILTER_OPTIONS.map((option) => {
+                const count = filterInboxItems(
+                  items,
+                  'all',
+                  option.value,
+                ).length;
+                return (
+                  <Tab
+                    key={option.value}
+                    value={option.value}
+                    label={`${option.label} (${count})`}
+                  />
+                );
+              })}
+            </Tabs>
+          </Box>
 
           <Stack
-            direction="row"
+            direction={{ xs: 'column', sm: 'row' }}
             spacing={1}
-            useFlexGap
-            sx={{ flexWrap: 'wrap' }}
-            role="group"
-            aria-label="Filter vacancies by decision"
+            sx={{
+              justifyContent: 'space-between',
+              alignItems: { xs: 'flex-start', sm: 'center' },
+            }}
           >
-            {DECISION_FILTER_OPTIONS.map((option) => {
-              const count = filterInboxItems(items, 'all', option.value).length;
-              const active = decisionFilter === option.value;
-              return (
-                <Button
-                  key={option.value}
-                  variant={active ? 'contained' : 'outlined'}
-                  size="small"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setDecisionFilter(option.value);
-                  }}
-                >
-                  {option.label} ({count})
-                </Button>
-              );
-            })}
+            <Stack
+              direction="row"
+              spacing={1}
+              useFlexGap
+              sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              role="group"
+              aria-label="Filter vacancies by screening verdict"
+            >
+              <Typography variant="caption" color="text.secondary">
+                Verdict:
+              </Typography>
+              {VERDICT_FILTER_OPTIONS.map((option) => {
+                const count = filterInboxItems(
+                  items,
+                  option.value,
+                  decisionFilter,
+                ).length;
+                const active = verdictFilter === option.value;
+                return (
+                  <Chip
+                    key={option.value}
+                    label={`${option.label} (${count})`}
+                    size="small"
+                    clickable
+                    color={
+                      active ? VERDICT_FILTER_COLOR[option.value] : 'default'
+                    }
+                    variant={active ? 'filled' : 'outlined'}
+                    aria-pressed={active}
+                    onClick={() => {
+                      setVerdictFilter(option.value);
+                    }}
+                  />
+                );
+              })}
+            </Stack>
+
+            {snapshot.truncated && (
+              <Typography variant="caption" color="text.secondary">
+                Showing the most recent {snapshot.limit} ranked vacancies.
+              </Typography>
+            )}
           </Stack>
         </Stack>
-
-        <Divider />
 
         <VacancyListSection
           items={items}
@@ -620,6 +884,41 @@ export function JobInbox({
         open={selectedItem !== null}
         onClose={() => {
           setSelectedRecordId(null);
+        }}
+        isSaving={
+          selectedItem !== null && savingRecordIds.has(selectedItem.recordId)
+        }
+        onDecisionChange={(recordId, decision) => {
+          void handleDecisionChange(recordId, decision);
+        }}
+        positionLabel={positionLabel}
+        hasPrevious={hasPrevious}
+        hasNext={hasNext}
+        onPrevious={() => {
+          if (hasPrevious) {
+            const prev = filteredItems[selectedFilteredIndex - 1];
+            if (prev !== undefined) {
+              setSelectedRecordId(prev.recordId);
+            }
+          }
+        }}
+        onNext={() => {
+          if (hasNext) {
+            const next = filteredItems[selectedFilteredIndex + 1];
+            if (next !== undefined) {
+              setSelectedRecordId(next.recordId);
+            }
+          }
+        }}
+      />
+
+      <DecisionFeedbackSnackbar
+        feedback={feedback}
+        onClose={() => {
+          setFeedback(null);
+        }}
+        onUndo={(recordId, previousDecision) => {
+          void handleDecisionChange(recordId, previousDecision, false);
         }}
       />
     </Container>
