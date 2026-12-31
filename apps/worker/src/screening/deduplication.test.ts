@@ -14,6 +14,10 @@ function defaultUrlForSource(source: SourceKey, externalId: string): string {
     const [boardToken = 'acmecloud', jobId = '10042'] = externalId.split(':');
     return `https://boards.greenhouse.io/${boardToken}/jobs/${jobId}`;
   }
+  if (source === 'ashby') {
+    const [boardName = 'acme-cloud', jobId = 'job-1'] = externalId.split(':');
+    return `https://jobs.ashbyhq.com/${boardName}/${jobId}`;
+  }
   return externalId;
 }
 
@@ -29,6 +33,12 @@ function defaultOriginForSource(
       attributionUrl: 'https://boards.greenhouse.io/',
     };
   }
+  if (source === 'ashby') {
+    return {
+      sourceName: 'Ashby',
+      attributionUrl: 'https://www.ashbyhq.com/',
+    };
+  }
   return {
     sourceName: 'Himalayas',
     attributionUrl: 'https://himalayas.app/',
@@ -38,7 +48,7 @@ function defaultOriginForSource(
 function defaultAvailabilityForSource(
   source: SourceKey,
 ): IngestedVacancy['availability'] {
-  if (source === 'greenhouse') {
+  if (source === 'greenhouse' || source === 'ashby') {
     return {
       state: 'unknown',
       reason: 'unchecked',
@@ -85,7 +95,9 @@ function makeVacancy(
         };
   const destinationKind =
     overrides.destinationKind ??
-    (source === 'greenhouse' ? 'employer_ats' : 'aggregator');
+    (source === 'greenhouse' || source === 'ashby'
+      ? 'employer_ats'
+      : 'aggregator');
   return {
     vacancy: {
       identity: {
@@ -343,5 +355,119 @@ describe('cross-source deduplication', () => {
         result.alsoSeenOn.has(greenhouseMissing.vacancy.identity.recordId),
       ).toBe(false);
     }
+  });
+
+  it('prefers Ashby employer_ats record with description over aggregator duplicate and preserves alsoSeenOn', () => {
+    const ashby = makeVacancy('ashby', 'acme-cloud:8f3c2d10', {
+      title: 'Senior TypeScript Engineer',
+      employerName: 'Acme Cloud',
+      workLocation: { kind: 'wording', text: 'Berlin, Germany' },
+      description: 'Build distributed TypeScript services for Acme Cloud.',
+      destinationKind: 'employer_ats',
+    });
+    const himalayas = makeVacancy(
+      'himalayas',
+      'https://himalayas.app/companies/acme-cloud/jobs/senior-typescript-engineer',
+      {
+        title: 'Senior TypeScript Engineer',
+        employerName: 'Acme Cloud',
+        workLocation: { kind: 'worldwide' },
+        description:
+          'Build distributed TypeScript services for Acme Cloud. Reposted via Himalayas aggregator with extra listing details.',
+        destinationKind: 'aggregator',
+      },
+    );
+    const jobicy = makeVacancy('jobicy', '302', {
+      title: 'Senior TypeScript Engineer',
+      employerName: 'Acme Cloud',
+      workLocation: { kind: 'wording', text: 'Germany' },
+      description:
+        'Build distributed TypeScript services for Acme Cloud. Reposted via Jobicy aggregator with extra listing details.',
+      destinationKind: 'aggregator',
+    });
+
+    for (const pair of [
+      [himalayas, ashby],
+      [ashby, himalayas],
+    ] as const) {
+      const result = deduplicateByVacancy(pair);
+      expect(result.items).toHaveLength(1);
+      expect(result.removedCount).toBe(1);
+      expect(result.items[0]?.vacancy.identity.source).toBe('ashby');
+      expect(result.items[0]?.vacancy.identity.recordId).toBe(
+        ashby.vacancy.identity.recordId,
+      );
+      expect(
+        result.items[0]?.vacancy.content.application.destination?.kind,
+      ).toBe('employer_ats');
+      expect(result.alsoSeenOn.get(ashby.vacancy.identity.recordId)).toEqual([
+        'himalayas',
+      ]);
+      expect(result.alsoSeenOn.has(himalayas.vacancy.identity.recordId)).toBe(
+        false,
+      );
+    }
+
+    for (const pair of [
+      [jobicy, ashby],
+      [ashby, jobicy],
+    ] as const) {
+      const result = deduplicateByVacancy(pair);
+      expect(result.items).toHaveLength(1);
+      expect(result.removedCount).toBe(1);
+      expect(result.items[0]?.vacancy.identity.source).toBe('ashby');
+      expect(result.items[0]?.vacancy.identity.recordId).toBe(
+        ashby.vacancy.identity.recordId,
+      );
+      expect(result.alsoSeenOn.get(ashby.vacancy.identity.recordId)).toEqual([
+        'jobicy',
+      ]);
+      expect(result.alsoSeenOn.has(jobicy.vacancy.identity.recordId)).toBe(
+        false,
+      );
+    }
+
+    const mergedAll = deduplicateByVacancy([jobicy, himalayas, ashby]);
+    expect(mergedAll.items).toHaveLength(1);
+    expect(mergedAll.removedCount).toBe(2);
+    expect(mergedAll.items[0]?.vacancy.identity.source).toBe('ashby');
+    expect(mergedAll.alsoSeenOn.get(ashby.vacancy.identity.recordId)).toEqual([
+      'himalayas',
+      'jobicy',
+    ]);
+
+    const ashbyMissingDesc = makeVacancy('ashby', 'acme-cloud:missing-desc', {
+      title: 'Platform Engineer',
+      employerName: 'Acme Cloud',
+      workLocation: { kind: 'wording', text: 'Berlin, Germany' },
+      description: null,
+      destinationKind: 'employer_ats',
+    });
+    const himalayasWithDesc = makeVacancy(
+      'himalayas',
+      'https://himalayas.app/companies/acme-cloud/jobs/platform-engineer',
+      {
+        title: 'Platform Engineer',
+        employerName: 'Acme Cloud',
+        workLocation: { kind: 'wording', text: 'Berlin, Germany' },
+        description:
+          'Own cloud infrastructure and CI/CD pipelines using TypeScript and Terraform.',
+        destinationKind: 'aggregator',
+      },
+    );
+    const missingDescResult = deduplicateByVacancy([
+      ashbyMissingDesc,
+      himalayasWithDesc,
+    ]);
+    expect(missingDescResult.items).toHaveLength(1);
+    expect(missingDescResult.removedCount).toBe(1);
+    expect(missingDescResult.items[0]?.vacancy.identity.source).toBe(
+      'himalayas',
+    );
+    expect(
+      missingDescResult.alsoSeenOn.get(
+        himalayasWithDesc.vacancy.identity.recordId,
+      ),
+    ).toEqual(['ashby']);
   });
 });

@@ -14,9 +14,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { resolveSourceSettings } from './ingestion/config.ts';
 import { createHttpAttempt, type HttpsDispatch } from './ingestion/http.ts';
 import {
+  ashbyTestPolicy,
+  ashbyTestSettings,
+} from './ingestion/test-fixtures/ashby-feed/settings.ts';
+import {
   greenhouseTestPolicy,
   greenhouseTestSettings,
 } from './ingestion/test-fixtures/greenhouse-feed/settings.ts';
+import {
+  getSourceStrategy,
+  SOURCE_STRATEGIES,
+} from './ingestion/sources/registry.ts';
 import {
   fixturePolicy,
   fixtureSettings,
@@ -1278,6 +1286,323 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
     }
 
     // Jobicy settings remain untouched by Greenhouse prefilter inheritance
+    const jobicyInput = ingestionInputs.find(
+      (entry) => entry.source === 'jobicy',
+    );
+    expect(jobicyInput?.settings.source).toBe('jobicy');
+    if (jobicyInput?.settings.source === 'jobicy') {
+      expect(jobicyInput.settings.settings.filters).toStrictEqual(
+        fixtureSettings.filters,
+      );
+    }
+  });
+});
+
+describe('Ashby production pipeline & SourceStrategy registry (Issue #104)', () => {
+  it('enforces Ashby SSRF allowlist and merges workerConfig.prefilter via SourceStrategy registry', async () => {
+    expect(Object.keys(SOURCE_STRATEGIES).sort()).toStrictEqual([
+      'ashby',
+      'greenhouse',
+      'himalayas',
+      'jobicy',
+    ]);
+    const ashbyStrategy = getSourceStrategy('ashby');
+    expect(ashbyStrategy.key).toBe('ashby');
+    expect(ashbyStrategy.commitMode).toBe('deferred_batches');
+    expect(ashbyStrategy.failIfAllBoardsSkipped).toBe(true);
+    expect(ashbyStrategy.expectedItems(ashbyTestSettings)).toBe(0);
+
+    const prodConfig = loadRuntimeConfig(prodEnv);
+    const resolvedAshby = resolveSourceSettings({
+      runtime: prodConfig,
+      source: 'ashby',
+      settings: ashbyTestSettings,
+      now: '2026-12-30T10:00:00.000Z',
+    });
+    expect(resolvedAshby.kind).toBe('fixture_ready');
+    if (resolvedAshby.kind !== 'fixture_ready') {
+      return;
+    }
+
+    for (const allowedUrl of [
+      'https://api.ashbyhq.com/posting-api/job-board/acme-cloud',
+      'https://api.ashbyhq.com/posting-api/job-board/example.io',
+    ]) {
+      expect(
+        isAllowedTarget(resolvedAshby, {
+          source: 'ashby',
+          phase: 'feed',
+          url: new URL(allowedUrl),
+        }),
+        allowedUrl,
+      ).toBe(true);
+    }
+
+    const disallowedTargets = [
+      {
+        label: 'unconfigured Ashby board',
+        source: 'ashby' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://api.ashbyhq.com/posting-api/job-board/unconfigured-board',
+        ),
+      },
+      {
+        label: 'query string disallowed on Ashby feed URL',
+        source: 'ashby' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://api.ashbyhq.com/posting-api/job-board/acme-cloud?includeCompensation=true',
+        ),
+      },
+      {
+        label: 'extra path segment disallowed',
+        source: 'ashby' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://api.ashbyhq.com/posting-api/job-board/acme-cloud/jobs',
+        ),
+      },
+      {
+        label: 'encoded path traversal disallowed',
+        source: 'ashby' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://api.ashbyhq.com/posting-api/job-board/..%2Fother',
+        ),
+      },
+      {
+        label: 'other Ashby host disallowed',
+        source: 'ashby' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://jobs.ashbyhq.com/posting-api/job-board/acme-cloud',
+        ),
+      },
+      {
+        label: 'unrelated host disallowed',
+        source: 'ashby' as const,
+        phase: 'feed' as const,
+        url: new URL('https://evil.example/posting-api/job-board/acme-cloud'),
+      },
+      {
+        label: 'non-HTTPS scheme disallowed',
+        source: 'ashby' as const,
+        phase: 'feed' as const,
+        url: new URL('http://api.ashbyhq.com/posting-api/job-board/acme-cloud'),
+      },
+      {
+        label: 'status phase disallowed for ashby',
+        source: 'ashby' as const,
+        phase: 'status' as const,
+        url: new URL(
+          'https://api.ashbyhq.com/posting-api/job-board/acme-cloud',
+        ),
+      },
+      {
+        label: 'mismatched source key disallowed',
+        source: 'greenhouse' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://api.ashbyhq.com/posting-api/job-board/acme-cloud',
+        ),
+      },
+    ];
+    for (const target of disallowedTargets) {
+      expect(isAllowedTarget(resolvedAshby, target), target.label).toBe(false);
+    }
+
+    const dispatch = vi.fn<HttpsDispatch>().mockResolvedValue({
+      status: 302,
+      retryAfter: [],
+      contentType: [],
+      contentEncoding: [],
+      contentLength: [],
+      body: {
+        read: () => Promise.resolve(null),
+        isExhausted: () => true,
+        close: () => undefined,
+      },
+    });
+    const attempt = createHttpAttempt({
+      now: () => '2026-12-30T10:00:00.000Z',
+      elapsedMs: () => 0,
+      lookup: () => Promise.resolve(['8.8.8.8']),
+      dispatch,
+      isAllowedTarget: (target) => isAllowedTarget(resolvedAshby, target),
+      scheduleTimeout: () => () => undefined,
+    });
+
+    const blockedResult = await attempt({
+      request: {
+        source: 'ashby',
+        phase: 'feed',
+        url: 'https://api.ashbyhq.com/posting-api/job-board/acme-cloud?includeCompensation=true',
+      },
+      attemptId: {
+        runId: '10400000-0000-4000-8000-000000000001',
+        source: 'ashby',
+        phase: 'feed',
+        requestOrdinal: 0,
+        attemptNumber: 1,
+      },
+      maxBodyBytes: 64 * 1024,
+      deadlineMs: 15_000,
+      signal: new AbortController().signal,
+      authorizeAndStart: async (start) => ({
+        started: true,
+        response: await start(),
+      }),
+    });
+    expect(blockedResult.kind).toBe('not_dispatched');
+    if (blockedResult.kind === 'not_dispatched') {
+      expect(blockedResult.reason).toBe('invalid_target');
+    }
+    expect(dispatch).not.toHaveBeenCalled();
+
+    const redirectResult = await attempt({
+      request: {
+        source: 'ashby',
+        phase: 'feed',
+        url: 'https://api.ashbyhq.com/posting-api/job-board/acme-cloud',
+      },
+      attemptId: {
+        runId: '10400000-0000-4000-8000-000000000001',
+        source: 'ashby',
+        phase: 'feed',
+        requestOrdinal: 1,
+        attemptNumber: 1,
+      },
+      maxBodyBytes: 64 * 1024,
+      deadlineMs: 15_000,
+      signal: new AbortController().signal,
+      authorizeAndStart: async (start) => ({
+        started: true,
+        response: await start(),
+      }),
+    });
+    expect(redirectResult.kind).toBe('failed');
+    if (redirectResult.kind === 'failed') {
+      expect(redirectResult.reason).toBe('redirect');
+    }
+    expect(dispatch).toHaveBeenCalledTimes(1);
+
+    // Prefilter inheritance into Ashby effective filters via SourceStrategy registry
+    const ashbyConfigWithPrefilter = {
+      schemaVersion: 1 as const,
+      datasetId: fixtureDatasetId,
+      scopeId: 'prod-eu-ashby-prefilter',
+      profile: example.profile,
+      prefilter: {
+        titleIncludeKeywords: ['engineer', 'developer'],
+        titleExcludeKeywords: ['principal', 'rf'],
+        locationIncludeKeywords: ['germany', 'remote'],
+      },
+      sources: {
+        jobicy: {
+          enabled: true,
+          settings: fixtureSettings,
+          policy: fixturePolicy,
+        },
+        ashby: {
+          enabled: true,
+          settings: {
+            ...ashbyTestSettings,
+            filters: {
+              boards: ['acme-cloud', 'example.io'],
+              departmentIncludeKeywords: ['engineering', 'ai'],
+              titleIncludeKeywords: ['developer', 'ai'],
+              titleExcludeKeywords: ['rf', 'sales'],
+              locationIncludeKeywords: ['berlin', 'remote'],
+            },
+          },
+          policy: ashbyTestPolicy,
+        },
+      },
+    };
+
+    const memory = createMemoryDirectStore();
+    const ingestionInputs: ProductionSourceIngestionInput[] = [];
+    const summaries: WorkerRunSummary[] = [];
+    const candidate = makeCandidate(
+      '10401',
+      'Senior TypeScript Engineer',
+      'Build backend services in Berlin.',
+    );
+
+    await withMockDecisionsServer(
+      () => APPLY_AT_68_4,
+      async ({ port, caPem }) => {
+        const exitCode = await runWorker({
+          env: prodEnv,
+          logger: captureSilentLogger(),
+          signal: new AbortController().signal,
+          now: () => 0,
+          utcNow: () => epoch,
+          wait: () => Promise.resolve(),
+          createRunId: () => '10400000-0000-4000-8000-000000000002',
+          checkDatabase: () => Promise.resolve(),
+          production: {
+            readWorkerJobConfig: () =>
+              Promise.resolve(ashbyConfigWithPrefilter),
+            runSourceIngestion: (ingestionInput) => {
+              ingestionInputs.push(ingestionInput);
+              return Promise.resolve({
+                kind: 'completed' as const,
+                exitCode: 0 as const,
+                fetchedCount: 1,
+              });
+            },
+            listActiveDatasetCandidates: () => Promise.resolve([candidate]),
+            directRankStore: memory.store,
+            liveTransport: {
+              endpoint: `https://127.0.0.1:${String(port)}/v1beta/decisions`,
+              caPem,
+              lookup: () =>
+                Promise.resolve([{ address: '127.0.0.1', family: 4 as const }]),
+            },
+            saveWorkerRunSummary: (summary) => {
+              summaries.push(summary);
+              return Promise.resolve();
+            },
+            terminate: () => Promise.resolve(),
+          },
+        });
+
+        expect(exitCode).toBe(0);
+      },
+    );
+
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]?.sources).toStrictEqual(['jobicy', 'ashby']);
+
+    const ashbyInput = ingestionInputs.find(
+      (entry) => entry.source === 'ashby',
+    );
+    expect(ashbyInput).toBeDefined();
+    if (ashbyInput?.settings.source !== 'ashby') {
+      return;
+    }
+
+    const effectiveFilters = ashbyInput.settings.settings.filters;
+    expect(effectiveFilters.boards).toStrictEqual(['acme-cloud', 'example.io']);
+    expect(effectiveFilters.departmentIncludeKeywords).toStrictEqual([
+      'engineering',
+      'ai',
+    ]);
+    expect(effectiveFilters.titleIncludeKeywords).toHaveLength(3);
+    expect(new Set(effectiveFilters.titleIncludeKeywords)).toStrictEqual(
+      new Set(['developer', 'ai', 'engineer']),
+    );
+    expect(effectiveFilters.titleExcludeKeywords).toHaveLength(3);
+    expect(new Set(effectiveFilters.titleExcludeKeywords)).toStrictEqual(
+      new Set(['rf', 'sales', 'principal']),
+    );
+    expect(effectiveFilters.locationIncludeKeywords).toHaveLength(3);
+    expect(new Set(effectiveFilters.locationIncludeKeywords)).toStrictEqual(
+      new Set(['berlin', 'remote', 'germany']),
+    );
+
     const jobicyInput = ingestionInputs.find(
       (entry) => entry.source === 'jobicy',
     );
