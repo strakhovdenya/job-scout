@@ -16,6 +16,7 @@ import { runFixtureFeed } from '../run-feed.ts';
 import {
   encodeGreenhouseEnvelope,
   greenhouseTestSettings,
+  makeGreenhouseDepartmentsEnvelope,
   makeGreenhouseJob,
 } from '../test-fixtures/greenhouse-feed/settings.ts';
 import { trackedCommand } from '../test-fixtures/jobicy-run/command.ts';
@@ -88,6 +89,7 @@ function createFeedHarness(options: {
   departmentIncludeKeywords?: readonly string[];
   departmentExcludeKeywords?: readonly string[];
   locationIncludeKeywords?: readonly string[];
+  titleIncludeKeywords?: readonly string[];
   titleExcludeKeywords?: readonly string[];
   respond: (
     url: string,
@@ -120,6 +122,11 @@ function createFeedHarness(options: {
         ? {}
         : {
             locationIncludeKeywords: [...options.locationIncludeKeywords],
+          }),
+      ...(options.titleIncludeKeywords === undefined
+        ? {}
+        : {
+            titleIncludeKeywords: [...options.titleIncludeKeywords],
           }),
       ...(options.titleExcludeKeywords === undefined
         ? {}
@@ -264,35 +271,40 @@ describe('greenhouse feed adapter', () => {
     expect(greenhouseFeedRequest(greenhouseTestSettings, 1)).toStrictEqual({
       source: 'greenhouse',
       phase: 'feed',
-      url: 'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
+      url: 'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
     });
 
     const result = await readGreenhousePage(baseInput, () =>
       Promise.resolve({
         ok: true,
         headersAt: OBSERVED_AT,
-        body: encodeGreenhouseEnvelope({
-          jobs: [
-            makeGreenhouseJob({
-              id: 10042,
-              content:
-                '&lt;h2&gt;About the Role&lt;/h2&gt;&lt;p&gt;Build &amp;amp; scale TypeScript APIs.&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;',
-            }),
-            makeGreenhouseJob({
-              id: 'not-an-integer',
-              title: 'Invalid ID Role',
-            }),
-            makeGreenhouseJob({
-              id: 10044,
-              title: '   ',
-            }),
-            makeGreenhouseJob({
-              id: 10045,
-              absolute_url: 'http://insecure.example/jobs/10045',
-            }),
-          ],
-          meta: { total: 4 },
-        }),
+        body: encodeGreenhouseEnvelope(
+          makeGreenhouseDepartmentsEnvelope([
+            {
+              id: 1,
+              name: 'Engineering',
+              jobs: [
+                makeGreenhouseJob({
+                  id: 10042,
+                  content:
+                    '&lt;h2&gt;About the Role&lt;/h2&gt;&lt;p&gt;Build &amp;amp; scale TypeScript APIs.&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;',
+                }),
+                makeGreenhouseJob({
+                  id: 'not-an-integer',
+                  title: 'Invalid ID Role',
+                }),
+                makeGreenhouseJob({
+                  id: 10044,
+                  title: '   ',
+                }),
+                makeGreenhouseJob({
+                  id: 10045,
+                  absolute_url: 'http://insecure.example/jobs/10045',
+                }),
+              ],
+            },
+          ]),
+        ),
       }),
     );
 
@@ -336,29 +348,36 @@ describe('greenhouse feed adapter', () => {
       Promise.resolve({
         ok: true,
         headersAt: OBSERVED_AT,
-        body: encodeGreenhouseEnvelope({
-          jobs: [
-            makeGreenhouseJob({
-              id: 10042,
-              company_name: 'Acme Cloud GmbH',
-              location: { name: 'Berlin, Germany (Hybrid)' },
-              absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/10042',
-              language: 'en',
-              first_published: '2026-12-20T09:00:00-05:00',
-              updated_at: '2026-12-28T14:30:00-05:00',
-            }),
-            makeGreenhouseJob({
-              id: 10043,
-              company_name: '   ',
-              location: null,
-              absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/10043',
-              language: null,
-              first_published: null,
-              updated_at: null,
-            }),
-          ],
-          meta: { total: 2 },
-        }),
+        body: encodeGreenhouseEnvelope(
+          makeGreenhouseDepartmentsEnvelope([
+            {
+              id: 1,
+              name: 'Engineering',
+              jobs: [
+                makeGreenhouseJob({
+                  id: 10042,
+                  company_name: 'Acme Cloud GmbH',
+                  location: { name: 'Berlin, Germany (Hybrid)' },
+                  absolute_url:
+                    'https://boards.greenhouse.io/acmecloud/jobs/10042',
+                  language: 'en',
+                  first_published: '2026-12-20T09:00:00-05:00',
+                  updated_at: '2026-12-28T14:30:00-05:00',
+                }),
+                makeGreenhouseJob({
+                  id: 10043,
+                  company_name: '   ',
+                  location: null,
+                  absolute_url:
+                    'https://boards.greenhouse.io/acmecloud/jobs/10043',
+                  language: null,
+                  first_published: null,
+                  updated_at: null,
+                }),
+              ],
+            },
+          ]),
+        ),
       }),
     );
 
@@ -444,38 +463,68 @@ describe('greenhouse feed adapter', () => {
         departmentIncludeKeywords: ['engineering', 'platform'],
       },
     };
-    const jobsPayload = {
-      jobs: [
-        makeGreenhouseJob({
-          id: 1,
-          title: 'Backend Engineer',
-          departments: [{ id: 10, name: 'Core Engineering' }],
-        }),
-        makeGreenhouseJob({
-          id: 2,
-          title: 'Enterprise Account Executive',
-          departments: [{ id: 11, name: 'Enterprise Sales' }],
-        }),
-        makeGreenhouseJob({
-          id: 3,
-          title: 'Generalist Software Developer',
-          departments: [],
-        }),
-        makeGreenhouseJob({
-          id: 4,
-          title: 'Staff Systems Engineer',
-          departments: undefined,
-        }),
-        makeGreenhouseJob({
-          id: 5,
-          title: 'Platform Infrastructure Engineer',
-          departments: [
-            { id: 12, name: 'Legal' },
-            { id: 13, name: 'Cloud Platform' },
-          ],
-        }),
-      ],
-    };
+    const jobsPayload = makeGreenhouseDepartmentsEnvelope([
+      {
+        id: 10,
+        name: 'Core Engineering',
+        jobs: [
+          makeGreenhouseJob({
+            id: 1,
+            title: 'Backend Engineer',
+          }),
+        ],
+      },
+      {
+        id: 11,
+        name: 'Enterprise Sales',
+        jobs: [
+          makeGreenhouseJob({
+            id: 2,
+            title: 'Enterprise Account Executive',
+          }),
+        ],
+      },
+      {
+        id: null,
+        name: 'No Department',
+        jobs: [
+          makeGreenhouseJob({
+            id: 3,
+            title: 'Generalist Software Developer',
+          }),
+        ],
+      },
+      {
+        id: 99,
+        name: '   ',
+        jobs: [
+          makeGreenhouseJob({
+            id: 4,
+            title: 'Staff Systems Engineer',
+          }),
+        ],
+      },
+      {
+        id: 12,
+        name: 'Legal',
+        jobs: [
+          makeGreenhouseJob({
+            id: 5,
+            title: 'Platform Infrastructure Engineer',
+          }),
+        ],
+      },
+      {
+        id: 13,
+        name: 'Cloud Platform',
+        jobs: [
+          makeGreenhouseJob({
+            id: 5,
+            title: 'Platform Infrastructure Engineer',
+          }),
+        ],
+      },
+    ]);
 
     const filtered = await readGreenhousePage(
       { ...baseInput, settings: filteredSettings },
@@ -526,7 +575,13 @@ describe('greenhouse feed adapter', () => {
       respond: (url, _attemptIndex, headersAt) => {
         if (url.includes('/boards/acmecloud/')) {
           return jsonAttempt(
-            { jobs: [makeGreenhouseJob({ id: 2001 })] },
+            makeGreenhouseDepartmentsEnvelope([
+              {
+                id: 1,
+                name: 'Engineering',
+                jobs: [makeGreenhouseJob({ id: 2001 })],
+              },
+            ]),
             headersAt,
           );
         }
@@ -537,16 +592,20 @@ describe('greenhouse feed adapter', () => {
           return http503Attempt(headersAt);
         }
         return jsonAttempt(
-          {
-            jobs: [
-              makeGreenhouseJob({
-                id: 3001,
-                company_name: 'Example Platform Inc',
-                absolute_url:
-                  'https://boards.greenhouse.io/example-platform/jobs/3001',
-              }),
-            ],
-          },
+          makeGreenhouseDepartmentsEnvelope([
+            {
+              id: 2,
+              name: 'Engineering',
+              jobs: [
+                makeGreenhouseJob({
+                  id: 3001,
+                  company_name: 'Example Platform Inc',
+                  absolute_url:
+                    'https://boards.greenhouse.io/example-platform/jobs/3001',
+                }),
+              ],
+            },
+          ]),
           headersAt,
         );
       },
@@ -569,16 +628,16 @@ describe('greenhouse feed adapter', () => {
     ).toStrictEqual(['acmecloud:2001', 'example-platform:3001']);
     const visitedUrls = isolated.requests.map((entry) => entry.url);
     expect(visitedUrls[0]).toBe(
-      'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
+      'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
     );
     expect(visitedUrls).toContain(
-      'https://boards-api.greenhouse.io/v1/boards/migrated-board/jobs',
+      'https://boards-api.greenhouse.io/v1/boards/migrated-board/departments',
     );
     expect(visitedUrls).toContain(
-      'https://boards-api.greenhouse.io/v1/boards/flaky-board/jobs',
+      'https://boards-api.greenhouse.io/v1/boards/flaky-board/departments',
     );
     expect(visitedUrls.at(-1)).toBe(
-      'https://boards-api.greenhouse.io/v1/boards/example-platform/jobs',
+      'https://boards-api.greenhouse.io/v1/boards/example-platform/departments',
     );
     for (let index = 1; index < isolated.requests.length; index += 1) {
       const previous = isolated.requests[index - 1];
@@ -596,30 +655,38 @@ describe('greenhouse feed adapter', () => {
       respond: (url, _attemptIndex, headersAt) => {
         if (url.includes('/boards/acmecloud/')) {
           return jsonAttempt(
-            {
-              jobs: [
-                makeGreenhouseJob({ id: 2011 }),
-                makeGreenhouseJob({ id: 2012 }),
-              ],
-            },
+            makeGreenhouseDepartmentsEnvelope([
+              {
+                id: 1,
+                name: 'Engineering',
+                jobs: [
+                  makeGreenhouseJob({ id: 2011 }),
+                  makeGreenhouseJob({ id: 2012 }),
+                ],
+              },
+            ]),
             headersAt,
           );
         }
         return jsonAttempt(
-          {
-            jobs: [
-              makeGreenhouseJob({
-                id: 3011,
-                absolute_url:
-                  'https://boards.greenhouse.io/example-platform/jobs/3011',
-              }),
-              makeGreenhouseJob({
-                id: 3012,
-                absolute_url:
-                  'https://boards.greenhouse.io/example-platform/jobs/3012',
-              }),
-            ],
-          },
+          makeGreenhouseDepartmentsEnvelope([
+            {
+              id: 2,
+              name: 'Engineering',
+              jobs: [
+                makeGreenhouseJob({
+                  id: 3011,
+                  absolute_url:
+                    'https://boards.greenhouse.io/example-platform/jobs/3011',
+                }),
+                makeGreenhouseJob({
+                  id: 3012,
+                  absolute_url:
+                    'https://boards.greenhouse.io/example-platform/jobs/3012',
+                }),
+              ],
+            },
+          ]),
           headersAt,
         );
       },
@@ -669,10 +736,16 @@ describe('greenhouse feed adapter', () => {
       boards: ['empty-board', 'acmecloud'],
       respond: (url, _attemptIndex, headersAt) => {
         if (url.includes('/boards/empty-board/')) {
-          return jsonAttempt({ jobs: [], meta: { total: 0 } }, headersAt);
+          return jsonAttempt({ departments: [] }, headersAt);
         }
         return jsonAttempt(
-          { jobs: [makeGreenhouseJob({ id: 4001 })] },
+          makeGreenhouseDepartmentsEnvelope([
+            {
+              id: 1,
+              name: 'Engineering',
+              jobs: [makeGreenhouseJob({ id: 4001 })],
+            },
+          ]),
           headersAt,
         );
       },
@@ -691,8 +764,8 @@ describe('greenhouse feed adapter', () => {
     expect(firstResult.conclusion.collection.outcome).toBe('success');
     expect(firstResult.conclusion.stopCodes).toStrictEqual(['exhausted']);
     expect(emptyThenHealthy.requests.map((entry) => entry.url)).toStrictEqual([
-      'https://boards-api.greenhouse.io/v1/boards/empty-board/jobs',
-      'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
+      'https://boards-api.greenhouse.io/v1/boards/empty-board/departments',
+      'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
     ]);
     expect(
       emptyThenHealthy.committed.map((item) => item.identity.externalId),
@@ -702,7 +775,7 @@ describe('greenhouse feed adapter', () => {
       boards: ['empty-board', 'migrated-board'],
       respond: (url, _attemptIndex, headersAt) =>
         url.includes('/boards/empty-board/')
-          ? jsonAttempt({ jobs: [], meta: { total: 0 } }, headersAt)
+          ? jsonAttempt({ departments: [] }, headersAt)
           : http404Attempt(headersAt),
     });
 
@@ -718,80 +791,98 @@ describe('greenhouse feed adapter', () => {
 
     expect(secondResult.conclusion.collection.outcome).toBe('success');
     expect(emptyThenBroken.requests.map((entry) => entry.url)).toStrictEqual([
-      'https://boards-api.greenhouse.io/v1/boards/empty-board/jobs',
-      'https://boards-api.greenhouse.io/v1/boards/migrated-board/jobs',
+      'https://boards-api.greenhouse.io/v1/boards/empty-board/departments',
+      'https://boards-api.greenhouse.io/v1/boards/migrated-board/departments',
     ]);
   });
 
   it('filters lightweight Greenhouse board entries by department, location, and title before detail fetch', async () => {
-    const indexJobs = [
-      makeLightweightIndexJob({
-        id: 5001,
-        title: 'Performance Engineer',
-        departments: [{ id: 1, name: 'Core Engineering' }],
-        location: { name: 'Barcelona; Berlin, Germany' },
-        absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5001',
-      }),
-      makeLightweightIndexJob({
-        id: 5002,
-        title: 'MVP Platform Engineer',
-        departments: [],
-        location: { name: 'Remote - EU' },
-        absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5002',
-      }),
-      makeLightweightIndexJob({
-        id: 5003,
-        title: 'Backend Engineer',
-        departments: undefined,
-        location: null,
-        absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5003',
-      }),
-      makeLightweightIndexJob({
-        id: 5004,
-        title: 'Full-Stack Engineer',
-        departments: [
-          { id: 2, name: 'Engineering' },
-          { id: 3, name: 'Sales Enablement' },
+    const indexEnvelope = makeGreenhouseDepartmentsEnvelope([
+      {
+        id: 1,
+        name: 'Core Engineering',
+        jobs: [
+          makeLightweightIndexJob({
+            id: 5001,
+            title: 'Performance Engineer',
+            location: { name: 'Barcelona; Berlin, Germany' },
+            absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5001',
+          }),
+          makeLightweightIndexJob({
+            id: 5004,
+            title: 'Full-Stack Engineer',
+            location: { name: 'Berlin, Germany' },
+            absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5004',
+          }),
+          makeLightweightIndexJob({
+            id: 5006,
+            title: 'Senior Backend Engineer',
+            location: { name: 'San Francisco, CA, United States' },
+            absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5006',
+          }),
+          makeLightweightIndexJob({
+            id: 5007,
+            title: 'Principal Software Engineer',
+            location: { name: 'Berlin, Germany' },
+            absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5007',
+          }),
+          makeLightweightIndexJob({
+            id: 5008,
+            title: 'Lead RF Test & Integration Engineer',
+            location: { name: 'Munich, Germany' },
+            absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5008',
+          }),
+          makeLightweightIndexJob({
+            id: 5009,
+            title: 'VP of Engineering',
+            location: { name: 'Remote' },
+            absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5009',
+          }),
         ],
-        location: { name: 'Berlin, Germany' },
-        absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5004',
-      }),
-      makeLightweightIndexJob({
-        id: 5005,
-        title: 'Account Executive',
-        departments: [{ id: 4, name: 'Enterprise Sales' }],
-        location: { name: 'Berlin, Germany' },
-        absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5005',
-      }),
-      makeLightweightIndexJob({
-        id: 5006,
-        title: 'Senior Backend Engineer',
-        departments: [{ id: 1, name: 'Engineering' }],
-        location: { name: 'San Francisco, CA, United States' },
-        absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5006',
-      }),
-      makeLightweightIndexJob({
-        id: 5007,
-        title: 'Principal Software Engineer',
-        departments: [{ id: 1, name: 'Engineering' }],
-        location: { name: 'Berlin, Germany' },
-        absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5007',
-      }),
-      makeLightweightIndexJob({
-        id: 5008,
-        title: 'Lead RF Test & Integration Engineer',
-        departments: [{ id: 1, name: 'Engineering' }],
-        location: { name: 'Munich, Germany' },
-        absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5008',
-      }),
-      makeLightweightIndexJob({
-        id: 5009,
-        title: 'VP of Engineering',
-        departments: [{ id: 1, name: 'Engineering' }],
-        location: { name: 'Remote' },
-        absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5009',
-      }),
-    ];
+      },
+      {
+        id: 3,
+        name: 'Sales Enablement',
+        jobs: [
+          makeLightweightIndexJob({
+            id: 5004,
+            title: 'Full-Stack Engineer',
+            location: { name: 'Berlin, Germany' },
+            absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5004',
+          }),
+        ],
+      },
+      {
+        id: 4,
+        name: 'Enterprise Sales',
+        jobs: [
+          makeLightweightIndexJob({
+            id: 5005,
+            title: 'Account Executive',
+            location: { name: 'Berlin, Germany' },
+            absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5005',
+          }),
+        ],
+      },
+      {
+        id: null,
+        name: 'No Department',
+        jobs: [
+          makeLightweightIndexJob({
+            id: 5002,
+            title: 'MVP Platform Engineer',
+            location: { name: 'Remote - EU' },
+            absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5002',
+          }),
+          makeLightweightIndexJob({
+            id: 5003,
+            title: 'Backend Engineer',
+            location: null,
+            absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/5003',
+          }),
+        ],
+      },
+    ]);
 
     const detailById = new Map<number, Record<string, unknown>>([
       [
@@ -838,12 +929,10 @@ describe('greenhouse feed adapter', () => {
       titleExcludeKeywords: ['principal', 'rf', 'vp'],
       respond: (url, _attemptIndex, headersAt) => {
         if (
-          url === 'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs'
+          url ===
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments'
         ) {
-          return jsonAttempt(
-            { jobs: indexJobs, meta: { total: indexJobs.length } },
-            headersAt,
-          );
+          return jsonAttempt(indexEnvelope, headersAt);
         }
         const match = /\/jobs\/(\d+)$/u.exec(url);
         const id = match?.[1] === undefined ? NaN : Number(match[1]);
@@ -867,7 +956,7 @@ describe('greenhouse feed adapter', () => {
 
     expect(result.conclusion.collection.outcome).toBe('success');
     expect(harness.requests.map((entry) => entry.url)).toStrictEqual([
-      'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
+      'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
       'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/5001',
       'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/5002',
       'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/5003',
@@ -917,10 +1006,13 @@ describe('greenhouse feed adapter', () => {
       titleExcludeKeywords: ['principal'],
       respond: (url, _attemptIndex, headersAt) => {
         if (
-          url === 'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs'
+          url ===
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments'
         ) {
           return jsonAttempt(
-            { jobs: indexJobs, meta: { total: indexJobs.length } },
+            makeGreenhouseDepartmentsEnvelope([
+              { id: 1, name: 'Engineering', jobs: indexJobs },
+            ]),
             headersAt,
           );
         }
@@ -979,7 +1071,7 @@ describe('greenhouse feed adapter', () => {
     expect(result.conclusion.collection.outcome).toBe('success');
     const visitedUrls = harness.requests.map((entry) => entry.url);
     expect(visitedUrls).toStrictEqual([
-      'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
+      'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
       'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/6001',
       'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/6003',
       'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/6004',
@@ -1013,27 +1105,32 @@ describe('greenhouse feed adapter', () => {
       maxDetailFetches: 2,
       respond: (url, _attemptIndex, headersAt) => {
         if (
-          url === 'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs'
+          url ===
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments'
         ) {
           return jsonAttempt(
-            {
-              jobs: [
-                makeGreenhouseJob({
-                  id: 7001,
-                  title: 'Inline Content Engineer',
-                  absolute_url:
-                    'https://boards.greenhouse.io/acmecloud/jobs/7001',
-                  content:
-                    '&lt;p&gt;Inline description already present.&lt;/p&gt;',
-                }),
-                makeLightweightIndexJob({
-                  id: 7002,
-                  title: 'Backend Engineer',
-                  absolute_url:
-                    'https://boards.greenhouse.io/acmecloud/jobs/7002',
-                }),
-              ],
-            },
+            makeGreenhouseDepartmentsEnvelope([
+              {
+                id: 1,
+                name: 'Engineering',
+                jobs: [
+                  makeGreenhouseJob({
+                    id: 7001,
+                    title: 'Inline Content Engineer',
+                    absolute_url:
+                      'https://boards.greenhouse.io/acmecloud/jobs/7001',
+                    content:
+                      '&lt;p&gt;Inline description already present.&lt;/p&gt;',
+                  }),
+                  makeLightweightIndexJob({
+                    id: 7002,
+                    title: 'Backend Engineer',
+                    absolute_url:
+                      'https://boards.greenhouse.io/acmecloud/jobs/7002',
+                  }),
+                ],
+              },
+            ]),
             headersAt,
           );
         }
@@ -1053,27 +1150,31 @@ describe('greenhouse feed adapter', () => {
         }
         if (
           url ===
-          'https://boards-api.greenhouse.io/v1/boards/example-platform/jobs'
+          'https://boards-api.greenhouse.io/v1/boards/example-platform/departments'
         ) {
           return jsonAttempt(
-            {
-              jobs: [
-                makeLightweightIndexJob({
-                  id: 7003,
-                  title: 'Platform Engineer',
-                  company_name: 'Example Platform Inc',
-                  absolute_url:
-                    'https://boards.greenhouse.io/example-platform/jobs/7003',
-                }),
-                makeLightweightIndexJob({
-                  id: 7004,
-                  title: 'Overflow Detail Engineer',
-                  company_name: 'Example Platform Inc',
-                  absolute_url:
-                    'https://boards.greenhouse.io/example-platform/jobs/7004',
-                }),
-              ],
-            },
+            makeGreenhouseDepartmentsEnvelope([
+              {
+                id: 2,
+                name: 'Engineering',
+                jobs: [
+                  makeLightweightIndexJob({
+                    id: 7003,
+                    title: 'Platform Engineer',
+                    company_name: 'Example Platform Inc',
+                    absolute_url:
+                      'https://boards.greenhouse.io/example-platform/jobs/7003',
+                  }),
+                  makeLightweightIndexJob({
+                    id: 7004,
+                    title: 'Overflow Detail Engineer',
+                    company_name: 'Example Platform Inc',
+                    absolute_url:
+                      'https://boards.greenhouse.io/example-platform/jobs/7004',
+                  }),
+                ],
+              },
+            ]),
             headersAt,
           );
         }
@@ -1109,9 +1210,9 @@ describe('greenhouse feed adapter', () => {
 
     expect(result.conclusion.collection.outcome).toBe('success');
     expect(harness.requests.map((entry) => entry.url)).toStrictEqual([
-      'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
+      'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
       'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/7002',
-      'https://boards-api.greenhouse.io/v1/boards/example-platform/jobs',
+      'https://boards-api.greenhouse.io/v1/boards/example-platform/departments',
       'https://boards-api.greenhouse.io/v1/boards/example-platform/jobs/7003',
     ]);
     expect(
@@ -1123,6 +1224,257 @@ describe('greenhouse feed adapter', () => {
     ]);
     expect(harness.committed[0]?.content.description.text).toContain(
       'Inline description already present.',
+    );
+  });
+
+  it('decodes Greenhouse departments index, deduplicates multi-department jobs, and filters before detail fetch', async () => {
+    const multiDepartmentSharedJob = makeLightweightIndexJob({
+      id: 8001,
+      title: 'Cloud Platform Engineer',
+      location: { name: 'Berlin, Germany' },
+      absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8001',
+      departments: undefined,
+    });
+    const excludedByMergedDeptJob = makeLightweightIndexJob({
+      id: 8002,
+      title: 'Revenue Systems Engineer',
+      location: { name: 'Berlin, Germany' },
+      absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8002',
+      departments: undefined,
+    });
+    const noDepartmentKeptJob = makeLightweightIndexJob({
+      id: 8003,
+      title: 'Full-Stack Developer',
+      location: { name: 'Remote - Europe' },
+      absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8003',
+      departments: undefined,
+    });
+    const noDepartmentNonEngineeringJob = makeLightweightIndexJob({
+      id: 8004,
+      title: 'Warehouse Operator',
+      location: { name: 'Berlin, Germany' },
+      absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8004',
+      departments: undefined,
+    });
+    const nonTargetDepartmentJob = makeLightweightIndexJob({
+      id: 8005,
+      title: 'Payroll Team Lead',
+      location: { name: 'Munich, Germany' },
+      absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8005',
+      departments: undefined,
+    });
+    const titleExcludedEngineeringJob = makeLightweightIndexJob({
+      id: 8006,
+      title: 'Principal Backend Engineer',
+      location: { name: 'Berlin, Germany' },
+      absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8006',
+      departments: undefined,
+    });
+    const tokenBoundaryMissJob = makeLightweightIndexJob({
+      id: 8007,
+      title: 'Cargo Operations Manager',
+      location: { name: 'Berlin, Germany' },
+      absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8007',
+      departments: undefined,
+    });
+    const blankDepartmentFailOpenJob = makeLightweightIndexJob({
+      id: 8008,
+      title: 'Go Backend Specialist',
+      location: null,
+      absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8008',
+      departments: undefined,
+    });
+
+    const departmentsPayload = {
+      departments: [
+        {
+          id: 10,
+          name: 'Legal',
+          jobs: [multiDepartmentSharedJob],
+        },
+        {
+          id: 11,
+          name: 'Core Engineering',
+          jobs: [
+            excludedByMergedDeptJob,
+            titleExcludedEngineeringJob,
+            tokenBoundaryMissJob,
+          ],
+        },
+        {
+          id: 12,
+          name: 'Cloud Platform',
+          jobs: [multiDepartmentSharedJob],
+        },
+        {
+          id: 13,
+          name: 'Enterprise Sales',
+          jobs: [excludedByMergedDeptJob, nonTargetDepartmentJob],
+        },
+        {
+          id: null,
+          name: 'No Department',
+          jobs: [noDepartmentKeptJob, noDepartmentNonEngineeringJob],
+        },
+        {
+          id: 14,
+          name: '   ',
+          jobs: [blankDepartmentFailOpenJob],
+        },
+      ],
+    };
+
+    const detailById = new Map<number, Record<string, unknown>>([
+      [
+        8001,
+        makeGreenhouseJob({
+          id: 8001,
+          title: 'Cloud Platform Engineer',
+          location: { name: 'Berlin, Germany' },
+          absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8001',
+          content: '&lt;p&gt;Build multi-region platform services.&lt;/p&gt;',
+        }),
+      ],
+      [
+        8003,
+        makeGreenhouseJob({
+          id: 8003,
+          title: 'Full-Stack Developer',
+          location: { name: 'Remote - Europe' },
+          absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8003',
+          content: '&lt;p&gt;Build TypeScript web apps.&lt;/p&gt;',
+        }),
+      ],
+      [
+        8008,
+        makeGreenhouseJob({
+          id: 8008,
+          title: 'Go Backend Specialist',
+          location: null,
+          absolute_url: 'https://boards.greenhouse.io/acmecloud/jobs/8008',
+          content: '&lt;p&gt;Maintain Go APIs.&lt;/p&gt;',
+        }),
+      ],
+    ]);
+
+    const harness = createFeedHarness({
+      boards: ['acmecloud'],
+      departmentIncludeKeywords: ['engineering', 'platform'],
+      departmentExcludeKeywords: ['sales'],
+      locationIncludeKeywords: ['germany', 'remote'],
+      titleIncludeKeywords: ['engineer', 'developer', 'go'],
+      titleExcludeKeywords: ['principal'],
+      respond: (url, _attemptIndex, headersAt) => {
+        if (
+          url ===
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments'
+        ) {
+          return jsonAttempt(departmentsPayload, headersAt);
+        }
+        const match = /\/jobs\/(\d+)$/u.exec(url);
+        const id = match?.[1] === undefined ? NaN : Number(match[1]);
+        const detail = detailById.get(id);
+        if (detail !== undefined) {
+          return jsonAttempt(detail, headersAt);
+        }
+        return http404Attempt(headersAt);
+      },
+    });
+
+    const result = await runFixtureFeed({
+      deps: harness.deps,
+      lease,
+      runId: RUN_ID,
+      settings: harness.effective,
+      signal: new AbortController().signal,
+      health: undefined,
+      workDeadlineMs: 300_000,
+    });
+
+    expect(result.conclusion.collection.outcome).toBe('success');
+    // 8001 appears in Legal + Cloud Platform -> deduplicated and fetched once;
+    // 8002 appears in Core Engineering + Enterprise Sales -> excluded by merged Sales dept;
+    // 8003 (No Department) & 8008 (blank dept) -> fail-open for departmentIncludeKeywords and pass titleIncludeKeywords;
+    // 8004 (No Department, Warehouse Operator), 8005 (Payroll), 8006 (Principal), 8007 (Cargo) -> dropped before detail fetch.
+    expect(harness.requests.map((entry) => entry.url)).toStrictEqual([
+      'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
+      'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/8001',
+      'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/8003',
+      'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/8008',
+    ]);
+    expect(
+      harness.committed.map((item) => item.identity.externalId),
+    ).toStrictEqual(['acmecloud:8001', 'acmecloud:8003', 'acmecloud:8008']);
+  });
+
+  it('isolates malformed Greenhouse departments envelopes without aborting other boards', async () => {
+    const isolated = createFeedHarness({
+      boards: ['legacy-jobs-shape', 'bad-departments-type', 'acmecloud'],
+      respond: (url, _attemptIndex, headersAt) => {
+        if (url.includes('/boards/legacy-jobs-shape/')) {
+          return jsonAttempt(
+            { jobs: [makeGreenhouseJob({ id: 9001 })] },
+            headersAt,
+          );
+        }
+        if (url.includes('/boards/bad-departments-type/')) {
+          return jsonAttempt({ departments: 'not-an-array' }, headersAt);
+        }
+        return jsonAttempt(
+          makeGreenhouseDepartmentsEnvelope([
+            {
+              id: 1,
+              name: 'Engineering',
+              jobs: [makeGreenhouseJob({ id: 9002 })],
+            },
+          ]),
+          headersAt,
+        );
+      },
+    });
+
+    const isolatedResult = await runFixtureFeed({
+      deps: isolated.deps,
+      lease,
+      runId: RUN_ID,
+      settings: isolated.effective,
+      signal: new AbortController().signal,
+      health: undefined,
+      workDeadlineMs: 300_000,
+    });
+
+    expect(isolatedResult.conclusion.collection.outcome).toBe('success');
+    expect(
+      isolated.committed.map((item) => item.identity.externalId),
+    ).toStrictEqual(['acmecloud:9002']);
+
+    const allMalformed = createFeedHarness({
+      boards: ['legacy-jobs-shape', 'bad-departments-type'],
+      respond: (url, _attemptIndex, headersAt) => {
+        if (url.includes('/boards/legacy-jobs-shape/')) {
+          return jsonAttempt({ jobs: [] }, headersAt);
+        }
+        return jsonAttempt({ departments: null }, headersAt);
+      },
+    });
+
+    const allMalformedResult = await runFixtureFeed({
+      deps: allMalformed.deps,
+      lease,
+      runId: RUN_ID,
+      settings: allMalformed.effective,
+      signal: new AbortController().signal,
+      health: undefined,
+      workDeadlineMs: 300_000,
+    });
+
+    expect(allMalformed.committed).toHaveLength(0);
+    expect(allMalformedResult.conclusion.collection.outcome).toBe('failed');
+    expect(allMalformedResult.conclusion.collection.errorClass).toBe(
+      'invalid_response',
+    );
+    expect(allMalformedResult.conclusion.stopCodes).toContain(
+      'invalid_envelope',
     );
   });
 });

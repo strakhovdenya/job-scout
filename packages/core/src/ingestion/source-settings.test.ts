@@ -1,4 +1,5 @@
 import {
+  greenhouseFiltersSchema,
   sourcePolicySchema,
   sourceSettingsSchema,
   type SourcePolicy,
@@ -530,6 +531,64 @@ it('validates optional Greenhouse Phase 2 filter and detail budget fields', () =
         },
       }).success,
       String(invalidDetailBudget),
+    ).toBe(false);
+  }
+});
+
+it('validates optional titleIncludeKeywords in greenhouseFiltersSchema', () => {
+  const baseFilters = {
+    boards: ['acmecloud'],
+  };
+
+  // Backward compatibility: omitting titleIncludeKeywords remains valid
+  expect(greenhouseFiltersSchema.safeParse(baseFilters).success).toBe(true);
+
+  // Accepts empty array and up to 64 non-blank entries of <= 64 chars
+  expect(
+    greenhouseFiltersSchema.safeParse({
+      ...baseFilters,
+      titleIncludeKeywords: [],
+    }).success,
+  ).toBe(true);
+
+  const maxKeywords = Array.from({ length: 64 }, (_, index) =>
+    index === 0 ? 'a'.repeat(64) : `kw-${String(index)}`,
+  );
+  const parsedMax = greenhouseFiltersSchema.safeParse({
+    ...baseFilters,
+    titleIncludeKeywords: maxKeywords,
+  });
+  expect(parsedMax.success).toBe(true);
+  if (parsedMax.success) {
+    expect(
+      (parsedMax.data as Record<string, unknown>).titleIncludeKeywords,
+    ).toStrictEqual(maxKeywords);
+  }
+
+  expect(
+    sourceSettingsSchema.safeParse({
+      ...greenhouseSettings,
+      filters: {
+        ...greenhouseSettings.filters,
+        titleIncludeKeywords: ['engineer', 'developer', 'full-stack'],
+      },
+    }).success,
+  ).toBe(true);
+
+  // Rejects blank entries, entries > 64 chars, and arrays > 64 entries
+  for (const invalidKeywords of [
+    [''],
+    ['   '],
+    ['engineer', '   '],
+    ['a'.repeat(65)],
+    Array.from({ length: 65 }, (_, index) => `kw-${String(index)}`),
+  ]) {
+    expect(
+      greenhouseFiltersSchema.safeParse({
+        ...baseFilters,
+        titleIncludeKeywords: invalidKeywords,
+      }).success,
+      JSON.stringify(invalidKeywords.slice(0, 3)),
     ).toBe(false);
   }
 });

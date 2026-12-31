@@ -84,6 +84,7 @@ const workerSourcesSchema = z
   );
 
 export const workerPrefilterSchema = z.strictObject({
+  titleIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
   titleExcludeKeywords: z.array(nonblankText(64)).max(100).optional(),
   locationIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
 });

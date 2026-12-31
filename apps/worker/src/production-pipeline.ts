@@ -278,6 +278,62 @@ function resolveAbortExitCode(signal: AbortSignal): 130 | 143 {
   return signal.reason === 143 ? 143 : 130;
 }
 
+function mergeKeywordUnion(
+  base: readonly string[] | undefined,
+  inherited: readonly string[] | undefined,
+): string[] | undefined {
+  if (
+    (base === undefined || base.length === 0) &&
+    (inherited === undefined || inherited.length === 0)
+  ) {
+    return base === undefined ? undefined : [...base];
+  }
+  const merged = new Set<string>();
+  for (const keyword of base ?? []) {
+    merged.add(keyword);
+  }
+  for (const keyword of inherited ?? []) {
+    merged.add(keyword);
+  }
+  return [...merged];
+}
+
+function mergeGreenhousePrefilter(
+  resolved: Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }>,
+  prefilter: WorkerJobConfig['prefilter'],
+): Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }> {
+  if (resolved.source !== 'greenhouse' || prefilter === undefined) {
+    return resolved;
+  }
+  const { filters } = resolved.settings;
+  const titleIncludeKeywords = mergeKeywordUnion(
+    filters.titleIncludeKeywords,
+    prefilter.titleIncludeKeywords,
+  );
+  const titleExcludeKeywords = mergeKeywordUnion(
+    filters.titleExcludeKeywords,
+    prefilter.titleExcludeKeywords,
+  );
+  const locationIncludeKeywords = mergeKeywordUnion(
+    filters.locationIncludeKeywords,
+    prefilter.locationIncludeKeywords,
+  );
+  return {
+    ...resolved,
+    settings: {
+      ...resolved.settings,
+      filters: {
+        ...filters,
+        ...(titleIncludeKeywords === undefined ? {} : { titleIncludeKeywords }),
+        ...(titleExcludeKeywords === undefined ? {} : { titleExcludeKeywords }),
+        ...(locationIncludeKeywords === undefined
+          ? {}
+          : { locationIncludeKeywords }),
+      },
+    },
+  };
+}
+
 function resolvePermittedSources(
   config: RuntimeConfig,
   workerConfig: WorkerJobConfig,
@@ -308,7 +364,7 @@ function resolvePermittedSources(
         `Source ${source} is not permitted in production (${resolved.blockReason})`,
       );
     }
-    permitted.push(resolved);
+    permitted.push(mergeGreenhousePrefilter(resolved, workerConfig.prefilter));
   }
 
   if (permitted.length === 0) {
@@ -324,11 +380,11 @@ function isAllowedGreenhousePath(
   boards: readonly string[],
 ): boolean {
   for (const token of boards) {
-    const indexPath = `/v1/boards/${token}/jobs`;
-    if (pathname === indexPath) {
+    const departmentsPath = `/v1/boards/${token}/departments`;
+    if (pathname === departmentsPath) {
       return true;
     }
-    const detailPrefix = `${indexPath}/`;
+    const detailPrefix = `/v1/boards/${token}/jobs/`;
     if (
       pathname.startsWith(detailPrefix) &&
       GREENHOUSE_DETAIL_ID_PATTERN.test(pathname.slice(detailPrefix.length))

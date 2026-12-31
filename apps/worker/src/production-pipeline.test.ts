@@ -537,7 +537,7 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
         source: 'greenhouse',
         phase: 'feed',
         url: new URL(
-          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs?content=true',
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
         ),
       }),
     ).toBe(true);
@@ -546,7 +546,7 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
         source: 'greenhouse',
         phase: 'feed',
         url: new URL(
-          'https://boards-api.greenhouse.io/v1/boards/example-platform/jobs?content=true',
+          'https://boards-api.greenhouse.io/v1/boards/example-platform/departments',
         ),
       }),
     ).toBe(true);
@@ -557,7 +557,7 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
         source: 'greenhouse' as const,
         phase: 'feed' as const,
         url: new URL(
-          'https://boards-api.greenhouse.io/v1/boards/unconfigured-board/jobs?content=true',
+          'https://boards-api.greenhouse.io/v1/boards/unconfigured-board/departments',
         ),
       },
       {
@@ -565,23 +565,21 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
         source: 'greenhouse' as const,
         phase: 'feed' as const,
         url: new URL(
-          'https://boards-api.eu.greenhouse.io/v1/boards/acmecloud/jobs?content=true',
+          'https://boards-api.eu.greenhouse.io/v1/boards/acmecloud/departments',
         ),
       },
       {
         label: 'unrelated host',
         source: 'greenhouse' as const,
         phase: 'feed' as const,
-        url: new URL(
-          'https://evil.example/v1/boards/acmecloud/jobs?content=true',
-        ),
+        url: new URL('https://evil.example/v1/boards/acmecloud/departments'),
       },
       {
-        label: 'unexpected subpath',
+        label: 'superseded board jobs listing subpath',
         source: 'greenhouse' as const,
         phase: 'feed' as const,
         url: new URL(
-          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
         ),
       },
       {
@@ -589,7 +587,7 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
         source: 'greenhouse' as const,
         phase: 'status' as const,
         url: new URL(
-          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs?content=true',
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
         ),
       },
     ];
@@ -651,7 +649,7 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
       request: {
         source: 'greenhouse',
         phase: 'feed',
-        url: 'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs?content=true',
+        url: 'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
       },
       attemptId: {
         runId: '82000000-0000-4000-8000-000000000001',
@@ -876,9 +874,9 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
 
     const allowedTargets = [
       {
-        label: 'configured board lightweight index',
+        label: 'configured board departments index',
         url: new URL(
-          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
         ),
       },
       {
@@ -1081,5 +1079,213 @@ describe('Greenhouse production pipeline wiring (Issue #82)', () => {
       expect(redirectDetailResult.reason).toBe('redirect');
     }
     expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('merges workerConfig.prefilter into Greenhouse index filters and enforces departments and detail SSRF paths', async () => {
+    const prodConfig = loadRuntimeConfig(prodEnv);
+    const resolvedGreenhouse = resolveSourceSettings({
+      runtime: prodConfig,
+      source: 'greenhouse',
+      settings: greenhouseTestSettings,
+      now: '2026-12-30T10:00:00.000Z',
+    });
+    expect(resolvedGreenhouse.kind).toBe('fixture_ready');
+    if (resolvedGreenhouse.kind !== 'fixture_ready') {
+      return;
+    }
+
+    // Tightened SSRF allowlist: /departments and /jobs/<numericId> only
+    expect(
+      isAllowedTarget(resolvedGreenhouse, {
+        source: 'greenhouse',
+        phase: 'feed',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
+        ),
+      }),
+    ).toBe(true);
+    expect(
+      isAllowedTarget(resolvedGreenhouse, {
+        source: 'greenhouse',
+        phase: 'feed',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs/10042',
+        ),
+      }),
+    ).toBe(true);
+
+    for (const disallowed of [
+      {
+        label: 'superseded /jobs listing',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
+        ),
+      },
+      {
+        label: 'superseded /jobs?content=true listing',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs?content=true',
+        ),
+      },
+      {
+        label: 'extra segment after /departments',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments/10',
+        ),
+      },
+      {
+        label: 'unconfigured board /departments',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/other-board/departments',
+        ),
+      },
+    ]) {
+      expect(
+        isAllowedTarget(resolvedGreenhouse, {
+          source: 'greenhouse',
+          phase: 'feed',
+          url: disallowed.url,
+        }),
+        disallowed.label,
+      ).toBe(false);
+    }
+
+    // Prefilter inheritance into Greenhouse effective index filters
+    const greenhouseConfigWithPrefilter = {
+      schemaVersion: 1 as const,
+      datasetId: fixtureDatasetId,
+      scopeId: 'prod-eu-greenhouse-prefilter',
+      profile: example.profile,
+      prefilter: {
+        titleIncludeKeywords: ['engineer', 'developer'],
+        titleExcludeKeywords: ['principal', 'rf'],
+        locationIncludeKeywords: ['germany', 'remote'],
+      },
+      sources: {
+        jobicy: {
+          enabled: true,
+          settings: fixtureSettings,
+          policy: fixturePolicy,
+        },
+        greenhouse: {
+          enabled: true,
+          settings: {
+            ...greenhouseTestSettings,
+            filters: {
+              boards: ['acmecloud', 'example-platform'],
+              departmentIncludeKeywords: ['engineering'],
+              titleIncludeKeywords: ['developer', 'architect'],
+              titleExcludeKeywords: ['rf', 'sales'],
+              locationIncludeKeywords: ['berlin', 'remote'],
+            },
+          },
+          policy: greenhouseTestPolicy,
+        },
+      },
+    };
+
+    const memory = createMemoryDirectStore();
+    const ingestionInputs: ProductionSourceIngestionInput[] = [];
+    const candidate = makeCandidate(
+      '9801',
+      'Senior TypeScript Engineer',
+      'Build backend services in Berlin.',
+    );
+
+    await withMockDecisionsServer(
+      () => APPLY_AT_68_4,
+      async ({ port, caPem }) => {
+        const exitCode = await runWorker({
+          env: prodEnv,
+          logger: captureSilentLogger(),
+          signal: new AbortController().signal,
+          now: () => 0,
+          utcNow: () => epoch,
+          wait: () => Promise.resolve(),
+          createRunId: () => '98000000-0000-4000-8000-000000000001',
+          checkDatabase: () => Promise.resolve(),
+          production: {
+            readWorkerJobConfig: () =>
+              Promise.resolve(greenhouseConfigWithPrefilter),
+            runSourceIngestion: (ingestionInput) => {
+              ingestionInputs.push(ingestionInput);
+              return Promise.resolve({
+                kind: 'completed' as const,
+                exitCode: 0 as const,
+                fetchedCount: 1,
+              });
+            },
+            listActiveDatasetCandidates: () => Promise.resolve([candidate]),
+            directRankStore: memory.store,
+            liveTransport: {
+              endpoint: `https://127.0.0.1:${String(port)}/v1beta/decisions`,
+              caPem,
+              lookup: () =>
+                Promise.resolve([{ address: '127.0.0.1', family: 4 as const }]),
+            },
+            saveWorkerRunSummary: () => Promise.resolve(),
+            terminate: () => Promise.resolve(),
+          },
+        });
+
+        expect(exitCode).toBe(0);
+      },
+    );
+
+    const greenhouseInput = ingestionInputs.find(
+      (entry) => entry.source === 'greenhouse',
+    );
+    expect(greenhouseInput).toBeDefined();
+    if (greenhouseInput?.settings.source !== 'greenhouse') {
+      return;
+    }
+
+    const effectiveFilters = greenhouseInput.settings.settings
+      .filters as Record<string, unknown>;
+    expect(effectiveFilters.boards).toStrictEqual([
+      'acmecloud',
+      'example-platform',
+    ]);
+    expect(effectiveFilters.departmentIncludeKeywords).toStrictEqual([
+      'engineering',
+    ]);
+
+    const mergedTitleInclude = effectiveFilters.titleIncludeKeywords;
+    expect(Array.isArray(mergedTitleInclude)).toBe(true);
+    if (Array.isArray(mergedTitleInclude)) {
+      expect(mergedTitleInclude).toHaveLength(3);
+      expect(new Set(mergedTitleInclude)).toStrictEqual(
+        new Set(['developer', 'architect', 'engineer']),
+      );
+    }
+
+    const mergedTitleExclude = effectiveFilters.titleExcludeKeywords;
+    expect(Array.isArray(mergedTitleExclude)).toBe(true);
+    if (Array.isArray(mergedTitleExclude)) {
+      expect(mergedTitleExclude).toHaveLength(3);
+      expect(new Set(mergedTitleExclude)).toStrictEqual(
+        new Set(['rf', 'sales', 'principal']),
+      );
+    }
+
+    const mergedLocationInclude = effectiveFilters.locationIncludeKeywords;
+    expect(Array.isArray(mergedLocationInclude)).toBe(true);
+    if (Array.isArray(mergedLocationInclude)) {
+      expect(mergedLocationInclude).toHaveLength(3);
+      expect(new Set(mergedLocationInclude)).toStrictEqual(
+        new Set(['berlin', 'remote', 'germany']),
+      );
+    }
+
+    // Jobicy settings remain untouched by Greenhouse prefilter inheritance
+    const jobicyInput = ingestionInputs.find(
+      (entry) => entry.source === 'jobicy',
+    );
+    expect(jobicyInput?.settings.source).toBe('jobicy');
+    if (jobicyInput?.settings.source === 'jobicy') {
+      expect(jobicyInput.settings.settings.filters).toStrictEqual(
+        fixtureSettings.filters,
+      );
+    }
   });
 });

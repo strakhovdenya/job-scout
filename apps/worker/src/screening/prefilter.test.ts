@@ -196,4 +196,93 @@ describe('prefilterCandidates', () => {
     expect(passthrough.prefilteredCount).toBe(0);
     expect(passthrough.items).toHaveLength(candidates.length);
   });
+
+  it('filters candidates by titleIncludeKeywords alongside titleExcludeKeywords with token-boundary safety', () => {
+    const candidates = [
+      // Kept: matches titleIncludeKeywords ('engineer'), not excluded, valid location
+      makeCandidate('greenhouse', 'acmecloud:301', {
+        title: 'Senior TypeScript Engineer',
+        locationText: 'Berlin, Germany',
+      }),
+      // Kept: matches short token 'go' on token boundary across himalayas, fail-open location
+      makeCandidate(
+        'himalayas',
+        'https://himalayas.app/companies/acme/jobs/go-backend',
+        {
+          title: 'Go Backend Specialist',
+          locationText: null,
+          workLocation: { kind: 'unknown' },
+        },
+      ),
+      // Kept: matches 'developer' across jobicy, worldwide location
+      makeCandidate('jobicy', '303', {
+        title: 'Full-Stack Developer',
+        locationText: 'Remote',
+        workLocation: { kind: 'worldwide' },
+      }),
+      // Excluded: non-engineering roles failing titleIncludeKeywords
+      makeCandidate('greenhouse', 'acmecloud:304', {
+        title: 'Warehouse Operator',
+        locationText: 'Berlin, Germany',
+      }),
+      makeCandidate('greenhouse', 'acmecloud:305', {
+        title: 'Payroll Team Lead',
+        locationText: 'Munich, Germany',
+      }),
+      makeCandidate('jobicy', '306', {
+        title: 'Growth Analyst',
+        locationText: 'Remote',
+        workLocation: { kind: 'worldwide' },
+      }),
+      // Excluded: short token 'go' must NOT match substrings in 'Chicago' or 'Cargo'
+      makeCandidate('greenhouse', 'acmecloud:307', {
+        title: 'Cargo Operations Manager',
+        locationText: 'Berlin, Germany',
+      }),
+      // Excluded: matches titleIncludeKeywords ('engineer') AND titleExcludeKeywords ('principal' / 'rf')
+      makeCandidate(
+        'himalayas',
+        'https://himalayas.app/companies/acme/jobs/principal-engineer',
+        {
+          title: 'Principal Backend Engineer',
+          locationText: 'Remote, Europe',
+        },
+      ),
+      makeCandidate('greenhouse', 'acmecloud:309', {
+        title: 'Lead RF Test & Integration Engineer',
+        locationText: 'Berlin, Germany',
+      }),
+      // Excluded: matches titleIncludeKeywords ('engineer') but fails locationIncludeKeywords
+      makeCandidate('greenhouse', 'acmecloud:310', {
+        title: 'Backend Engineer',
+        locationText: 'Austin, TX, United States',
+        workLocation: {
+          kind: 'wording',
+          text: 'Austin, TX, United States',
+        },
+      }),
+    ];
+
+    const filtered = prefilterCandidates(candidates, {
+      titleIncludeKeywords: ['engineer', 'developer', 'go'],
+      titleExcludeKeywords: ['principal', 'rf'],
+      locationIncludeKeywords: ['germany', 'remote', 'europe'],
+    });
+
+    expect(filtered.prefilteredCount).toBe(7);
+    expect(
+      filtered.items.map((entry) => entry.vacancy.identity.externalId),
+    ).toStrictEqual([
+      'acmecloud:301',
+      'https://himalayas.app/companies/acme/jobs/go-backend',
+      '303',
+    ]);
+
+    // Empty titleIncludeKeywords is a no-op (keeps non-excluded roles)
+    const emptyInclude = prefilterCandidates(candidates.slice(0, 5), {
+      titleIncludeKeywords: [],
+    });
+    expect(emptyInclude.prefilteredCount).toBe(0);
+    expect(emptyInclude.items).toHaveLength(5);
+  });
 });

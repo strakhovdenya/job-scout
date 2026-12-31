@@ -136,3 +136,35 @@ None — all three scope decisions were confirmed by the owner on 2026-12-30:
 1. Re-enable `jobicy` and `himalayas` in Firestore `workerConfig/active` immediately (Done).
 2. Drop pre-filtered vacancies before Gemini (`0` tokens, do not clutter Inbox, track `prefilteredCount` in `workerRuns`).
 3. Store exclusion/inclusion keyword lists in Firestore `workerConfig/active` (editable without code deploys).
+
+---
+
+## Phase 2.1 Amendment (2026-12-31)
+
+- **Status:** Approved (owner, 2026-12-31)
+- **Trigger:** Live production validation of Phase 2 surfaced non-engineering Greenhouse vacancies (`Warehouse Operator`, `Payroll Team Lead`, `Paid Social Creative Strategy Lead`, `Growth Analyst`, `Team Lead Retail Brokerage & Custody Operations`, `Ad Technology Operations Specialist`) reaching `skip` in Gemini.
+
+### Root causes identified
+
+1. **Silent no-op on Greenhouse departments:** `GET /v1/boards/<token>/jobs` without `?content=true` omits the `departments` array in Greenhouse's Job Board API v1. Because `greenhouse-filter.ts` is fail-open on missing `departments`, `departmentIncludeKeywords` and `departmentExcludeKeywords` were effectively skipped on every live board.
+2. **Blacklist-only filtering on company-wide ATS boards:** Maintaining only `titleExcludeKeywords` (`max(100)`) cannot cover all non-target professions on broad company boards when departments are missing or generic.
+3. **Config drift between `workerConfig.prefilter` and Greenhouse index filters:** Keywords added only to `workerConfig.prefilter` ran after detail fetches and Firestore writes instead of dropping ineligible Greenhouse jobs at the index stage.
+
+### Additional functional requirements
+
+- **FR-5 (Greenhouse `/departments` lightweight index):** Fetch `GET https://boards-api.greenhouse.io/v1/boards/<token>/departments` in Step 1 instead of `/jobs`. Flatten `departments[].jobs`, deduplicate by positive integer `job.id`, merge all real department names per job, and treat `id: null` or `"No Department"` / blank department names as unassigned (preserving fail-open behavior for `departmentIncludeKeywords`). Update `isAllowedTarget` in `production-pipeline.ts` to allow `/v1/boards/<configuredToken>/departments` and `/v1/boards/<configuredToken>/jobs/<numericId>`.
+- **FR-6 (Optional positive `titleIncludeKeywords` filter):** Add optional `titleIncludeKeywords` (`z.array(nonblankText(64)).max(64).optional()`) to `greenhouseFiltersSchema` and `workerPrefilterSchema`. When non-empty, keep only vacancies whose normalized title matches at least one token-boundary keyword (no-op when omitted or empty, preserving 100% backward compatibility).
+- **FR-7 (Unified prefilter inheritance for Greenhouse):** Before running Greenhouse ingestion in `production-pipeline.ts`, merge `workerConfig.prefilter` (`titleIncludeKeywords`, `titleExcludeKeywords`, `locationIncludeKeywords`) into Greenhouse's effective index filters (deduplicated union) so global prefilter rules drop ineligible Greenhouse jobs before `GET /jobs/<id>` detail fetches and Firestore writes.
+
+### Additional acceptance criteria
+
+- **AC-7:** `greenhouseFiltersSchema` and `workerPrefilterSchema` accept optional `titleIncludeKeywords` (bounded to `64` non-blank entries of `<= 64` chars), remain backward-compatible when omitted, and reject invalid/oversized arrays.
+- **AC-8:** Greenhouse Step 1 fetches `/v1/boards/<token>/departments`, flattens and deduplicates multi-department jobs while merging real department names, treats `"No Department"` / `id: null` as fail-open for `departmentIncludeKeywords`, and applies `departmentIncludeKeywords`, `departmentExcludeKeywords`, `locationIncludeKeywords`, `titleIncludeKeywords`, and `titleExcludeKeywords` before detail fetches.
+- **AC-9:** `prefilterCandidates` and `greenhouse-filter.ts` enforce `titleIncludeKeywords` with token-boundary-safe matching, and `production-pipeline.ts` merges `workerConfig.prefilter` into Greenhouse's effective index filters before ingestion while tightening `isAllowedTarget` to `/departments` and `/jobs/<numericId>`.
+- **AC-10:** `pnpm check` and `pnpm build` pass with zero regressions and synchronized docs.
+
+### Phase 2.1 complexity justification (KISS and YAGNI)
+
+- **Combine `/departments` fix + `titleIncludeKeywords` + prefilter inheritance in one slice:** All three changes touch the same small filter and Greenhouse ingestion seam and jointly eliminate wasted detail fetches, Firestore writes, and Gemini quota; splitting them into separate PRs adds ceremony without reducing risk.
+- **Use `/departments` instead of reverting to `/jobs?content=true`:** Preserves `< 1 MiB` lightweight index payloads for oversized boards while restoring real department metadata before detail fetches.
+- **Keep `titleIncludeKeywords` optional and plain token-matched:** Avoids breaking existing configs and avoids regex/ReDoS complexity.

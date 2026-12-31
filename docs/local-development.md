@@ -627,12 +627,13 @@ never commit real company board lists):
 - `settings.filters.departmentIncludeKeywords` (optional): up to `32` token-boundary-matched keywords; missing or empty `departments` arrays pass (fail-open)
 - `settings.filters.departmentExcludeKeywords` (optional): up to `32` token-boundary-matched keywords excluding matching departments before detail fetches
 - `settings.filters.locationIncludeKeywords` (optional): up to `64` token-boundary-matched keywords (supports multi-location strings such as `"Barcelona; Berlin, Germany"`); missing or blank locations pass (fail-open)
+- `settings.filters.titleIncludeKeywords` (optional): up to `64` token-boundary-matched keywords requiring at least one match in the job title before detail fetches (no-op when omitted or empty)
 - `settings.filters.titleExcludeKeywords` (optional): up to `100` token-boundary-matched keywords excluding matching titles before detail fetches
 - `settings.budgets`: bounded per-run caps (`maxPages <= 100`, `maxRecords <= 2_500`, `maxRetries: 1`, `minRequestSpacingMs >= 1_000`, `maxStatusAttempts: 0`, optional `maxDetailFetches <= 500`, defaulting to `300`)
-- `prefilter` (optional top-level on `workerConfig/active`): cross-source pre-ranking filter (`titleExcludeKeywords`, fail-open `locationIncludeKeywords`) applied after deduplication and before AI ranking across all sources; excluded count is recorded in `workerRuns.prefilteredCount`
+- `prefilter` (optional top-level on `workerConfig/active`): cross-source pre-ranking filter (`titleIncludeKeywords`, `titleExcludeKeywords`, fail-open `locationIncludeKeywords`) applied after deduplication and before AI ranking across all sources, and inherited as a deduplicated union into Greenhouse's effective index filters before detail fetches; excluded count is recorded in `workerRuns.prefilteredCount`
 - `policy`: non-expired `SourcePolicy` with `retention: 'greenhouse_curated'`, `export: 'blocked'`, and `ai: 'blocked'`
 
-Greenhouse uses a dedicated two-step strategy: it fetches the lightweight index `GET /v1/boards/<token>/jobs` (without `?content=true`), applies `greenhouse-filter.ts`, and fetches `GET /v1/boards/<token>/jobs/<numericId>` only for surviving jobs lacking inline `content` up to `maxDetailFetches`, isolating single-job `404`/`5xx`/timeout/invalid-JSON failures without creating per-job Firestore attempt journal writes.
+Greenhouse uses a dedicated two-step strategy: it fetches the lightweight department index `GET /v1/boards/<token>/departments`, flattens and deduplicates multi-department jobs while merging real department names (treating `id: null`, blank names, and `"No Department"` as fail-open), applies `greenhouse-filter.ts`, and fetches `GET /v1/boards/<token>/jobs/<numericId>` only for surviving jobs lacking inline `content` up to `maxDetailFetches`, isolating single-job `404`/`5xx`/timeout/invalid-JSON failures without creating per-job Firestore attempt journal writes.
 
 Offline unit tests for the Greenhouse adapter, prefilter, and deduplication run with no network or emulator:
 
