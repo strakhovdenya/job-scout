@@ -40,7 +40,7 @@ export function greenhouseFeedRequest(
       `Greenhouse pageNumber ${String(pageNumber)} is out of bounds`,
     );
   }
-  const url = `${settings.feedEndpoint}/${boardToken}/jobs`;
+  const url = `${settings.feedEndpoint}/${boardToken}/departments`;
   return { source: 'greenhouse', phase: 'feed', url };
 }
 

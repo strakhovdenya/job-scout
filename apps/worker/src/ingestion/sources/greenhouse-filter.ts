@@ -14,6 +14,7 @@ export interface GreenhouseIndexFilters {
   readonly departmentIncludeKeywords?: readonly string[] | undefined;
   readonly departmentExcludeKeywords?: readonly string[] | undefined;
   readonly locationIncludeKeywords?: readonly string[] | undefined;
+  readonly titleIncludeKeywords?: readonly string[] | undefined;
   readonly titleExcludeKeywords?: readonly string[] | undefined;
 }
 
@@ -21,10 +22,11 @@ export interface CompiledGreenhouseIndexFilters {
   readonly departmentInclude: readonly string[];
   readonly departmentExclude: readonly string[];
   readonly locationInclude: readonly string[];
+  readonly titleInclude: readonly string[];
   readonly titleExclude: readonly string[];
 }
 
-function normalizeForTokenMatch(value: string): string {
+export function normalizeForTokenMatch(value: string): string {
   return value.toLowerCase().replace(NON_TOKEN_RUN, ' ').trim();
 }
 
@@ -94,6 +96,7 @@ export function compileGreenhouseIndexFilters(
     departmentInclude: normalizeKeywords(filters.departmentIncludeKeywords),
     departmentExclude: normalizeKeywords(filters.departmentExcludeKeywords),
     locationInclude: normalizeKeywords(filters.locationIncludeKeywords),
+    titleInclude: normalizeKeywords(filters.titleIncludeKeywords),
     titleExclude: normalizeKeywords(filters.titleExcludeKeywords),
   };
 }
@@ -111,6 +114,7 @@ export function matchesGreenhouseIndexFilter(
     compiled.departmentInclude.length === 0 &&
     compiled.departmentExclude.length === 0 &&
     compiled.locationInclude.length === 0 &&
+    compiled.titleInclude.length === 0 &&
     compiled.titleExclude.length === 0
   ) {
     return true;
@@ -158,9 +162,21 @@ export function matchesGreenhouseIndexFilter(
     }
   }
 
-  if (compiled.titleExclude.length > 0 && typeof record.title === 'string') {
+  if (
+    (compiled.titleInclude.length > 0 || compiled.titleExclude.length > 0) &&
+    typeof record.title === 'string'
+  ) {
     const normalizedTitle = normalizeForTokenMatch(record.title);
-    if (hasTokenMatch(normalizedTitle, compiled.titleExclude)) {
+    if (
+      compiled.titleExclude.length > 0 &&
+      hasTokenMatch(normalizedTitle, compiled.titleExclude)
+    ) {
+      return false;
+    }
+    if (
+      compiled.titleInclude.length > 0 &&
+      !hasTokenMatch(normalizedTitle, compiled.titleInclude)
+    ) {
       return false;
     }
   }

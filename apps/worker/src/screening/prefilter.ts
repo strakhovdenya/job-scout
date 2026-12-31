@@ -57,12 +57,22 @@ function collectSearchableLocation(vacancy: IngestedVacancy): string {
 
 function shouldKeepCandidate(
   vacancy: IngestedVacancy,
+  titleIncludes: readonly string[],
   titleExcludes: readonly string[],
   locationIncludes: readonly string[],
 ): boolean {
-  if (titleExcludes.length > 0) {
+  if (titleIncludes.length > 0 || titleExcludes.length > 0) {
     const normalizedTitle = normalizeForTokenMatch(vacancy.content.title);
-    if (hasTokenMatch(normalizedTitle, titleExcludes)) {
+    if (
+      titleExcludes.length > 0 &&
+      hasTokenMatch(normalizedTitle, titleExcludes)
+    ) {
+      return false;
+    }
+    if (
+      titleIncludes.length > 0 &&
+      !hasTokenMatch(normalizedTitle, titleIncludes)
+    ) {
       return false;
     }
   }
@@ -98,10 +108,15 @@ export function prefilterCandidates<
     return { items, prefilteredCount: 0 };
   }
 
+  const titleIncludes = normalizeKeywords(prefilter.titleIncludeKeywords);
   const titleExcludes = normalizeKeywords(prefilter.titleExcludeKeywords);
   const locationIncludes = normalizeKeywords(prefilter.locationIncludeKeywords);
 
-  if (titleExcludes.length === 0 && locationIncludes.length === 0) {
+  if (
+    titleIncludes.length === 0 &&
+    titleExcludes.length === 0 &&
+    locationIncludes.length === 0
+  ) {
     return { items, prefilteredCount: 0 };
   }
 
@@ -109,7 +124,14 @@ export function prefilterCandidates<
   let prefilteredCount = 0;
 
   for (const item of items) {
-    if (shouldKeepCandidate(item.vacancy, titleExcludes, locationIncludes)) {
+    if (
+      shouldKeepCandidate(
+        item.vacancy,
+        titleIncludes,
+        titleExcludes,
+        locationIncludes,
+      )
+    ) {
       kept.push(item);
     } else {
       prefilteredCount += 1;
