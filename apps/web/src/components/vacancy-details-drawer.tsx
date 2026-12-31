@@ -1,6 +1,10 @@
 'use client';
 
-import type { InboxRemoteFromGermany, InboxVacancyItem } from '@job-scout/core';
+import type {
+  InboxRemoteFromGermany,
+  InboxVacancyItem,
+  VacancyDecision,
+} from '@job-scout/core';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -15,11 +19,22 @@ import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { formatUtcDateTime } from '@/components/inbox-format';
 
 export interface VacancyDetailsDrawerProps {
   readonly item: InboxVacancyItem | null;
   readonly open: boolean;
   readonly onClose: () => void;
+  readonly isSaving?: boolean;
+  readonly onDecisionChange?: (
+    recordId: string,
+    decision: VacancyDecision,
+  ) => void;
+  readonly positionLabel?: string | null;
+  readonly hasPrevious?: boolean;
+  readonly hasNext?: boolean;
+  readonly onPrevious?: () => void;
+  readonly onNext?: () => void;
 }
 
 const VERDICT_LABEL: Record<InboxVacancyItem['verdict'], string> = {
@@ -37,11 +52,29 @@ const VERDICT_COLOR: Record<
   skip: 'default',
 };
 
+const DECISION_LABEL: Record<VacancyDecision, string> = {
+  new: 'New',
+  saved: 'Saved',
+  dismissed: 'Dismissed',
+};
+
+const DECISION_COLOR: Record<VacancyDecision, 'info' | 'success' | 'default'> =
+  {
+    new: 'info',
+    saved: 'success',
+    dismissed: 'default',
+  };
+
 const REMOTE_GERMANY_LABEL: Record<InboxRemoteFromGermany, string> = {
   allowed: 'Allowed',
   not_allowed: 'Not allowed',
   unknown: 'Unknown (not stated)',
 };
+
+interface CopyFeedbackState {
+  readonly recordId: string;
+  readonly status: 'copied' | 'failed';
+}
 
 function formatRemoteFromGermany(value: InboxRemoteFromGermany): string {
   return REMOTE_GERMANY_LABEL[value];
@@ -141,32 +174,136 @@ function SourceQuotesList({
   );
 }
 
+function MetadataRow({
+  label,
+  value,
+  muted = false,
+  title,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly muted?: boolean;
+  readonly title?: string | undefined;
+}) {
+  return (
+    <Typography variant="body2" title={title}>
+      <Box component="span" sx={{ fontWeight: 600 }}>
+        {label}:
+      </Box>{' '}
+      <Box
+        component="span"
+        sx={{ color: muted ? 'text.secondary' : 'text.primary' }}
+      >
+        {value}
+      </Box>
+    </Typography>
+  );
+}
+
+function DrawerDecisionActions({
+  recordId,
+  decision,
+  isSaving,
+  onDecisionChange,
+}: {
+  readonly recordId: string;
+  readonly decision: VacancyDecision;
+  readonly isSaving: boolean;
+  readonly onDecisionChange: (
+    recordId: string,
+    decision: VacancyDecision,
+  ) => void;
+}) {
+  const saveVariant = decision === 'saved' ? 'contained' : 'outlined';
+  const dismissVariant = decision === 'dismissed' ? 'contained' : 'text';
+  const dismissColor = decision === 'dismissed' ? undefined : 'text.secondary';
+
+  return (
+    <Stack
+      direction="row"
+      spacing={1}
+      useFlexGap
+      sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+    >
+      <Button
+        variant={saveVariant}
+        size="small"
+        color="success"
+        disabled={isSaving || decision === 'saved'}
+        onClick={() => {
+          onDecisionChange(recordId, 'saved');
+        }}
+      >
+        Save
+      </Button>
+      <Button
+        variant={dismissVariant}
+        size="small"
+        color="inherit"
+        disabled={isSaving || decision === 'dismissed'}
+        onClick={() => {
+          onDecisionChange(recordId, 'dismissed');
+        }}
+        sx={{ color: dismissColor }}
+      >
+        Dismiss
+      </Button>
+      {decision !== 'new' && (
+        <Button
+          variant="text"
+          size="small"
+          disabled={isSaving}
+          onClick={() => {
+            onDecisionChange(recordId, 'new');
+          }}
+        >
+          Reset to new
+        </Button>
+      )}
+    </Stack>
+  );
+}
+
 export function VacancyDetailsDrawer({
   item,
   open,
   onClose,
+  isSaving = false,
+  onDecisionChange,
+  positionLabel = null,
+  hasPrevious = false,
+  hasNext = false,
+  onPrevious,
+  onNext,
 }: VacancyDetailsDrawerProps) {
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>(
-    'idle',
+  const [copyFeedback, setCopyFeedback] = useState<CopyFeedbackState | null>(
+    null,
   );
+
+  const activeCopyStatus =
+    item !== null && copyFeedback?.recordId === item.recordId
+      ? copyFeedback.status
+      : 'idle';
 
   const handleCopy = () => {
     if (item === null) {
       return;
     }
+    const targetRecordId = item.recordId;
     navigator.clipboard
       .writeText(formatVacancyForJobFlow(item))
       .then(() => {
-        setCopyStatus('copied');
+        setCopyFeedback({ recordId: targetRecordId, status: 'copied' });
       })
       .catch(() => {
-        setCopyStatus('failed');
+        setCopyFeedback({ recordId: targetRecordId, status: 'failed' });
       });
   };
 
   const externalHref =
     item === null ? null : safeExternalHref(item.externalUrl);
   const disablePortal = typeof document === 'undefined';
+  const showNavigation = onPrevious !== undefined || onNext !== undefined;
 
   return (
     <Drawer
@@ -177,168 +314,286 @@ export function VacancyDetailsDrawer({
       slotProps={{
         paper: {
           sx: {
-            width: { xs: '100%', sm: 520 },
+            width: { xs: '100%', sm: 540 },
             maxWidth: '100vw',
-            p: { xs: 2, sm: 3 },
+            display: 'flex',
+            flexDirection: 'column',
           },
         },
       }}
     >
       {item === null ? null : (
-        <Stack spacing={2.5}>
-          <Stack
-            direction="row"
-            spacing={1}
-            sx={{ justifyContent: 'space-between', alignItems: 'center' }}
+        <>
+          <Box
+            sx={{
+              px: { xs: 2, sm: 3 },
+              py: 1.5,
+              borderBottom: 1,
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
           >
-            <Chip
-              label={VERDICT_LABEL[item.verdict]}
-              color={VERDICT_COLOR[item.verdict]}
-              size="small"
-            />
-            <Button variant="text" size="small" onClick={onClose}>
-              Close
-            </Button>
-          </Stack>
-
-          <Box>
-            <Typography component="h2" variant="h5" sx={{ fontWeight: 600 }}>
-              {item.title}
-            </Typography>
-            <Typography variant="subtitle1" color="text.secondary">
-              {item.employerName}
-            </Typography>
-          </Box>
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-            <Button variant="contained" onClick={handleCopy}>
-              Copy for JobFlow
-            </Button>
-            {externalHref !== null && (
-              <Link
-                href={externalHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                underline="hover"
-                sx={{ display: 'inline-flex', alignItems: 'center', px: 1 }}
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ justifyContent: 'space-between', alignItems: 'center' }}
+            >
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
               >
-                Open original posting
-              </Link>
-            )}
-          </Stack>
+                <Chip
+                  label={VERDICT_LABEL[item.verdict]}
+                  color={VERDICT_COLOR[item.verdict]}
+                  size="small"
+                />
+                {item.decision !== 'new' && (
+                  <Chip
+                    label={DECISION_LABEL[item.decision]}
+                    color={DECISION_COLOR[item.decision]}
+                    size="small"
+                    variant="outlined"
+                  />
+                )}
+              </Stack>
 
-          {copyStatus === 'copied' && (
-            <Alert
-              severity="success"
-              onClose={() => {
-                setCopyStatus('idle');
-              }}
-            >
-              Copied formatted vacancy details for JobFlow.
-            </Alert>
-          )}
-          {copyStatus === 'failed' && (
-            <Alert
-              severity="warning"
-              onClose={() => {
-                setCopyStatus('idle');
-              }}
-            >
-              Clipboard access is unavailable in this browser context.
-            </Alert>
-          )}
-
-          <Divider />
-
-          <Stack spacing={1}>
-            <Typography variant="body2">
-              <strong>Employer location:</strong>{' '}
-              {formatOptionalField(item.employerLocation)}
-            </Typography>
-            <Typography variant="body2">
-              <strong>Remote from Germany:</strong>{' '}
-              {formatRemoteFromGermany(item.remoteFromGermany)}
-            </Typography>
-            <Typography variant="body2">
-              <strong>Languages:</strong>{' '}
-              {formatOptionalField(item.statedLanguages)}
-            </Typography>
-            <Typography variant="body2">
-              <strong>Source:</strong> {item.sourceName}
-            </Typography>
-            <Typography variant="body2">
-              <strong>Published:</strong>{' '}
-              {formatOptionalField(item.publishedAt)}
-            </Typography>
-            <Typography variant="body2">
-              <strong>Observed:</strong> {item.observedAt}
-            </Typography>
-          </Stack>
-
-          <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography component="h3" variant="subtitle2" gutterBottom>
-              Model interpretation (screening rationale)
-            </Typography>
-            <Typography variant="body2" sx={{ maxWidth: '65ch' }}>
-              {item.modelInterpretation}
-            </Typography>
-          </Paper>
-
-          <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography component="h3" variant="subtitle2" gutterBottom>
-              Verbatim source quotes
-            </Typography>
-            <SourceQuotesList
-              recordId={item.recordId}
-              quotes={item.sourceQuotes}
-            />
-          </Paper>
-
-          {item.blockers.length > 0 && (
-            <Box>
-              <Typography component="h3" variant="subtitle2" gutterBottom>
-                Blockers
-              </Typography>
-              <List dense disablePadding>
-                {item.blockers.map((blocker, index) => (
-                  <ListItem key={`${item.recordId}-b-${index}`} disableGutters>
-                    <ListItemText primary={blocker} />
-                  </ListItem>
-                ))}
-              </List>
-            </Box>
-          )}
-
-          {item.uncertainties.length > 0 && (
-            <Box>
-              <Typography component="h3" variant="subtitle2" gutterBottom>
-                Uncertainties
-              </Typography>
-              <List dense disablePadding>
-                {item.uncertainties.map((uncertainty, index) => (
-                  <ListItem key={`${item.recordId}-u-${index}`} disableGutters>
-                    <ListItemText primary={uncertainty} />
-                  </ListItem>
-                ))}
-              </List>
-            </Box>
-          )}
-
-          <Divider />
-
-          <Box>
-            <Typography component="h3" variant="subtitle2" gutterBottom>
-              Plain-text description
-            </Typography>
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{ whiteSpace: 'pre-wrap', maxWidth: '65ch' }}
-            >
-              {formatOptionalField(item.descriptionText)}
-            </Typography>
+              <Stack
+                direction="row"
+                spacing={0.5}
+                sx={{ alignItems: 'center' }}
+              >
+                {showNavigation && (
+                  <>
+                    {positionLabel !== null && (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ px: 0.75 }}
+                      >
+                        {positionLabel}
+                      </Typography>
+                    )}
+                    <Button
+                      variant="text"
+                      size="small"
+                      disabled={!hasPrevious}
+                      onClick={onPrevious}
+                      aria-label="Previous vacancy"
+                    >
+                      Prev
+                    </Button>
+                    <Button
+                      variant="text"
+                      size="small"
+                      disabled={!hasNext}
+                      onClick={onNext}
+                      aria-label="Next vacancy"
+                    >
+                      Next
+                    </Button>
+                    <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+                  </>
+                )}
+                <Button variant="text" size="small" onClick={onClose}>
+                  Close
+                </Button>
+              </Stack>
+            </Stack>
           </Box>
-        </Stack>
+
+          <Box
+            sx={{
+              flex: 1,
+              overflowY: 'auto',
+              p: { xs: 2, sm: 3 },
+            }}
+          >
+            <Stack spacing={2.5}>
+              <Box>
+                <Typography
+                  component="h2"
+                  variant="h5"
+                  sx={{ fontWeight: 600 }}
+                >
+                  {item.title}
+                </Typography>
+                <Typography variant="subtitle1" color="text.secondary">
+                  {item.employerName}
+                </Typography>
+              </Box>
+
+              <Stack spacing={1.25}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  useFlexGap
+                  sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+                >
+                  <Button variant="contained" size="small" onClick={handleCopy}>
+                    Copy for JobFlow
+                  </Button>
+                  {externalHref !== null && (
+                    <Link
+                      href={externalHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      underline="hover"
+                      variant="body2"
+                      sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        px: 1,
+                        fontWeight: 500,
+                      }}
+                    >
+                      Open original posting
+                    </Link>
+                  )}
+                </Stack>
+
+                {onDecisionChange !== undefined && (
+                  <DrawerDecisionActions
+                    recordId={item.recordId}
+                    decision={item.decision}
+                    isSaving={isSaving}
+                    onDecisionChange={onDecisionChange}
+                  />
+                )}
+              </Stack>
+
+              {activeCopyStatus === 'copied' && (
+                <Alert
+                  severity="success"
+                  onClose={() => {
+                    setCopyFeedback(null);
+                  }}
+                >
+                  Copied formatted vacancy details for JobFlow.
+                </Alert>
+              )}
+              {activeCopyStatus === 'failed' && (
+                <Alert
+                  severity="warning"
+                  onClose={() => {
+                    setCopyFeedback(null);
+                  }}
+                >
+                  Clipboard access is unavailable in this browser context.
+                </Alert>
+              )}
+
+              <Divider />
+
+              <Stack spacing={0.75}>
+                <MetadataRow
+                  label="Employer location"
+                  value={formatOptionalField(item.employerLocation)}
+                  muted={
+                    item.employerLocation === null ||
+                    item.employerLocation.trim().length === 0
+                  }
+                />
+                <MetadataRow
+                  label="Remote from Germany"
+                  value={formatRemoteFromGermany(item.remoteFromGermany)}
+                  muted={item.remoteFromGermany === 'unknown'}
+                />
+                <MetadataRow
+                  label="Languages"
+                  value={formatOptionalField(item.statedLanguages)}
+                  muted={
+                    item.statedLanguages === null ||
+                    item.statedLanguages.trim().length === 0
+                  }
+                />
+                <MetadataRow label="Source" value={item.sourceName} />
+                <MetadataRow
+                  label="Published"
+                  value={formatUtcDateTime(item.publishedAt)}
+                  muted={item.publishedAt === null}
+                  title={item.publishedAt ?? undefined}
+                />
+                <MetadataRow
+                  label="Observed"
+                  value={formatUtcDateTime(item.observedAt)}
+                  title={item.observedAt}
+                />
+              </Stack>
+
+              <Paper variant="outlined" sx={{ p: 2 }}>
+                <Typography component="h3" variant="subtitle2" gutterBottom>
+                  Model interpretation (screening rationale)
+                </Typography>
+                <Typography variant="body2" sx={{ maxWidth: '65ch' }}>
+                  {item.modelInterpretation}
+                </Typography>
+              </Paper>
+
+              <Paper variant="outlined" sx={{ p: 2 }}>
+                <Typography component="h3" variant="subtitle2" gutterBottom>
+                  Verbatim source quotes
+                </Typography>
+                <SourceQuotesList
+                  recordId={item.recordId}
+                  quotes={item.sourceQuotes}
+                />
+              </Paper>
+
+              {item.blockers.length > 0 && (
+                <Box>
+                  <Typography component="h3" variant="subtitle2" gutterBottom>
+                    Blockers
+                  </Typography>
+                  <List dense disablePadding>
+                    {item.blockers.map((blocker, index) => (
+                      <ListItem
+                        key={`${item.recordId}-b-${index}`}
+                        disableGutters
+                      >
+                        <ListItemText primary={blocker} />
+                      </ListItem>
+                    ))}
+                  </List>
+                </Box>
+              )}
+
+              {item.uncertainties.length > 0 && (
+                <Box>
+                  <Typography component="h3" variant="subtitle2" gutterBottom>
+                    Uncertainties
+                  </Typography>
+                  <List dense disablePadding>
+                    {item.uncertainties.map((uncertainty, index) => (
+                      <ListItem
+                        key={`${item.recordId}-u-${index}`}
+                        disableGutters
+                      >
+                        <ListItemText primary={uncertainty} />
+                      </ListItem>
+                    ))}
+                  </List>
+                </Box>
+              )}
+
+              <Divider />
+
+              <Box>
+                <Typography component="h3" variant="subtitle2" gutterBottom>
+                  Plain-text description
+                </Typography>
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ whiteSpace: 'pre-wrap', maxWidth: '65ch' }}
+                >
+                  {formatOptionalField(item.descriptionText)}
+                </Typography>
+              </Box>
+            </Stack>
+          </Box>
+        </>
       )}
     </Drawer>
   );
