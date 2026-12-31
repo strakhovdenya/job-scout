@@ -29,6 +29,7 @@ import {
   greenhouseFeedRequest,
   readGreenhousePage,
 } from './greenhouse.ts';
+import { getSourceStrategy } from './registry.ts';
 
 const OBSERVED_AT = '2026-12-30T10:00:00.000Z';
 const RUN_ID = '22222222-2222-4222-8222-222222222222';
@@ -1476,5 +1477,81 @@ describe('greenhouse feed adapter', () => {
     expect(allMalformedResult.conclusion.stopCodes).toContain(
       'invalid_envelope',
     );
+  });
+
+  it('preserves existing Greenhouse ingestion behavior through SourceStrategy registry', async () => {
+    const strategy = getSourceStrategy('greenhouse');
+    expect(strategy.key).toBe('greenhouse');
+    expect(strategy.commitMode).toBe('deferred_batches');
+    expect(strategy.failIfAllBoardsSkipped).toBe(true);
+    expect(strategy.expectedItems(greenhouseTestSettings)).toBe(0);
+    expect(
+      strategy.isAllowedTarget(greenhouseTestSettings, {
+        source: 'greenhouse',
+        phase: 'feed',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/departments',
+        ),
+      }),
+    ).toBe(true);
+    expect(
+      strategy.isAllowedTarget(greenhouseTestSettings, {
+        source: 'greenhouse',
+        phase: 'feed',
+        url: new URL(
+          'https://boards-api.greenhouse.io/v1/boards/acmecloud/jobs',
+        ),
+      }),
+    ).toBe(false);
+
+    const merged = strategy.applyPrefilter?.(greenhouseTestSettings, {
+      titleIncludeKeywords: ['engineer'],
+      titleExcludeKeywords: ['principal'],
+      locationIncludeKeywords: ['germany'],
+    });
+    expect(merged?.filters.titleIncludeKeywords).toStrictEqual(['engineer']);
+    expect(merged?.filters.titleExcludeKeywords).toStrictEqual(['principal']);
+    expect(merged?.filters.locationIncludeKeywords).toStrictEqual(['germany']);
+
+    const harness = createFeedHarness({
+      boards: ['acmecloud'],
+      departmentIncludeKeywords: ['engineering'],
+      respond: (url, _attemptIndex, headersAt) => {
+        if (url.endsWith('/departments')) {
+          return jsonAttempt(
+            makeGreenhouseDepartmentsEnvelope([
+              {
+                id: 1,
+                name: 'Engineering',
+                jobs: [makeLightweightIndexJob({ id: 9901 })],
+              },
+            ]),
+            headersAt,
+          );
+        }
+        return jsonAttempt(
+          makeGreenhouseJob({
+            id: 9901,
+            content: '&lt;p&gt;Greenhouse detail via registry.&lt;/p&gt;',
+          }),
+          headersAt,
+        );
+      },
+    });
+
+    const result = await runFixtureFeed({
+      deps: harness.deps,
+      lease,
+      runId: RUN_ID,
+      settings: harness.effective,
+      signal: new AbortController().signal,
+      health: undefined,
+      workDeadlineMs: 300_000,
+    });
+
+    expect(result.conclusion.source).toBe('greenhouse');
+    expect(result.conclusion.collection.outcome).toBe('success');
+    expect(harness.committed).toHaveLength(1);
+    expect(harness.committed[0]?.identity.externalId).toBe('acmecloud:9901');
   });
 });

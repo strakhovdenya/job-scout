@@ -22,11 +22,11 @@ import { runDurableAttempt, type FeedAttempts } from './run-attempt.ts';
 import type { RunIngestionDeps } from './run-contracts.ts';
 import { sourceErrorSchema } from './source-error.ts';
 import {
-  DEFAULT_MAX_DETAIL_FETCHES,
-  readGreenhousePage,
-} from './sources/greenhouse.ts';
-import { readHimalayasPage } from './sources/himalayas.ts';
-import { readJobicyPage } from './sources/jobicy.ts';
+  expectedItemsForEffectiveSource,
+  getSourceStrategy,
+  maxDetailFetchesForEffectiveSource,
+  readPageForEffectiveSource,
+} from './sources/registry.ts';
 
 type Ready = Extract<EffectiveSourceSettings, { kind: 'fixture_ready' }>;
 interface FeedResult {
@@ -150,6 +150,7 @@ export async function runFixtureFeed({
   workDeadlineMs: number;
 }): Promise<FeedResult> {
   const { settings, policyRevision, source: sourceKey } = effective;
+  const strategy = getSourceStrategy(sourceKey);
   const { budgets } = settings;
   const startMs = deps.elapsedMs();
   const feedDeadlineMs = Math.min(
@@ -366,9 +367,9 @@ export async function runFixtureFeed({
     if (repeat !== null) {
       return { kind: 'stop', stops: processingStops(repeat) };
     }
-    // Greenhouse boards have variable sizes, so commit their observation batches
-    // outside the zero-item opportunity hold to reserve each batch's exact cost.
-    if (effective.source === 'greenhouse' && observations.length > 0) {
+    // Sources with variable board sizes commit observation batches outside the
+    // zero-item opportunity hold to reserve each batch's exact cost.
+    if (strategy.commitMode === 'deferred_batches' && observations.length > 0) {
       return {
         kind: 'page',
         next: page.next,
@@ -479,114 +480,93 @@ export async function runFixtureFeed({
       evidence.repeat = pageHistory(value);
       return null;
     };
-    let page: PageResult;
-    if (effective.source === 'jobicy') {
-      page = await readJobicyPage(
-        {
-          settings: effective.settings,
-          cursor,
-          remainingItems: budgets.maxRecords - recordsReturned,
-          observedAt: deps.now(),
-          runId,
-          policyRevision,
-        },
-        get,
-        inspectPage,
-      );
-    } else if (effective.source === 'himalayas') {
-      page = await readHimalayasPage(
-        {
-          settings: effective.settings,
-          cursor,
-          remainingItems: budgets.maxRecords - recordsReturned,
-          observedAt: deps.now(),
-          runId,
-          policyRevision,
-        },
-        get,
-        inspectPage,
-      );
-    } else {
-      const maxDetailFetches =
-        effective.settings.budgets.maxDetailFetches ??
-        DEFAULT_MAX_DETAIL_FETCHES;
-      const fetchDetail: SourceGet = async (request) => {
-        if (signal.aborted) {
-          return {
-            ok: false,
-            error: { kind: 'cancelled' },
-            httpStatus: null,
+    const maxDetailFetches = maxDetailFetchesForEffectiveSource(effective);
+    const fetchDetail: SourceGet | undefined =
+      maxDetailFetches === null
+        ? undefined
+        : async (request) => {
+            if (signal.aborted) {
+              return {
+                ok: false,
+                error: { kind: 'cancelled' },
+                httpStatus: null,
+              };
+            }
+            const detailEntry = deps.elapsedMs();
+            const detailLeaseRemainingMs =
+              Date.parse(lease.expiresAt) - Date.parse(deps.now());
+            const detailDeadlineMs = Math.min(
+              feedDeadlineMs,
+              detailEntry + detailLeaseRemainingMs,
+              detailEntry + budgets.attemptTimeoutMs,
+            );
+            const reply = await deps.attempt({
+              request,
+              attemptId: {
+                runId,
+                source: sourceKey,
+                phase: 'feed',
+                requestOrdinal,
+                attemptNumber: 1,
+              },
+              maxBodyBytes: maxBody(),
+              deadlineMs: detailDeadlineMs,
+              signal,
+              authorizeAndStart: async (start) => ({
+                started: true,
+                response: await start(),
+              }),
+            });
+            if (reply.kind === 'json_body') {
+              return {
+                ok: true,
+                body: reply.body,
+                headersAt: reply.response.headersAt,
+              };
+            }
+            if (reply.kind === 'http_error') {
+              return {
+                ok: false,
+                error: { kind: 'http_error' },
+                httpStatus: reply.response.status,
+              };
+            }
+            const safe = sourceErrorSchema.safeParse({ kind: reply.reason });
+            let httpStatus: number | null = null;
+            if (reply.kind === 'failed') {
+              httpStatus = reply.response?.status ?? null;
+            }
+            if (safe.success) {
+              return { ok: false, error: safe.data, httpStatus };
+            }
+            return { ok: false, error: { kind: 'transport' }, httpStatus };
           };
-        }
-        const detailEntry = deps.elapsedMs();
-        const detailLeaseRemainingMs =
-          Date.parse(lease.expiresAt) - Date.parse(deps.now());
-        const detailDeadlineMs = Math.min(
-          feedDeadlineMs,
-          detailEntry + detailLeaseRemainingMs,
-          detailEntry + budgets.attemptTimeoutMs,
-        );
-        const reply = await deps.attempt({
-          request,
-          attemptId: {
-            runId,
-            source: 'greenhouse',
-            phase: 'feed',
-            requestOrdinal,
-            attemptNumber: 1,
+    const pageContext = {
+      input: {
+        cursor,
+        remainingItems: budgets.maxRecords - recordsReturned,
+        observedAt: deps.now(),
+        runId,
+        policyRevision,
+      },
+      get,
+      inspectPage,
+    };
+    const page = await readPageForEffectiveSource(
+      effective,
+      fetchDetail === undefined
+        ? pageContext
+        : {
+            ...pageContext,
+            fetchDetail,
+            remainingDetailFetches: Math.max(
+              0,
+              (maxDetailFetches ?? 0) - detailFetchesUsed,
+            ),
           },
-          maxBodyBytes: maxBody(),
-          deadlineMs: detailDeadlineMs,
-          signal,
-          authorizeAndStart: async (start) => ({
-            started: true,
-            response: await start(),
-          }),
-        });
-        if (reply.kind === 'json_body') {
-          return {
-            ok: true,
-            body: reply.body,
-            headersAt: reply.response.headersAt,
-          };
-        }
-        if (reply.kind === 'http_error') {
-          return {
-            ok: false,
-            error: { kind: 'http_error' },
-            httpStatus: reply.response.status,
-          };
-        }
-        const safe = sourceErrorSchema.safeParse({ kind: reply.reason });
-        return {
-          ok: false,
-          error: safe.success ? safe.data : { kind: 'transport' },
-          httpStatus:
-            reply.kind === 'failed' ? (reply.response?.status ?? null) : null,
-        };
-      };
-      page = await readGreenhousePage(
-        {
-          settings: effective.settings,
-          cursor,
-          remainingItems: budgets.maxRecords - recordsReturned,
-          observedAt: deps.now(),
-          runId,
-          policyRevision,
-        },
-        get,
-        inspectPage,
-        {
-          fetchDetail,
-          remainingDetailFetches: Math.max(
-            0,
-            maxDetailFetches - detailFetchesUsed,
-          ),
-        },
-      );
-      if (page.ok) {
-        detailFetchesUsed += page.detailFetchesUsed ?? 0;
-      }
+    );
+    if (page.ok && page.detailFetchesUsed !== undefined) {
+      detailFetchesUsed += page.detailFetchesUsed;
     }
     if (page.ok && page.skippedBoardError !== undefined) {
       if (evidence.failure?.kind === 'retry') {
@@ -621,8 +601,7 @@ export async function runFixtureFeed({
         : state.lastStartMs + budgets.minRequestSpacingMs;
     const earliest = Math.max(waitUntilMs, spacingUntilMs);
     const initialStops = schedulingStops(waitUntilMs, spacingUntilMs);
-    const expectedItems =
-      settings.source === 'greenhouse' ? 0 : settings.filters.count;
+    const expectedItems = expectedItemsForEffectiveSource(effective);
     const willFit = await withIngestionOpportunity<PageOutcome>(
       deps.command,
       expectedItems,
@@ -753,7 +732,7 @@ export async function runFixtureFeed({
         return finish(stops);
       }
       if (
-        sourceKey === 'greenhouse' &&
+        strategy.failIfAllBoardsSkipped &&
         boardHealth.succeeded === 0 &&
         boardHealth.lastSkippedError !== null
       ) {

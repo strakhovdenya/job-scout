@@ -1,6 +1,11 @@
 import { z } from 'zod';
+import {
+  hasTokenMatch,
+  normalizeForTokenMatch,
+  normalizeKeywords,
+} from './keyword-match.ts';
 
-const NON_TOKEN_RUN = /[^\p{L}\p{N}]+/gu;
+export { normalizeForTokenMatch };
 
 const departmentEntrySchema = z.object({
   name: z.string(),
@@ -24,42 +29,6 @@ export interface CompiledGreenhouseIndexFilters {
   readonly locationInclude: readonly string[];
   readonly titleInclude: readonly string[];
   readonly titleExclude: readonly string[];
-}
-
-export function normalizeForTokenMatch(value: string): string {
-  return value.toLowerCase().replace(NON_TOKEN_RUN, ' ').trim();
-}
-
-function normalizeKeywords(
-  keywords: readonly string[] | undefined,
-): readonly string[] {
-  if (keywords === undefined || keywords.length === 0) {
-    return [];
-  }
-  const normalized: string[] = [];
-  for (const keyword of keywords) {
-    const token = normalizeForTokenMatch(keyword);
-    if (token.length > 0) {
-      normalized.push(token);
-    }
-  }
-  return normalized;
-}
-
-function hasTokenMatch(
-  normalizedText: string,
-  normalizedKeywords: readonly string[],
-): boolean {
-  if (normalizedText.length === 0) {
-    return false;
-  }
-  const padded = ` ${normalizedText} `;
-  for (const keyword of normalizedKeywords) {
-    if (padded.includes(` ${keyword} `)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function extractDepartmentNames(job: Record<string, unknown>): string[] {

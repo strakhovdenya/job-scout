@@ -70,6 +70,17 @@ export type EffectiveSourceSettings =
       snapshot: SourceConfigSnapshot;
     }
   | {
+      kind: 'fixture_ready';
+      source: 'ashby';
+      mode: 'offline' | 'live_integration';
+      enabled: true;
+      policyState: 'allowed';
+      policyRevision: string;
+      blockReason: null;
+      settings: SettingsFor<'ashby'>;
+      snapshot: SourceConfigSnapshot;
+    }
+  | {
       kind: 'blocked';
       source: SourceKey;
       mode: RuntimeConfig['providerMode'];
@@ -248,15 +259,15 @@ export function resolveSourceSettings({
       };
     }
     return {
-      kind: 'unavailable',
-      source: settings.source,
+      kind: 'fixture_ready',
+      source: 'ashby',
       mode,
-      enabled: null,
-      policyState: null,
-      policyRevision: null,
-      blockReason: 'unsupported_source',
-      settings: null,
-      snapshot: null,
+      enabled,
+      policyState,
+      policyRevision: policy.revision,
+      blockReason: null,
+      settings,
+      snapshot,
     };
   }
 
