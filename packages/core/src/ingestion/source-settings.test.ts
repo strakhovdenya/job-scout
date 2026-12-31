@@ -592,3 +592,191 @@ it('validates optional titleIncludeKeywords in greenhouseFiltersSchema', () => {
     ).toBe(false);
   }
 });
+
+it('validates Ashby source settings, policy, board names, and 8 MiB body budget', () => {
+  const ashbyPolicy = {
+    source: 'ashby',
+    revision: 'ashby-policy-fixture-v1',
+    references: [
+      'https://developers.ashbyhq.com/docs/public-job-posting-api',
+      'https://www.ashbyhq.com/legal/terms',
+    ],
+    verifiedOn: '2026-12-31',
+    validUntil: '2027-06-01T00:00:00.000Z',
+    scope: 'private_local',
+    collect: 'allowed',
+    status: 'allowed',
+    store: 'allowed',
+    display: 'allowed',
+    measure: 'allowed',
+    export: 'blocked',
+    ai: 'blocked',
+    attribution: { name: 'Ashby', url: 'https://www.ashbyhq.com/' },
+    retention: 'ashby_curated',
+    retainNonIdentifyingAggregates: false,
+  } as const;
+
+  const ashbySettings = {
+    source: 'ashby',
+    enabled: true,
+    policy: ashbyPolicy,
+    hostname: 'api.ashbyhq.com',
+    feedEndpoint: 'https://api.ashbyhq.com/posting-api/job-board',
+    filters: {
+      boards: ['acme-cloud', 'Acme.IO', 'org_1'],
+      departmentIncludeKeywords: ['engineering', 'platform', 'ai'],
+      departmentExcludeKeywords: ['sales', 'recruiting'],
+      locationIncludeKeywords: ['germany', 'berlin', 'europe', 'remote'],
+      titleIncludeKeywords: ['engineer', 'developer'],
+      titleExcludeKeywords: ['principal', 'architect'],
+    },
+    budgets: {
+      maxPages: 100,
+      maxRecords: 2_500,
+      maxFeedAttempts: 200,
+      maxStatusAttempts: 0,
+      maxAttempts: 200,
+      maxFeedBodyBytes: 8_388_608,
+      maxStatusBodyBytes: 0,
+      maxFeedBytes: 67_108_864,
+      maxStatusBytes: 0,
+      maxBytes: 67_108_864,
+      maxElapsedMs: 360_000,
+      feedElapsedMs: 300_000,
+      attemptTimeoutMs: 15_000,
+      minRequestSpacingMs: 1_000,
+      maxRetainedRecords: 2_800,
+      confirmationIntervalMs: 86_400_000,
+      maxRetries: 1,
+    },
+  } as const;
+
+  expect(sourcePolicySchema.safeParse(ashbyPolicy)).toStrictEqual({
+    success: true,
+    data: ashbyPolicy,
+  });
+  expect(sourceSettingsSchema.safeParse(ashbySettings)).toStrictEqual({
+    success: true,
+    data: ashbySettings,
+  });
+  expect(
+    sourceSettingsSchema.safeParse({ ...ashbySettings, policy: null }).success,
+  ).toBe(true);
+
+  // Accepts all official Ashby reference hosts
+  for (const officialHost of [
+    'developers.ashbyhq.com',
+    'www.ashbyhq.com',
+    'ashbyhq.com',
+    'jobs.ashbyhq.com',
+    'api.ashbyhq.com',
+  ]) {
+    expect(
+      sourcePolicySchema.safeParse({
+        ...ashbyPolicy,
+        references: [`https://${officialHost}/docs`],
+        attribution: { name: 'Ashby', url: `https://${officialHost}/` },
+      }).success,
+      officialHost,
+    ).toBe(true);
+  }
+
+  // Rejects non-official references, wrong retention, or relaxed export/ai
+  for (const invalidPolicyChange of [
+    { references: ['https://unrelated.example/terms'] },
+    { attribution: { name: 'Other', url: 'https://unrelated.example/' } },
+    { retention: 'greenhouse_curated' },
+    { retention: 'jobicy_pilot' },
+    { export: 'allowed' },
+    { ai: 'allowed' },
+  ]) {
+    expect(
+      sourcePolicySchema.safeParse({ ...ashbyPolicy, ...invalidPolicyChange })
+        .success,
+      JSON.stringify(invalidPolicyChange),
+    ).toBe(false);
+  }
+
+  // Rejects invalid endpoints, duplicate boards, and path-traversal board names
+  for (const invalidBoard of [
+    '',
+    ' ',
+    '../etc',
+    'acme..cloud',
+    'acme/board',
+    'acme\\board',
+    'acme?x=1',
+    'acme#frag',
+    'acme cloud',
+    '.leadingdot',
+    '-leadingdash',
+    'a'.repeat(65),
+  ]) {
+    expect(
+      sourceSettingsSchema.safeParse({
+        ...ashbySettings,
+        filters: { boards: [invalidBoard] },
+      }).success,
+      JSON.stringify(invalidBoard),
+    ).toBe(false);
+  }
+
+  expect(
+    sourceSettingsSchema.safeParse({
+      ...ashbySettings,
+      filters: { boards: ['acme-cloud', 'acme-cloud'] },
+    }).success,
+  ).toBe(false);
+
+  expect(
+    sourceSettingsSchema.safeParse({
+      ...ashbySettings,
+      filters: { boards: [] },
+    }).success,
+  ).toBe(false);
+
+  expect(
+    sourceSettingsSchema.safeParse({
+      ...ashbySettings,
+      filters: {
+        boards: Array.from({ length: 101 }, (_, i) => `board-${String(i)}`),
+      },
+    }).success,
+  ).toBe(false);
+
+  expect(
+    sourceSettingsSchema.safeParse({
+      ...ashbySettings,
+      hostname: 'boards-api.greenhouse.io',
+    }).success,
+  ).toBe(false);
+
+  expect(
+    sourceSettingsSchema.safeParse({
+      ...ashbySettings,
+      feedEndpoint: 'https://api.ashbyhq.com/posting-api/job-board?x=1',
+    }).success,
+  ).toBe(false);
+
+  // Rejects budget ceiling violations (> 8 MiB body, non-zero status, inconsistent bounds)
+  for (const invalidBudgetChange of [
+    { maxFeedBodyBytes: 8_388_609 },
+    { maxFeedBytes: 67_108_865 },
+    { maxPages: 101 },
+    { maxRecords: 2_501 },
+    { maxStatusAttempts: 1 },
+    { maxStatusBodyBytes: 1 },
+    { maxRetries: 2 },
+    { minRequestSpacingMs: 999 },
+    { feedElapsedMs: 360_001, maxElapsedMs: 360_000 },
+    { maxFeedBodyBytes: 8_388_608, maxFeedBytes: 4_194_304 },
+  ]) {
+    expect(
+      sourceSettingsSchema.safeParse({
+        ...ashbySettings,
+        budgets: { ...ashbySettings.budgets, ...invalidBudgetChange },
+      }).success,
+      JSON.stringify(invalidBudgetChange),
+    ).toBe(false);
+  }
+});

@@ -635,4 +635,139 @@ describe('workerJobConfigSchema and loadWorkerJobEnv', () => {
       ).toBe(false);
     }
   });
+
+  it('accepts ashby worker source configuration alone or alongside existing sources', () => {
+    const validAshbyPolicy = {
+      source: 'ashby' as const,
+      revision: 'ashby-prod-policy-v1',
+      references: [
+        'https://developers.ashbyhq.com/docs/public-job-posting-api',
+      ],
+      verifiedOn: '2026-12-31',
+      validUntil: '2027-06-01T00:00:00.000Z',
+      scope: 'private_local' as const,
+      collect: 'allowed' as const,
+      status: 'allowed' as const,
+      store: 'allowed' as const,
+      display: 'allowed' as const,
+      measure: 'allowed' as const,
+      export: 'blocked' as const,
+      ai: 'blocked' as const,
+      attribution: { name: 'Ashby', url: 'https://www.ashbyhq.com/' },
+      retention: 'ashby_curated' as const,
+      retainNonIdentifyingAggregates: false,
+    };
+
+    const validAshbySettings = {
+      source: 'ashby' as const,
+      enabled: true,
+      policy: validAshbyPolicy,
+      hostname: 'api.ashbyhq.com' as const,
+      feedEndpoint: 'https://api.ashbyhq.com/posting-api/job-board' as const,
+      filters: {
+        boards: ['acme-cloud'],
+        departmentIncludeKeywords: ['engineering'],
+      },
+      budgets: {
+        maxPages: 10,
+        maxRecords: 500,
+        maxFeedAttempts: 20,
+        maxStatusAttempts: 0 as const,
+        maxAttempts: 20,
+        maxFeedBodyBytes: 8 * 1024 ** 2,
+        maxStatusBodyBytes: 0 as const,
+        maxFeedBytes: 32 * 1024 ** 2,
+        maxStatusBytes: 0 as const,
+        maxBytes: 32 * 1024 ** 2,
+        maxElapsedMs: 360_000,
+        feedElapsedMs: 300_000,
+        attemptTimeoutMs: 15_000,
+        minRequestSpacingMs: 1_000,
+        maxRetainedRecords: 2_800,
+        confirmationIntervalMs: 86_400_000,
+        maxRetries: 1 as const,
+      },
+    };
+
+    // Backward compatibility: existing config without ashby remains valid
+    expect(workerJobConfigSchema.safeParse(validWorkerJobConfig).success).toBe(
+      true,
+    );
+
+    // Accepts ashby as the sole enabled source
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          ashby: {
+            enabled: true,
+            settings: validAshbySettings,
+            policy: validAshbyPolicy,
+          },
+        },
+      }).success,
+    ).toBe(true);
+
+    // Accepts ashby alongside existing sources
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          ...validWorkerJobConfig.sources,
+          ashby: {
+            enabled: true,
+            settings: validAshbySettings,
+            policy: validAshbyPolicy,
+          },
+        },
+      }).success,
+    ).toBe(true);
+
+    // Rejects ashby-only config when disabled
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          ashby: {
+            enabled: false,
+            settings: { ...validAshbySettings, enabled: false },
+            policy: validAshbyPolicy,
+          },
+        },
+      }).success,
+    ).toBe(false);
+
+    // Rejects mismatched source policy under sources.ashby
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          ashby: {
+            enabled: true,
+            settings: validAshbySettings,
+            policy: validJobicyPolicy,
+          },
+        },
+      }).success,
+    ).toBe(false);
+
+    // Rejects expired Ashby policy window (validUntil <= verifiedOn)
+    const expiredAshbyPolicy = {
+      ...validAshbyPolicy,
+      verifiedOn: '2026-12-31',
+      validUntil: '2026-12-01T00:00:00.000Z',
+    };
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          ashby: {
+            enabled: true,
+            settings: { ...validAshbySettings, policy: expiredAshbyPolicy },
+            policy: expiredAshbyPolicy,
+          },
+        },
+      }).success,
+    ).toBe(false);
+  });
 });

@@ -71,7 +71,8 @@ function isStatusUnsupported(
   phase: AttemptId['phase'],
 ): boolean {
   return (
-    (source === 'himalayas' || source === 'greenhouse') && phase === 'status'
+    (source === 'himalayas' || source === 'greenhouse' || source === 'ashby') &&
+    phase === 'status'
   );
 }
 

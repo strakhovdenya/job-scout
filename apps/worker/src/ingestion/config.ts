@@ -234,16 +234,29 @@ export function resolveSourceSettings({
         snapshot,
       };
     }
+    if (settings.source === 'greenhouse') {
+      return {
+        kind: 'fixture_ready',
+        source: 'greenhouse',
+        mode,
+        enabled,
+        policyState,
+        policyRevision: policy.revision,
+        blockReason: null,
+        settings,
+        snapshot,
+      };
+    }
     return {
-      kind: 'fixture_ready',
-      source: 'greenhouse',
+      kind: 'unavailable',
+      source: settings.source,
       mode,
-      enabled,
-      policyState,
-      policyRevision: policy.revision,
-      blockReason: null,
-      settings,
-      snapshot,
+      enabled: null,
+      policyState: null,
+      policyRevision: null,
+      blockReason: 'unsupported_source',
+      settings: null,
+      snapshot: null,
     };
   }
 
