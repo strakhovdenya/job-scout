@@ -6,6 +6,7 @@ import {
   loadWorkerJobEnv,
   screeningLimits,
   workerJobConfigSchema,
+  workerPrefilterSchema,
   workerRunSummarySchema,
   type SourcePolicy,
   type SourceSettings,
@@ -565,5 +566,73 @@ describe('workerJobConfigSchema and loadWorkerJobEnv', () => {
         prefilteredCount: -1,
       }).success,
     ).toBe(false);
+  });
+
+  it('validates optional titleIncludeKeywords in workerPrefilterSchema and rejects oversized arrays', () => {
+    // Backward compatibility: omitting titleIncludeKeywords parses cleanly
+    expect(workerPrefilterSchema.safeParse({}).success).toBe(true);
+    expect(
+      workerPrefilterSchema.safeParse({
+        titleExcludeKeywords: ['principal'],
+      }).success,
+    ).toBe(true);
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        prefilter: {
+          titleExcludeKeywords: ['principal'],
+          locationIncludeKeywords: ['germany'],
+        },
+      }).success,
+    ).toBe(true);
+
+    // Accepts empty array and up to 64 non-blank entries of <= 64 chars
+    expect(
+      workerPrefilterSchema.safeParse({ titleIncludeKeywords: [] }).success,
+    ).toBe(true);
+
+    const maxKeywords = Array.from({ length: 64 }, (_, index) =>
+      index === 0 ? 'k'.repeat(64) : `role-${String(index)}`,
+    );
+    const parsedMax = workerPrefilterSchema.safeParse({
+      titleIncludeKeywords: maxKeywords,
+      titleExcludeKeywords: ['principal'],
+      locationIncludeKeywords: ['germany', 'remote'],
+    });
+    expect(parsedMax.success).toBe(true);
+    if (parsedMax.success) {
+      expect(
+        (parsedMax.data as Record<string, unknown>).titleIncludeKeywords,
+      ).toStrictEqual(maxKeywords);
+    }
+
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        prefilter: {
+          titleIncludeKeywords: ['engineer', 'developer'],
+        },
+      }).success,
+    ).toBe(true);
+
+    // Rejects blank entries, overlong entries, oversized arrays, and unknown keys
+    for (const invalidPrefilter of [
+      { titleIncludeKeywords: [''] },
+      { titleIncludeKeywords: ['   '] },
+      { titleIncludeKeywords: ['engineer', '   '] },
+      { titleIncludeKeywords: ['k'.repeat(65)] },
+      {
+        titleIncludeKeywords: Array.from(
+          { length: 65 },
+          (_, index) => `role-${String(index)}`,
+        ),
+      },
+      { titleIncludeKeywords: ['engineer'], regex: '.*' },
+    ]) {
+      expect(
+        workerPrefilterSchema.safeParse(invalidPrefilter).success,
+        JSON.stringify(invalidPrefilter),
+      ).toBe(false);
+    }
   });
 });

@@ -73,3 +73,21 @@ export function makeGreenhouseJob(overrides: Record<string, unknown> = {}) {
 export function encodeGreenhouseEnvelope(payload: unknown): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(payload));
 }
+
+export interface GreenhouseDepartmentFixture {
+  readonly id?: number | null;
+  readonly name?: string;
+  readonly jobs: readonly unknown[];
+}
+
+export function makeGreenhouseDepartmentsEnvelope(
+  departments: readonly GreenhouseDepartmentFixture[],
+) {
+  return {
+    departments: departments.map((department, index) => ({
+      id: department.id === undefined ? index + 1 : department.id,
+      name: department.name ?? 'Engineering',
+      jobs: department.jobs,
+    })),
+  };
+}
