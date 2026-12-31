@@ -14,32 +14,60 @@ import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Collapse from '@mui/material/Collapse';
 import Container from '@mui/material/Container';
+import FormControl from '@mui/material/FormControl';
+import InputLabel from '@mui/material/InputLabel';
+import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
+import Select from '@mui/material/Select';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useState, type ReactNode } from 'react';
+import { useTheme } from '@mui/material/styles';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ColorSchemeToggle } from '@/components/color-scheme-toggle';
 import {
   formatRunDuration,
   formatUtcDate,
   formatUtcDateTime,
 } from '@/components/inbox-format';
+import {
+  applyInboxFiltersAndSort,
+  buildInboxSearchParams,
+  collectInboxSources,
+  resolveNextSelectionAfterDecision,
+  type InboxDecisionFilter,
+  type InboxFilterState,
+  type InboxRemoteFilter,
+  type InboxSortOrder,
+  type InboxVerdictFilter,
+} from '@/components/inbox-query';
+import { VacancyDetailsContent } from '@/components/vacancy-details-content';
 import { VacancyDetailsDrawer } from '@/components/vacancy-details-drawer';
 
-export type InboxVerdictFilter = 'all' | InboxVerdict;
-export type InboxDecisionFilter = 'all' | VacancyDecision;
+export type {
+  InboxDecisionFilter,
+  InboxFilterState,
+  InboxRemoteFilter,
+  InboxSortOrder,
+  InboxVerdictFilter,
+};
 
 export interface JobInboxProps {
   readonly snapshot: InboxSnapshot;
-  readonly initialVerdictFilter?: InboxVerdictFilter;
-  readonly initialDecisionFilter?: InboxDecisionFilter;
-  readonly initialSelectedRecordId?: string | null;
-  readonly errorMessage?: string | null;
-  readonly ownerEmail?: string | null;
-  readonly authMode?: 'oidc' | 'mock' | null;
+  readonly initialVerdictFilter?: InboxVerdictFilter | undefined;
+  readonly initialDecisionFilter?: InboxDecisionFilter | undefined;
+  readonly initialRemoteFilter?: InboxRemoteFilter | undefined;
+  readonly initialSourceFilter?: string | undefined;
+  readonly initialSearchQuery?: string | undefined;
+  readonly initialSortOrder?: InboxSortOrder | undefined;
+  readonly initialSelectedRecordId?: string | null | undefined;
+  readonly errorMessage?: string | null | undefined;
+  readonly ownerEmail?: string | null | undefined;
+  readonly authMode?: 'oidc' | 'mock' | null | undefined;
 }
 
 const VERDICT_FILTER_OPTIONS: readonly {
@@ -164,6 +192,23 @@ function buildAnomalyNotice(snapshot: InboxSnapshot): ReactNode {
   return <Alert severity="info">{parts.join(' ')}</Alert>;
 }
 
+function formatSignalSummary(item: InboxVacancyItem): string | null {
+  const parts: string[] = [];
+  if (item.blockers.length > 0) {
+    const label = item.blockers.length === 1 ? 'blocker' : 'blockers';
+    parts.push(`${item.blockers.length} ${label}`);
+  }
+  if (item.uncertainties.length > 0) {
+    const label =
+      item.uncertainties.length === 1 ? 'uncertainty' : 'uncertainties';
+    parts.push(`${item.uncertainties.length} ${label}`);
+  }
+  if (parts.length === 0) {
+    return null;
+  }
+  return parts.join(' · ');
+}
+
 function RunSummaryBanner({
   latestRun,
 }: {
@@ -173,7 +218,7 @@ function RunSummaryBanner({
 
   if (latestRun === null) {
     return (
-      <Paper variant="outlined" sx={{ px: 2, py: 1.5 }}>
+      <Paper variant="outlined" sx={{ px: 2, py: 1.25 }}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           spacing={1}
@@ -200,7 +245,7 @@ function RunSummaryBanner({
   const summaryTitle = `Started: ${latestRun.startedAt} · Ended: ${latestRun.endedAt}`;
 
   return (
-    <Paper variant="outlined" sx={{ px: 2, py: 1.5 }}>
+    <Paper variant="outlined" sx={{ px: 2, py: 1.25 }}>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         spacing={1}
@@ -250,7 +295,7 @@ function RunSummaryBanner({
       </Stack>
 
       <Collapse in={expanded}>
-        <Stack spacing={1.25} sx={{ pt: 1.5 }}>
+        <Stack spacing={1.25} sx={{ pt: 1.25 }}>
           <Typography variant="caption" color="text.secondary">
             Started: {formatUtcDateTime(latestRun.startedAt)} · Ended:{' '}
             {endedLabel}
@@ -303,7 +348,7 @@ function CardMetadataItem({
   readonly muted: boolean;
 }) {
   return (
-    <Typography variant="body2">
+    <Typography variant="caption" component="span">
       <Box component="span" sx={{ color: 'text.secondary' }}>
         {label}:
       </Box>{' '}
@@ -322,11 +367,15 @@ function CardMetadataItem({
 
 function VacancyRow({
   item,
+  selected,
+  dimDismissed,
   isSaving,
   onSelect,
   onDecisionChange,
 }: {
   readonly item: InboxVacancyItem;
+  readonly selected: boolean;
+  readonly dimDismissed: boolean;
   readonly isSaving: boolean;
   readonly onSelect: (recordId: string) => void;
   readonly onDecisionChange: (
@@ -346,35 +395,47 @@ function VacancyRow({
     : 'Not stated';
   const rawTimestamp = item.publishedAt ?? item.observedAt;
   const formattedDate = formatUtcDate(rawTimestamp);
+  const signalSummary = formatSignalSummary(item);
 
   return (
     <Paper
       variant="outlined"
+      onClick={() => {
+        onSelect(item.recordId);
+      }}
       sx={{
-        p: 2,
+        p: 1.75,
+        cursor: 'pointer',
         borderLeftWidth: 4,
         borderLeftStyle: 'solid',
         borderLeftColor: VERDICT_BORDER_COLOR[item.verdict],
-        transition: 'border-color 150ms ease, background-color 150ms ease',
+        bgcolor: selected ? 'action.selected' : 'background.paper',
+        borderTopColor: selected ? 'primary.main' : 'divider',
+        borderRightColor: selected ? 'primary.main' : 'divider',
+        borderBottomColor: selected ? 'primary.main' : 'divider',
+        opacity: dimDismissed ? 0.72 : 1,
+        transition:
+          'border-color 150ms ease, background-color 150ms ease, opacity 150ms ease',
         '&:hover': {
           borderTopColor: 'primary.main',
           borderRightColor: 'primary.main',
           borderBottomColor: 'primary.main',
+          opacity: 1,
         },
       }}
     >
-      <Stack spacing={1.25}>
+      <Stack spacing={0.85}>
         <Stack
-          direction={{ xs: 'column', sm: 'row' }}
+          direction="row"
           spacing={1}
           sx={{
             justifyContent: 'space-between',
-            alignItems: { xs: 'flex-start', sm: 'center' },
+            alignItems: 'center',
           }}
         >
           <Stack
             direction="row"
-            spacing={1}
+            spacing={0.75}
             useFlexGap
             sx={{ alignItems: 'center', flexWrap: 'wrap' }}
           >
@@ -399,17 +460,23 @@ function VacancyRow({
             variant="caption"
             color="text.secondary"
             title={rawTimestamp}
+            sx={{ flexShrink: 0 }}
           >
             {formattedDate}
           </Typography>
         </Stack>
 
         <Box>
-          <Typography component="h3" variant="h6" sx={{ fontWeight: 600 }}>
+          <Typography
+            component="h3"
+            variant="subtitle1"
+            sx={{ fontWeight: 600, lineHeight: 1.3 }}
+          >
             <Box
               component="button"
               type="button"
-              onClick={() => {
+              onClick={(event) => {
+                event.stopPropagation();
                 onSelect(item.recordId);
               }}
               sx={{
@@ -438,18 +505,18 @@ function VacancyRow({
         </Box>
 
         <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          spacing={{ xs: 0.5, sm: 2.5 }}
+          direction="row"
+          spacing={1.5}
           useFlexGap
-          sx={{ flexWrap: 'wrap' }}
+          sx={{ flexWrap: 'wrap', alignItems: 'center' }}
         >
           <CardMetadataItem
-            label="Employer location"
+            label="Location"
             value={employerLocation}
             muted={!hasLocation}
           />
           <CardMetadataItem
-            label="Remote from Germany"
+            label="Remote DE"
             value={REMOTE_GERMANY_LABEL[item.remoteFromGermany]}
             muted={item.remoteFromGermany === 'unknown'}
           />
@@ -460,18 +527,23 @@ function VacancyRow({
           />
         </Stack>
 
-        <Typography
-          variant="body2"
-          color="text.secondary"
-          sx={{ maxWidth: '65ch' }}
-        >
-          {item.modelInterpretation}
-        </Typography>
+        {signalSummary !== null && (
+          <Typography
+            variant="caption"
+            color={item.blockers.length > 0 ? 'error.main' : 'warning.main'}
+            sx={{ fontWeight: 500 }}
+          >
+            {signalSummary}
+          </Typography>
+        )}
 
         <Stack
           direction="row"
-          spacing={1}
+          spacing={0.75}
           useFlexGap
+          onClick={(event) => {
+            event.stopPropagation();
+          }}
           sx={{ flexWrap: 'wrap', alignItems: 'center', pt: 0.25 }}
         >
           <Button
@@ -480,6 +552,7 @@ function VacancyRow({
             onClick={() => {
               onSelect(item.recordId);
             }}
+            sx={{ display: { xs: 'inline-flex', lg: 'none' } }}
           >
             View details
           </Button>
@@ -527,23 +600,18 @@ function VacancyRow({
   );
 }
 
-function VacancyListSection({
-  items,
-  filteredItems,
-  savingRecordIds,
-  onSelect,
-  onDecisionChange,
+function EmptyStateCard({
+  hasAnyItems,
+  hasActiveFilters,
+  decisionFilter,
+  onResetFilters,
 }: {
-  readonly items: readonly InboxVacancyItem[];
-  readonly filteredItems: readonly InboxVacancyItem[];
-  readonly savingRecordIds: ReadonlySet<string>;
-  readonly onSelect: (recordId: string) => void;
-  readonly onDecisionChange: (
-    recordId: string,
-    decision: VacancyDecision,
-  ) => void;
+  readonly hasAnyItems: boolean;
+  readonly hasActiveFilters: boolean;
+  readonly decisionFilter: InboxDecisionFilter;
+  readonly onResetFilters: () => void;
 }) {
-  if (items.length === 0) {
+  if (!hasAnyItems) {
     return (
       <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
         <Typography variant="h6" gutterBottom>
@@ -556,30 +624,35 @@ function VacancyListSection({
       </Paper>
     );
   }
-  if (filteredItems.length === 0) {
+
+  if (decisionFilter === 'new' && !hasActiveFilters) {
     return (
       <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
         <Typography variant="h6" gutterBottom>
-          No vacancies match this filter
+          All caught up!
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Try selecting another verdict or decision filter above.
+          There are no new vacancies left to review. Switch to Saved or All to
+          revisit earlier decisions.
         </Typography>
       </Paper>
     );
   }
+
   return (
-    <Stack spacing={1.5}>
-      {filteredItems.map((item) => (
-        <VacancyRow
-          key={item.recordId}
-          item={item}
-          isSaving={savingRecordIds.has(item.recordId)}
-          onSelect={onSelect}
-          onDecisionChange={onDecisionChange}
-        />
-      ))}
-    </Stack>
+    <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
+      <Typography variant="h6" gutterBottom>
+        No vacancies match this filter
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Try adjusting the verdict, search query, or secondary filters above.
+      </Typography>
+      {hasActiveFilters && (
+        <Button variant="outlined" size="small" onClick={onResetFilters}>
+          Reset filters
+        </Button>
+      )}
+    </Paper>
   );
 }
 
@@ -638,11 +711,20 @@ export function JobInbox({
   snapshot,
   initialVerdictFilter = 'all',
   initialDecisionFilter = 'all',
+  initialRemoteFilter = 'all',
+  initialSourceFilter = 'all',
+  initialSearchQuery = '',
+  initialSortOrder = 'recommended',
   initialSelectedRecordId = null,
   errorMessage = null,
   ownerEmail = null,
   authMode = null,
 }: JobInboxProps) {
+  const theme = useTheme();
+  const isNarrowScreen = useMediaQuery(theme.breakpoints.down('lg'), {
+    defaultMatches: false,
+  });
+
   const [items, setItems] = useState<readonly InboxVacancyItem[]>(
     snapshot.items,
   );
@@ -651,6 +733,11 @@ export function JobInbox({
   const [decisionFilter, setDecisionFilter] = useState<InboxDecisionFilter>(
     initialDecisionFilter,
   );
+  const [remoteFilter, setRemoteFilter] =
+    useState<InboxRemoteFilter>(initialRemoteFilter);
+  const [sourceFilter, setSourceFilter] = useState<string>(initialSourceFilter);
+  const [searchQuery, setSearchQuery] = useState<string>(initialSearchQuery);
+  const [sortOrder, setSortOrder] = useState<InboxSortOrder>(initialSortOrder);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(
     initialSelectedRecordId,
   );
@@ -659,24 +746,105 @@ export function JobInbox({
   );
   const [feedback, setFeedback] = useState<DecisionFeedback | null>(null);
 
-  const filteredItems = filterInboxItems(items, verdictFilter, decisionFilter);
-  const selectedItem =
+  const availableSources = useMemo(() => collectInboxSources(items), [items]);
+
+  const filterState: InboxFilterState = useMemo(
+    () => ({
+      verdict: verdictFilter,
+      decision: decisionFilter,
+      remote: remoteFilter,
+      source: sourceFilter,
+      searchQuery,
+      sort: sortOrder,
+    }),
+    [
+      verdictFilter,
+      decisionFilter,
+      remoteFilter,
+      sourceFilter,
+      searchQuery,
+      sortOrder,
+    ],
+  );
+
+  const filteredItems = useMemo(
+    () => applyInboxFiltersAndSort(items, filterState),
+    [items, filterState],
+  );
+
+  const activeFilterCount =
+    (verdictFilter !== 'all' ? 1 : 0) +
+    (remoteFilter !== 'all' ? 1 : 0) +
+    (sourceFilter !== 'all' ? 1 : 0) +
+    (searchQuery.trim().length > 0 ? 1 : 0) +
+    (sortOrder !== 'recommended' ? 1 : 0);
+
+  const explicitSelectedItem =
     selectedRecordId === null
       ? null
       : (items.find((item) => item.recordId === selectedRecordId) ?? null);
 
-  const selectedFilteredIndex =
-    selectedRecordId === null
+  // On desktop Split View, always preview the first matching vacancy when none is selected.
+  const splitViewItem =
+    explicitSelectedItem ??
+    (filteredItems.length > 0 ? filteredItems[0] : null);
+  const activeDetailItem = splitViewItem ?? null;
+
+  const activeFilteredIndex =
+    activeDetailItem === null
       ? -1
-      : filteredItems.findIndex((item) => item.recordId === selectedRecordId);
-  const hasPrevious = selectedFilteredIndex > 0;
+      : filteredItems.findIndex(
+          (item) => item.recordId === activeDetailItem.recordId,
+        );
+  const hasPrevious = activeFilteredIndex > 0;
   const hasNext =
-    selectedFilteredIndex >= 0 &&
-    selectedFilteredIndex < filteredItems.length - 1;
+    activeFilteredIndex >= 0 && activeFilteredIndex < filteredItems.length - 1;
   const positionLabel =
-    selectedFilteredIndex >= 0
-      ? `${selectedFilteredIndex + 1} / ${filteredItems.length}`
+    activeFilteredIndex >= 0
+      ? `${activeFilteredIndex + 1} / ${filteredItems.length}`
       : null;
+
+  // Keep filter state and explicit selection in the URL so refresh preserves context.
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const nextSearch = buildInboxSearchParams(filterState, selectedRecordId);
+    const nextUrl =
+      nextSearch.length > 0
+        ? `${window.location.pathname}?${nextSearch}`
+        : window.location.pathname;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [filterState, selectedRecordId]);
+
+  function handleResetFilters(): void {
+    setVerdictFilter('all');
+    setRemoteFilter('all');
+    setSourceFilter('all');
+    setSearchQuery('');
+    setSortOrder('recommended');
+  }
+
+  function handlePrevious(): void {
+    if (hasPrevious) {
+      const prev = filteredItems[activeFilteredIndex - 1];
+      if (prev !== undefined) {
+        setSelectedRecordId(prev.recordId);
+      }
+    }
+  }
+
+  function handleNext(): void {
+    if (hasNext) {
+      const next = filteredItems[activeFilteredIndex + 1];
+      if (next !== undefined) {
+        setSelectedRecordId(next.recordId);
+      }
+    }
+  }
 
   async function handleDecisionChange(
     recordId: string,
@@ -685,6 +853,8 @@ export function JobInbox({
   ): Promise<void> {
     const currentItem = items.find((item) => item.recordId === recordId);
     const previousDecision = currentItem?.decision;
+    const wasActiveSelection =
+      activeDetailItem !== null && activeDetailItem.recordId === recordId;
 
     setSavingRecordIds((previous) => {
       const next = new Set(previous);
@@ -715,6 +885,22 @@ export function JobInbox({
             : item,
         ),
       );
+      if (wasActiveSelection && !isNarrowScreen) {
+        setSelectedRecordId(
+          resolveNextSelectionAfterDecision(
+            filteredItems,
+            recordId,
+            nextDecision,
+            decisionFilter,
+          ),
+        );
+      } else if (
+        wasActiveSelection &&
+        nextDecision !== decisionFilter &&
+        decisionFilter !== 'all'
+      ) {
+        setSelectedRecordId(null);
+      }
       setFeedback({
         severity: 'success',
         message: `Updated vacancy decision to ${DECISION_LABEL[nextDecision]}.`,
@@ -740,8 +926,8 @@ export function JobInbox({
   }
 
   return (
-    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, md: 4 } }}>
-      <Stack spacing={2.5}>
+    <Container component="main" maxWidth="xl" sx={{ py: { xs: 2, md: 2.5 } }}>
+      <Stack spacing={1.75}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           spacing={1.5}
@@ -750,22 +936,32 @@ export function JobInbox({
             alignItems: { xs: 'flex-start', sm: 'center' },
           }}
         >
-          <Box>
-            <Typography component="h1" variant="h4" sx={{ fontWeight: 700 }}>
+          <Stack
+            direction="row"
+            spacing={1.5}
+            useFlexGap
+            sx={{ alignItems: 'baseline', flexWrap: 'wrap' }}
+          >
+            <Typography component="h1" variant="h5" sx={{ fontWeight: 700 }}>
               Job Inbox
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Preliminary screening review. Inspect evidence, save or dismiss,
-              and copy details for JobFlow.
+              Preliminary screening review
             </Typography>
+          </Stack>
+
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+          >
             {ownerEmail !== null && (
               <Typography variant="caption" color="text.secondary">
-                Signed in as {ownerEmail}
-                {authMode === 'mock' ? ' (local mock auth)' : ''}
+                {ownerEmail}
+                {authMode === 'mock' ? ' (mock)' : ''}
               </Typography>
             )}
-          </Box>
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             {authMode === 'oidc' && (
               <form action="/api/auth/logout" method="POST">
                 <Button type="submit" variant="outlined" size="small">
@@ -787,7 +983,7 @@ export function JobInbox({
 
         {buildAnomalyNotice(snapshot)}
 
-        <Stack spacing={1.5}>
+        <Stack spacing={1.25}>
           <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
             <Tabs
               value={decisionFilter}
@@ -816,16 +1012,16 @@ export function JobInbox({
           </Box>
 
           <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1}
+            direction={{ xs: 'column', lg: 'row' }}
+            spacing={1.25}
             sx={{
               justifyContent: 'space-between',
-              alignItems: { xs: 'flex-start', sm: 'center' },
+              alignItems: { xs: 'stretch', lg: 'center' },
             }}
           >
             <Stack
               direction="row"
-              spacing={1}
+              spacing={0.75}
               useFlexGap
               sx={{ alignItems: 'center', flexWrap: 'wrap' }}
               role="group"
@@ -835,11 +1031,10 @@ export function JobInbox({
                 Verdict:
               </Typography>
               {VERDICT_FILTER_OPTIONS.map((option) => {
-                const count = filterInboxItems(
-                  items,
-                  option.value,
-                  decisionFilter,
-                ).length;
+                const count = applyInboxFiltersAndSort(items, {
+                  ...filterState,
+                  verdict: option.value,
+                }).length;
                 const active = verdictFilter === option.value;
                 return (
                   <Chip
@@ -860,33 +1055,182 @@ export function JobInbox({
               })}
             </Stack>
 
-            {snapshot.truncated && (
-              <Typography variant="caption" color="text.secondary">
-                Showing the most recent {snapshot.limit} ranked vacancies.
-              </Typography>
-            )}
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1}
+              useFlexGap
+              sx={{ alignItems: { xs: 'stretch', sm: 'center' } }}
+            >
+              <TextField
+                size="small"
+                label="Search"
+                placeholder="Title, company, location..."
+                value={searchQuery}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                }}
+                sx={{ minWidth: { sm: 220 } }}
+              />
+              <FormControl size="small" sx={{ minWidth: 145 }}>
+                <InputLabel id="inbox-remote-filter-label">
+                  Remote DE
+                </InputLabel>
+                <Select
+                  labelId="inbox-remote-filter-label"
+                  label="Remote DE"
+                  value={remoteFilter}
+                  onChange={(event) => {
+                    setRemoteFilter(event.target.value);
+                  }}
+                >
+                  <MenuItem value="all">Any</MenuItem>
+                  <MenuItem value="allowed">Allowed</MenuItem>
+                  <MenuItem value="unknown">Unknown</MenuItem>
+                  <MenuItem value="not_allowed">Not allowed</MenuItem>
+                </Select>
+              </FormControl>
+              {availableSources.length > 1 && (
+                <FormControl size="small" sx={{ minWidth: 140 }}>
+                  <InputLabel id="inbox-source-filter-label">Source</InputLabel>
+                  <Select
+                    labelId="inbox-source-filter-label"
+                    label="Source"
+                    value={sourceFilter}
+                    onChange={(event) => {
+                      setSourceFilter(event.target.value);
+                    }}
+                  >
+                    <MenuItem value="all">All sources</MenuItem>
+                    {availableSources.map((source) => (
+                      <MenuItem key={source} value={source}>
+                        {source}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+              <FormControl size="small" sx={{ minWidth: 145 }}>
+                <InputLabel id="inbox-sort-label">Sort</InputLabel>
+                <Select
+                  labelId="inbox-sort-label"
+                  label="Sort"
+                  value={sortOrder}
+                  onChange={(event) => {
+                    setSortOrder(event.target.value);
+                  }}
+                >
+                  <MenuItem value="recommended">Recommended</MenuItem>
+                  <MenuItem value="newest">Newest first</MenuItem>
+                </Select>
+              </FormControl>
+              {activeFilterCount > 0 && (
+                <Button
+                  variant="text"
+                  size="small"
+                  onClick={handleResetFilters}
+                  sx={{ flexShrink: 0 }}
+                >
+                  Reset
+                </Button>
+              )}
+            </Stack>
           </Stack>
+
+          {snapshot.truncated && (
+            <Typography variant="caption" color="text.secondary">
+              Showing the most recent {snapshot.limit} ranked vacancies.
+            </Typography>
+          )}
         </Stack>
 
-        <VacancyListSection
-          items={items}
-          filteredItems={filteredItems}
-          savingRecordIds={savingRecordIds}
-          onSelect={setSelectedRecordId}
-          onDecisionChange={(recordId, decision) => {
-            void handleDecisionChange(recordId, decision);
-          }}
-        />
+        {filteredItems.length === 0 ? (
+          <EmptyStateCard
+            hasAnyItems={items.length > 0}
+            hasActiveFilters={activeFilterCount > 0}
+            decisionFilter={decisionFilter}
+            onResetFilters={handleResetFilters}
+          />
+        ) : (
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: {
+                xs: '1fr',
+                lg: 'minmax(360px, 40%) minmax(0, 1fr)',
+              },
+              gap: 2,
+              alignItems: 'start',
+            }}
+          >
+            <Stack
+              spacing={1.25}
+              sx={{
+                maxHeight: { lg: 'calc(100vh - 210px)' },
+                overflowY: { lg: 'auto' },
+                pr: { lg: 0.75 },
+                pb: { lg: 2 },
+              }}
+            >
+              {filteredItems.map((item) => (
+                <VacancyRow
+                  key={item.recordId}
+                  item={item}
+                  selected={
+                    activeDetailItem !== null &&
+                    activeDetailItem.recordId === item.recordId
+                  }
+                  dimDismissed={
+                    decisionFilter === 'all' && item.decision === 'dismissed'
+                  }
+                  isSaving={savingRecordIds.has(item.recordId)}
+                  onSelect={setSelectedRecordId}
+                  onDecisionChange={(recordId, decision) => {
+                    void handleDecisionChange(recordId, decision);
+                  }}
+                />
+              ))}
+            </Stack>
+
+            <Paper
+              variant="outlined"
+              sx={{
+                display: { xs: 'none', lg: 'flex' },
+                flexDirection: 'column',
+                position: 'sticky',
+                top: 16,
+                height: 'calc(100vh - 210px)',
+                minHeight: 460,
+                overflow: 'hidden',
+              }}
+            >
+              {activeDetailItem !== null && (
+                <VacancyDetailsContent
+                  item={activeDetailItem}
+                  isSaving={savingRecordIds.has(activeDetailItem.recordId)}
+                  onDecisionChange={(recordId, decision) => {
+                    void handleDecisionChange(recordId, decision);
+                  }}
+                  positionLabel={positionLabel}
+                  hasPrevious={hasPrevious}
+                  hasNext={hasNext}
+                  onPrevious={handlePrevious}
+                  onNext={handleNext}
+                />
+              )}
+            </Paper>
+          </Box>
+        )}
       </Stack>
 
       <VacancyDetailsDrawer
-        item={selectedItem}
-        open={selectedItem !== null}
+        item={explicitSelectedItem}
+        open={isNarrowScreen && explicitSelectedItem !== null}
         onClose={() => {
           setSelectedRecordId(null);
         }}
         isSaving={
-          selectedItem !== null && savingRecordIds.has(selectedItem.recordId)
+          explicitSelectedItem !== null &&
+          savingRecordIds.has(explicitSelectedItem.recordId)
         }
         onDecisionChange={(recordId, decision) => {
           void handleDecisionChange(recordId, decision);
@@ -894,22 +1238,8 @@ export function JobInbox({
         positionLabel={positionLabel}
         hasPrevious={hasPrevious}
         hasNext={hasNext}
-        onPrevious={() => {
-          if (hasPrevious) {
-            const prev = filteredItems[selectedFilteredIndex - 1];
-            if (prev !== undefined) {
-              setSelectedRecordId(prev.recordId);
-            }
-          }
-        }}
-        onNext={() => {
-          if (hasNext) {
-            const next = filteredItems[selectedFilteredIndex + 1];
-            if (next !== undefined) {
-              setSelectedRecordId(next.recordId);
-            }
-          }
-        }}
+        onPrevious={handlePrevious}
+        onNext={handleNext}
       />
 
       <DecisionFeedbackSnackbar

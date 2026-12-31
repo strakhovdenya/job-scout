@@ -5,6 +5,7 @@ import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { headers } from 'next/headers';
+import { parseInboxSearchParams } from '@/components/inbox-query';
 import { JobInbox } from '@/components/job-inbox';
 import { getAuthenticatedOwner } from '@/server/auth';
 import { loadInboxSnapshot } from '@/server/inbox';
@@ -82,7 +83,11 @@ function AuthGateCard({
   );
 }
 
-export default async function HomePage() {
+interface HomePageProps {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function HomePage({ searchParams }: HomePageProps) {
   const requestHeaders = await headers();
   const owner = getAuthenticatedOwner({
     env: process.env,
@@ -93,13 +98,25 @@ export default async function HomePage() {
     return <AuthGateCard reason={owner.reason} />;
   }
 
-  const { snapshot, errorMessage } = await loadInboxSnapshot();
+  const [{ snapshot, errorMessage }, rawSearchParams] = await Promise.all([
+    loadInboxSnapshot(),
+    searchParams,
+  ]);
+  const urlState = parseInboxSearchParams(rawSearchParams);
+
   return (
     <JobInbox
       snapshot={snapshot}
       errorMessage={errorMessage}
       ownerEmail={owner.email}
       authMode={owner.mode}
+      initialDecisionFilter={urlState.decision ?? 'new'}
+      initialVerdictFilter={urlState.verdict ?? 'all'}
+      initialRemoteFilter={urlState.remote ?? 'all'}
+      initialSourceFilter={urlState.source ?? 'all'}
+      initialSearchQuery={urlState.searchQuery ?? ''}
+      initialSortOrder={urlState.sort ?? 'recommended'}
+      initialSelectedRecordId={urlState.selectedRecordId ?? null}
     />
   );
 }
