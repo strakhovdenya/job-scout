@@ -11,6 +11,8 @@ import {
   type StatusApplication,
 } from './run-evidence.ts';
 import {
+  ashbyBudgetsSchema,
+  ashbyFiltersSchema,
   greenhouseBudgetsSchema,
   greenhouseFiltersSchema,
   himalayasBudgetsSchema,
@@ -256,6 +258,14 @@ const safePolicySchema = z
         attribution: { name: 'Greenhouse', url: 'https://www.greenhouse.com/' },
       }).success;
     }
+    if (policy.retention === 'ashby_curated') {
+      return sourcePolicySchema.safeParse({
+        ...policy,
+        source: 'ashby',
+        revision: 'snapshot',
+        attribution: { name: 'Ashby', url: 'https://www.ashbyhq.com/' },
+      }).success;
+    }
     return sourcePolicySchema.safeParse({
       ...policy,
       source: 'jobicy',
@@ -269,11 +279,13 @@ const snapshotSchema = z.strictObject({
     jobicyFiltersSchema,
     himalayasFiltersSchema,
     greenhouseFiltersSchema,
+    ashbyFiltersSchema,
   ]),
   budgets: z.union([
     jobicyBudgetsSchema,
     himalayasBudgetsSchema,
     greenhouseBudgetsSchema,
+    ashbyBudgetsSchema,
   ]),
   policy: safePolicySchema.nullable(),
 });

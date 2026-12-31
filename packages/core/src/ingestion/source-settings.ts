@@ -13,10 +13,19 @@ const GREENHOUSE_REFERENCE_HOSTS = new Set([
   'job-boards.greenhouse.io',
 ]);
 
+const ASHBY_REFERENCE_HOSTS = new Set([
+  'developers.ashbyhq.com',
+  'www.ashbyhq.com',
+  'ashbyhq.com',
+  'jobs.ashbyhq.com',
+  'api.ashbyhq.com',
+]);
+
 const EXPECTED_RETENTION: Readonly<Record<SourceKey, string>> = {
   jobicy: 'jobicy_pilot',
   himalayas: 'himalayas_expiring',
   greenhouse: 'greenhouse_curated',
+  ashby: 'ashby_curated',
 };
 
 function isOfficialReference(source: SourceKey, reference: string): boolean {
@@ -29,6 +38,9 @@ function isOfficialReference(source: SourceKey, reference: string): boolean {
   }
   if (source === 'greenhouse') {
     return GREENHOUSE_REFERENCE_HOSTS.has(url.hostname);
+  }
+  if (source === 'ashby') {
+    return ASHBY_REFERENCE_HOSTS.has(url.hostname);
   }
   return (
     url.hostname === 'jobicy.com' ||
@@ -61,6 +73,7 @@ export const sourcePolicySchema = z
       'jobicy_pilot',
       'himalayas_expiring',
       'greenhouse_curated',
+      'ashby_curated',
     ]),
     retainNonIdentifyingAggregates: z.boolean(),
   })
@@ -221,6 +234,57 @@ export const greenhouseBudgetsSchema = z
     'Inconsistent Greenhouse budgets',
   );
 
+export const ashbyBoardNameSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u)
+  .refine((value) => !value.includes('..'), {
+    error: 'Ashby board name must not contain path traversal segments',
+  });
+
+export const ashbyFiltersSchema = z.strictObject({
+  boards: z
+    .array(ashbyBoardNameSchema)
+    .min(1)
+    .max(100)
+    .refine((boards) => new Set(boards).size === boards.length, {
+      error: 'Duplicate Ashby board names are not allowed',
+    }),
+  departmentIncludeKeywords: z.array(nonblankText(64)).max(32).optional(),
+  departmentExcludeKeywords: z.array(nonblankText(64)).max(32).optional(),
+  locationIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
+  titleIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
+  titleExcludeKeywords: z.array(nonblankText(64)).max(100).optional(),
+});
+
+export const ashbyBudgetsSchema = z
+  .strictObject({
+    maxPages: positiveInt.max(100),
+    maxRecords: positiveInt.max(2_500),
+    maxFeedAttempts: positiveInt.max(200),
+    maxStatusAttempts: z.literal(0),
+    maxAttempts: positiveInt.max(200),
+    maxFeedBodyBytes: positiveInt.max(8 * MEBIBYTE),
+    maxStatusBodyBytes: z.literal(0),
+    maxFeedBytes: positiveInt.max(64 * MEBIBYTE),
+    maxStatusBytes: z.literal(0),
+    maxBytes: positiveInt.max(64 * MEBIBYTE),
+    maxElapsedMs: positiveInt.max(360_000),
+    feedElapsedMs: positiveInt.max(300_000),
+    attemptTimeoutMs: positiveInt.max(15_000),
+    minRequestSpacingMs: positiveInt.min(1_000),
+    maxRetainedRecords: positiveInt.max(2_800),
+    confirmationIntervalMs: positiveInt.max(86_400_000),
+    maxRetries: z.literal(1),
+  })
+  .refine(
+    (budget) =>
+      budget.feedElapsedMs <= budget.maxElapsedMs &&
+      budget.maxFeedAttempts <= budget.maxAttempts &&
+      budget.maxFeedBodyBytes <= budget.maxFeedBytes &&
+      budget.maxFeedBytes <= budget.maxBytes,
+    'Inconsistent Ashby budgets',
+  );
+
 export const sourceSettingsSchema = z.discriminatedUnion('source', [
   z
     .strictObject({
@@ -266,6 +330,23 @@ export const sourceSettingsSchema = z.discriminatedUnion('source', [
       feedEndpoint: z.literal('https://boards-api.greenhouse.io/v1/boards'),
       filters: greenhouseFiltersSchema,
       budgets: greenhouseBudgetsSchema,
+    })
+    .refine(
+      ({ source, policy }) => policy === null || policy.source === source,
+      {
+        path: ['policy', 'source'],
+        error: 'Policy must match the configured source',
+      },
+    ),
+  z
+    .strictObject({
+      source: z.literal('ashby'),
+      enabled: z.boolean(),
+      policy: sourcePolicySchema.nullable(),
+      hostname: z.literal('api.ashbyhq.com'),
+      feedEndpoint: z.literal('https://api.ashbyhq.com/posting-api/job-board'),
+      filters: ashbyFiltersSchema,
+      budgets: ashbyBudgetsSchema,
     })
     .refine(
       ({ source, policy }) => policy === null || policy.source === source,

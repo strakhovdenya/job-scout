@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { sourceKeySchema, type SourceKey } from './attempt.ts';
+import { ashbyBoardNameSchema } from './source-settings.ts';
 import {
   boundedUtf8,
   httpsUrlSchema,
@@ -40,6 +41,18 @@ export const sourceIdentitySchema = z
       }
       if (source === 'greenhouse') {
         return /^[a-z0-9][a-z0-9_-]{0,63}:[1-9]\d{0,18}$/u.test(externalId);
+      }
+      if (source === 'ashby') {
+        const separator = externalId.indexOf(':');
+        if (separator <= 0 || separator >= externalId.length - 1) {
+          return false;
+        }
+        const boardName = externalId.slice(0, separator);
+        const jobId = externalId.slice(separator + 1);
+        return (
+          ashbyBoardNameSchema.safeParse(boardName).success &&
+          /^\S+$/u.test(jobId)
+        );
       }
       return (
         !/\s/u.test(externalId) &&

@@ -174,12 +174,13 @@ export function createSourceRankingRepository(
                 ? readSource(himalayasSnap, 'himalayas')
                 : null;
               const sourcesByKey: Record<
-                'jobicy' | 'himalayas' | 'greenhouse',
+                'jobicy' | 'himalayas' | 'greenhouse' | 'ashby',
                 StoredSource | null
               > = {
                 jobicy: jobicySource,
                 himalayas: himalayasSource,
                 greenhouse: null,
+                ashby: null,
               };
               const anySource = jobicySource ?? himalayasSource;
               if (
@@ -267,7 +268,7 @@ export function createSourceRankingRepository(
                 };
               }
               const healthByKey: Record<
-                'jobicy' | 'himalayas' | 'greenhouse',
+                'jobicy' | 'himalayas' | 'greenhouse' | 'ashby',
                 SourceHealth | null
               > = {
                 jobicy: jobicySource ? publicHealth(jobicySource) : null,
@@ -275,6 +276,7 @@ export function createSourceRankingRepository(
                   ? publicHealth(himalayasSource)
                   : null,
                 greenhouse: null,
+                ashby: null,
               };
               const evidence = [];
               const inventoryDocs =
@@ -425,7 +427,7 @@ export function createSourceRankingRepository(
               ingestion.source('himalayas'),
             );
             const sourcesByKey: Record<
-              'jobicy' | 'himalayas' | 'greenhouse',
+              'jobicy' | 'himalayas' | 'greenhouse' | 'ashby',
               StoredSource | null
             > = {
               jobicy: jobicySnap ? readSource(jobicySnap, 'jobicy') : null,
@@ -433,6 +435,7 @@ export function createSourceRankingRepository(
                 ? readSource(himalayasSnap, 'himalayas')
                 : null,
               greenhouse: null,
+              ashby: null,
             };
             const anySource = sourcesByKey.jobicy ?? sourcesByKey.himalayas;
             if (

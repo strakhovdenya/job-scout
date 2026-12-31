@@ -218,7 +218,12 @@ describe('listActiveDatasetCandidates', () => {
 
     const candidates = await listActiveDatasetCandidates(fakeDb, DATASET_ID);
 
-    expect(requestedSourceIds).toEqual(['jobicy', 'himalayas', 'greenhouse']);
+    expect(requestedSourceIds).toEqual([
+      'jobicy',
+      'himalayas',
+      'greenhouse',
+      'ashby',
+    ]);
     expect(observedLimit).toBe(2_800);
     expect(candidates).toHaveLength(1);
     expect(candidates[0]?.vacancy.identity.source).toBe('greenhouse');

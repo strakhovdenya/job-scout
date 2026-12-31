@@ -29,12 +29,13 @@ import {
   type ReceiptDelta,
 } from './contracts.ts';
 
-export const SOURCES = ['jobicy', 'himalayas', 'greenhouse'] as const;
+export const SOURCES = ['jobicy', 'himalayas', 'greenhouse', 'ashby'] as const;
 export const MAX_HISTORY = 64;
 export const MAX_RECORDS = {
   jobicy: 2_800,
   himalayas: 2_800,
   greenhouse: 2_800,
+  ashby: 2_800,
 };
 
 type Cleanup = { kind: 'clear' } | { kind: 'pending'; reason: StopCode };
@@ -181,6 +182,14 @@ function readControlSourceMap(value: unknown): Record<string, unknown> {
   ) {
     return Object.fromEntries(Object.entries(value));
   }
+  if (
+    keys.length === 3 &&
+    Object.hasOwn(value, 'jobicy') &&
+    Object.hasOwn(value, 'himalayas') &&
+    Object.hasOwn(value, 'greenhouse')
+  ) {
+    return Object.fromEntries(Object.entries(value));
+  }
   return exactFields(value, SOURCES);
 }
 
@@ -244,12 +253,21 @@ export function readControl(snapshot: DocumentSnapshot): Control | null {
               retainedCounts.greenhouse,
             )
           : 0,
+        ashby: Object.hasOwn(retainedCounts, 'ashby')
+          ? parseStored(
+              ingestionCountSchema.max(MAX_RECORDS.ashby),
+              retainedCounts.ashby,
+            )
+          : 0,
       },
       deletionGaps: {
         jobicy: boolean(deletionGaps.jobicy),
         himalayas: boolean(deletionGaps.himalayas),
         greenhouse: Object.hasOwn(deletionGaps, 'greenhouse')
           ? boolean(deletionGaps.greenhouse)
+          : false,
+        ashby: Object.hasOwn(deletionGaps, 'ashby')
+          ? boolean(deletionGaps.ashby)
           : false,
       },
       pilotFingerprint: null,
