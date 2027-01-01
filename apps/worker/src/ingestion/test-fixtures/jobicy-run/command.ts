@@ -1,7 +1,7 @@
 import type { CommandResources, OperationCost } from '@job-scout/firestore';
 import { vi } from 'vitest';
 
-export const ordinaryCredit = { reads: 24_936, writes: 5_984, deletes: 3_000 };
+export const ordinaryCredit = { reads: 31_936, writes: 5_984, deletes: 3_000 };
 export const noCost = { reads: 0, writes: 0, deletes: 0 };
 
 export function trackedCommand(deadlineMs: number) {
@@ -16,7 +16,7 @@ export function trackedCommand(deadlineMs: number) {
     const capacity =
       bucket === 'work'
         ? ordinaryCredit
-        : { reads: 25_000, writes: 6_000, deletes: 3_000 };
+        : { reads: 32_000, writes: 6_000, deletes: 3_000 };
     if (
       resources.some(
         (name) =>
