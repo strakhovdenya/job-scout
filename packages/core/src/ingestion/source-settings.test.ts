@@ -1,4 +1,5 @@
 import {
+  ashbyFiltersSchema,
   greenhouseFiltersSchema,
   sourcePolicySchema,
   sourceSettingsSchema,
@@ -507,7 +508,7 @@ it('validates optional Greenhouse Phase 2 filter and detail budget fields', () =
     { titleExcludeKeywords: ['   '] },
     {
       titleExcludeKeywords: Array.from(
-        { length: 101 },
+        { length: 301 },
         (_, index) => `title-${String(index)}`,
       ),
     },
@@ -581,7 +582,7 @@ it('validates optional titleIncludeKeywords in greenhouseFiltersSchema', () => {
     ['   '],
     ['engineer', '   '],
     ['a'.repeat(65)],
-    Array.from({ length: 65 }, (_, index) => `kw-${String(index)}`),
+    Array.from({ length: 129 }, (_, index) => `kw-${String(index)}`),
   ]) {
     expect(
       greenhouseFiltersSchema.safeParse({
@@ -777,6 +778,41 @@ it('validates Ashby source settings, policy, board names, and 8 MiB body budget'
         budgets: { ...ashbySettings.budgets, ...invalidBudgetChange },
       }).success,
       JSON.stringify(invalidBudgetChange),
+    ).toBe(false);
+  }
+});
+
+it('validates raised title keyword caps on greenhouse and ashby filters', () => {
+  const maxIncludes = Array.from(
+    { length: 128 },
+    (_, index) => `role-${String(index)}`,
+  );
+  const maxExcludes = Array.from(
+    { length: 300 },
+    (_, index) => `exclude-${String(index)}`,
+  );
+
+  for (const schema of [greenhouseFiltersSchema, ashbyFiltersSchema]) {
+    expect(
+      schema.safeParse({
+        boards: ['acme-cloud'],
+        titleIncludeKeywords: maxIncludes,
+        titleExcludeKeywords: maxExcludes,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      schema.safeParse({
+        boards: ['acme-cloud'],
+        titleIncludeKeywords: [...maxIncludes, 'overflow'],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      schema.safeParse({
+        boards: ['acme-cloud'],
+        titleExcludeKeywords: [...maxExcludes, 'overflow'],
+      }).success,
     ).toBe(false);
   }
 });
