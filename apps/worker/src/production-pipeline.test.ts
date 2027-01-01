@@ -21,6 +21,7 @@ import {
   greenhouseTestPolicy,
   greenhouseTestSettings,
 } from './ingestion/test-fixtures/greenhouse-feed/settings.ts';
+import { himalayasTestSettings } from './ingestion/test-fixtures/himalayas-feed/settings.ts';
 import {
   getSourceStrategy,
   SOURCE_STRATEGIES,
@@ -1611,6 +1612,165 @@ describe('Ashby production pipeline & SourceStrategy registry (Issue #104)', () 
       expect(jobicyInput.settings.settings.filters).toStrictEqual(
         fixtureSettings.filters,
       );
+    }
+  });
+
+  it('propagates centralized prefilter across all four sources before ingestion', async () => {
+    const himalayasPolicy = himalayasTestSettings.policy;
+    if (himalayasPolicy === null) {
+      throw new Error('Expected himalayasTestSettings.policy to be defined');
+    }
+    const centralizedPrefilter = {
+      titleIncludeKeywords: ['software engineer', 'developer'],
+      titleExcludeKeywords: ['principal', 'forward deployed', 'finops'],
+      locationIncludeKeywords: ['germany', 'europe', 'remote'],
+      seniorityExcludeKeywords: ['executive', 'director'],
+      departmentIncludeKeywords: ['engineering', 'software'],
+      departmentExcludeKeywords: ['sales', 'recruiting'],
+    };
+
+    const configAllFour = {
+      schemaVersion: 1 as const,
+      datasetId: fixtureDatasetId,
+      scopeId: 'prod-eu-centralized-prefilter',
+      profile: example.profile,
+      prefilter: centralizedPrefilter,
+      sources: {
+        jobicy: {
+          enabled: true,
+          settings: fixtureSettings,
+          policy: fixturePolicy,
+        },
+        himalayas: {
+          enabled: true,
+          settings: himalayasTestSettings,
+          policy: himalayasPolicy,
+        },
+        greenhouse: {
+          enabled: true,
+          settings: {
+            ...greenhouseTestSettings,
+            filters: {
+              boards: ['acmecloud'],
+              departmentIncludeKeywords: ['platform'],
+              departmentExcludeKeywords: ['legal'],
+            },
+          },
+          policy: greenhouseTestPolicy,
+        },
+        ashby: {
+          enabled: true,
+          settings: {
+            ...ashbyTestSettings,
+            filters: {
+              boards: ['acme-cloud'],
+              departmentIncludeKeywords: ['product'],
+              departmentExcludeKeywords: ['finance'],
+            },
+          },
+          policy: ashbyTestPolicy,
+        },
+      },
+    };
+
+    const memory = createMemoryDirectStore();
+    const ingestionInputs: ProductionSourceIngestionInput[] = [];
+    const candidate = makeCandidate(
+      '9901',
+      'Senior Software Engineer',
+      'Build TypeScript services in Berlin.',
+    );
+
+    await withMockDecisionsServer(
+      () => APPLY_AT_68_4,
+      async ({ port, caPem }) => {
+        const exitCode = await runWorker({
+          env: prodEnv,
+          logger: captureSilentLogger(),
+          signal: new AbortController().signal,
+          now: () => 0,
+          utcNow: () => epoch,
+          wait: () => Promise.resolve(),
+          createRunId: () => '99000000-0000-4000-8000-000000000001',
+          checkDatabase: () => Promise.resolve(),
+          production: {
+            readWorkerJobConfig: () => Promise.resolve(configAllFour),
+            runSourceIngestion: (ingestionInput) => {
+              ingestionInputs.push(ingestionInput);
+              return Promise.resolve({
+                kind: 'completed' as const,
+                exitCode: 0 as const,
+                fetchedCount: 1,
+              });
+            },
+            listActiveDatasetCandidates: () => Promise.resolve([candidate]),
+            directRankStore: memory.store,
+            liveTransport: {
+              endpoint: `https://127.0.0.1:${String(port)}/v1beta/decisions`,
+              caPem,
+              lookup: () =>
+                Promise.resolve([{ address: '127.0.0.1', family: 4 as const }]),
+            },
+            saveWorkerRunSummary: () => Promise.resolve(),
+            terminate: () => Promise.resolve(),
+          },
+        });
+
+        expect(exitCode).toBe(0);
+      },
+    );
+
+    expect(ingestionInputs.map((entry) => entry.source)).toStrictEqual([
+      'jobicy',
+      'himalayas',
+      'greenhouse',
+      'ashby',
+    ]);
+
+    const jobicyInput = ingestionInputs.find(
+      (entry) => entry.source === 'jobicy',
+    );
+    expect(jobicyInput?.settings.prefilter).toStrictEqual(centralizedPrefilter);
+
+    const himalayasInput = ingestionInputs.find(
+      (entry) => entry.source === 'himalayas',
+    );
+    expect(himalayasInput?.settings.prefilter).toStrictEqual(
+      centralizedPrefilter,
+    );
+
+    const greenhouseInput = ingestionInputs.find(
+      (entry) => entry.source === 'greenhouse',
+    );
+    if (greenhouseInput?.settings.source === 'greenhouse') {
+      expect(
+        new Set(
+          greenhouseInput.settings.settings.filters.departmentIncludeKeywords,
+        ),
+      ).toStrictEqual(new Set(['platform', 'engineering', 'software']));
+      expect(
+        new Set(
+          greenhouseInput.settings.settings.filters.departmentExcludeKeywords,
+        ),
+      ).toStrictEqual(new Set(['legal', 'sales', 'recruiting']));
+      expect(
+        new Set(greenhouseInput.settings.settings.filters.titleExcludeKeywords),
+      ).toStrictEqual(new Set(['principal', 'forward deployed', 'finops']));
+    }
+
+    const ashbyInput = ingestionInputs.find(
+      (entry) => entry.source === 'ashby',
+    );
+    if (ashbyInput?.settings.source === 'ashby') {
+      expect(
+        new Set(ashbyInput.settings.settings.filters.departmentIncludeKeywords),
+      ).toStrictEqual(new Set(['product', 'engineering', 'software']));
+      expect(
+        new Set(ashbyInput.settings.settings.filters.departmentExcludeKeywords),
+      ).toStrictEqual(new Set(['finance', 'sales', 'recruiting']));
+      expect(
+        new Set(ashbyInput.settings.settings.filters.titleExcludeKeywords),
+      ).toStrictEqual(new Set(['principal', 'forward deployed', 'finops']));
     }
   });
 });

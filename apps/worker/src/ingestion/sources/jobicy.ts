@@ -74,6 +74,7 @@ export async function readJobicyPage(
     response.body,
     Math.min(settings.filters.count, remainingItems),
     cursor?.value ?? null,
+    input.prefilter,
   );
   if (!decoded.ok) {
     return decoded;

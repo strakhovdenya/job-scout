@@ -5,6 +5,7 @@ import {
   type SourcePolicy,
   type SourceSettings,
   type VacancyObservation,
+  type WorkerPrefilter,
 } from '@job-scout/core';
 import type { AttemptRequest } from './http-contracts.ts';
 import type { SourceErrorCode } from './source-error.ts';
@@ -46,6 +47,7 @@ export type EffectiveSourceSettings =
       blockReason: null;
       settings: SettingsFor<'jobicy'>;
       snapshot: SourceConfigSnapshot;
+      prefilter?: WorkerPrefilter | undefined;
     }
   | {
       kind: 'fixture_ready';
@@ -57,6 +59,7 @@ export type EffectiveSourceSettings =
       blockReason: null;
       settings: SettingsFor<'himalayas'>;
       snapshot: SourceConfigSnapshot;
+      prefilter?: WorkerPrefilter | undefined;
     }
   | {
       kind: 'fixture_ready';
@@ -68,6 +71,7 @@ export type EffectiveSourceSettings =
       blockReason: null;
       settings: SettingsFor<'greenhouse'>;
       snapshot: SourceConfigSnapshot;
+      prefilter?: WorkerPrefilter | undefined;
     }
   | {
       kind: 'fixture_ready';
@@ -79,6 +83,7 @@ export type EffectiveSourceSettings =
       blockReason: null;
       settings: SettingsFor<'ashby'>;
       snapshot: SourceConfigSnapshot;
+      prefilter?: WorkerPrefilter | undefined;
     }
   | {
       kind: 'blocked';
@@ -330,6 +335,7 @@ export interface FeedPageInput<S extends SourceKey> {
   observedAt: string;
   runId: string;
   policyRevision: string;
+  prefilter?: WorkerPrefilter | undefined;
 }
 
 export interface FeedSourceAdapter<S extends SourceKey> {

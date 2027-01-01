@@ -200,8 +200,8 @@ export const greenhouseFiltersSchema = z.strictObject({
   departmentIncludeKeywords: z.array(nonblankText(64)).max(32).optional(),
   departmentExcludeKeywords: z.array(nonblankText(64)).max(32).optional(),
   locationIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
-  titleIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
-  titleExcludeKeywords: z.array(nonblankText(64)).max(100).optional(),
+  titleIncludeKeywords: z.array(nonblankText(64)).max(128).optional(),
+  titleExcludeKeywords: z.array(nonblankText(64)).max(300).optional(),
 });
 
 export const greenhouseBudgetsSchema = z
@@ -252,8 +252,8 @@ export const ashbyFiltersSchema = z.strictObject({
   departmentIncludeKeywords: z.array(nonblankText(64)).max(32).optional(),
   departmentExcludeKeywords: z.array(nonblankText(64)).max(32).optional(),
   locationIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
-  titleIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
-  titleExcludeKeywords: z.array(nonblankText(64)).max(100).optional(),
+  titleIncludeKeywords: z.array(nonblankText(64)).max(128).optional(),
+  titleExcludeKeywords: z.array(nonblankText(64)).max(300).optional(),
 });
 
 export const ashbyBudgetsSchema = z

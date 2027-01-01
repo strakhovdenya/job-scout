@@ -501,7 +501,7 @@ describe('workerJobConfigSchema and loadWorkerJobEnv', () => {
       { locationIncludeKeywords: [''] },
       {
         titleExcludeKeywords: Array.from(
-          { length: 101 },
+          { length: 301 },
           (_, index) => `kw-${String(index)}`,
         ),
       },
@@ -623,11 +623,100 @@ describe('workerJobConfigSchema and loadWorkerJobEnv', () => {
       { titleIncludeKeywords: ['k'.repeat(65)] },
       {
         titleIncludeKeywords: Array.from(
-          { length: 65 },
+          { length: 129 },
           (_, index) => `role-${String(index)}`,
         ),
       },
       { titleIncludeKeywords: ['engineer'], regex: '.*' },
+    ]) {
+      expect(
+        workerPrefilterSchema.safeParse(invalidPrefilter).success,
+        JSON.stringify(invalidPrefilter),
+      ).toBe(false);
+    }
+  });
+
+  it('validates expanded centralized prefilter bounds and optional seniority and department fields', () => {
+    const maxIncludes = Array.from(
+      { length: 128 },
+      (_, index) => `role-${String(index)}`,
+    );
+    const maxExcludes = Array.from(
+      { length: 300 },
+      (_, index) => `exclude-${String(index)}`,
+    );
+    const maxSeniorities = Array.from(
+      { length: 64 },
+      (_, index) => `level-${String(index)}`,
+    );
+    const maxDepartments = Array.from(
+      { length: 32 },
+      (_, index) => `dept-${String(index)}`,
+    );
+
+    const parsed = workerPrefilterSchema.safeParse({
+      titleIncludeKeywords: maxIncludes,
+      titleExcludeKeywords: maxExcludes,
+      locationIncludeKeywords: ['germany', 'europe', 'remote'],
+      seniorityExcludeKeywords: maxSeniorities,
+      departmentIncludeKeywords: maxDepartments,
+      departmentExcludeKeywords: maxDepartments,
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.titleIncludeKeywords).toHaveLength(128);
+      expect(parsed.data.titleExcludeKeywords).toHaveLength(300);
+      expect(parsed.data.seniorityExcludeKeywords).toHaveLength(64);
+      expect(parsed.data.departmentIncludeKeywords).toHaveLength(32);
+      expect(parsed.data.departmentExcludeKeywords).toHaveLength(32);
+    }
+
+    // Backward compatibility: omitting all optional centralized fields remains valid
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        prefilter: {
+          titleIncludeKeywords: ['software engineer'],
+          titleExcludeKeywords: ['principal'],
+        },
+      }).success,
+    ).toBe(true);
+
+    // Rejects blank entries and oversized arrays on all centralized prefilter fields
+    for (const invalidPrefilter of [
+      {
+        titleIncludeKeywords: Array.from(
+          { length: 129 },
+          (_, index) => `role-${String(index)}`,
+        ),
+      },
+      {
+        titleExcludeKeywords: Array.from(
+          { length: 301 },
+          (_, index) => `exclude-${String(index)}`,
+        ),
+      },
+      { seniorityExcludeKeywords: ['   '] },
+      {
+        seniorityExcludeKeywords: Array.from(
+          { length: 65 },
+          (_, index) => `level-${String(index)}`,
+        ),
+      },
+      { departmentIncludeKeywords: [''] },
+      {
+        departmentIncludeKeywords: Array.from(
+          { length: 33 },
+          (_, index) => `dept-${String(index)}`,
+        ),
+      },
+      { departmentExcludeKeywords: ['   '] },
+      {
+        departmentExcludeKeywords: Array.from(
+          { length: 33 },
+          (_, index) => `dept-${String(index)}`,
+        ),
+      },
     ]) {
       expect(
         workerPrefilterSchema.safeParse(invalidPrefilter).success,

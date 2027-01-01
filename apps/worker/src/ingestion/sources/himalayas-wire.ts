@@ -1,5 +1,12 @@
+import type { WorkerPrefilter } from '@job-scout/core';
 import { z } from 'zod';
 import type { PageCursor, PageResult } from '../config.ts';
+import {
+  compileCandidateFilter,
+  isCandidateFilterEmpty,
+  matchesCandidateFilter,
+  type CandidateFilterInput,
+} from './candidate-filter.ts';
 
 const jobsSchema = z.custom<unknown[]>(Array.isArray);
 const countableEnvelope = z.object({
@@ -21,10 +28,49 @@ export interface HimalayasPage {
 type DecodedPage =
   { ok: true; page: HimalayasPage } | Extract<PageResult, { ok: false }>;
 
+function extractStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item === 'string' && item.trim().length > 0) {
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+function extractHimalayasFilterInput(
+  job: unknown,
+): CandidateFilterInput | null {
+  if (typeof job !== 'object' || job === null || Array.isArray(job)) {
+    return null;
+  }
+  const record = job as Record<string, unknown>;
+  const { locationRestrictions, seniority } = record;
+  const isWorldwide =
+    Array.isArray(locationRestrictions) && locationRestrictions.length === 0;
+  const locations = isWorldwide ? [] : extractStringArray(locationRestrictions);
+  let seniorities: string[] = [];
+  if (Array.isArray(seniority)) {
+    seniorities = extractStringArray(seniority);
+  } else if (typeof seniority === 'string' && seniority.trim().length > 0) {
+    seniorities = [seniority];
+  }
+  return {
+    title: typeof record.title === 'string' ? record.title : undefined,
+    locations,
+    isWorldwide,
+    seniorities,
+  };
+}
+
 export function decodeHimalayasPage(
   bytes: Uint8Array,
   maxItems: number,
   currentPage: number,
+  prefilter?: WorkerPrefilter,
 ): DecodedPage {
   let raw: unknown;
   try {
@@ -69,5 +115,19 @@ export function decodeHimalayasPage(
   const next = hasMore
     ? { kind: 'page' as const, value: currentPage + 1 }
     : null;
-  return { ok: true, page: { jobs, next } };
+
+  const compiled = compileCandidateFilter(prefilter);
+  if (isCandidateFilterEmpty(compiled)) {
+    return { ok: true, page: { jobs, next } };
+  }
+
+  const keptJobs = jobs.filter((job) => {
+    const filterInput = extractHimalayasFilterInput(job);
+    if (filterInput === null) {
+      return true;
+    }
+    return matchesCandidateFilter(filterInput, compiled);
+  });
+
+  return { ok: true, page: { jobs: keptJobs, next } };
 }

@@ -4,6 +4,11 @@ import {
   type SourceKey,
 } from '@job-scout/core';
 import { describe, expect, it } from 'vitest';
+import {
+  compileCandidateFilter,
+  diagnoseCandidateFilter,
+  matchesCandidateFilter,
+} from '../ingestion/sources/candidate-filter.ts';
 import { prefilterCandidates } from './prefilter.ts';
 
 function makeCandidate(
@@ -13,6 +18,7 @@ function makeCandidate(
     title: string;
     locationText?: string | null;
     workLocation?: IngestedVacancy['content']['workLocation'];
+    seniority?: readonly string[] | null;
   },
 ): { readonly vacancy: IngestedVacancy } {
   let url: string;
@@ -91,7 +97,10 @@ function makeCandidate(
         requiredLanguages: { kind: 'unknown' },
         contractualEligibility: { kind: 'unknown' },
         employmentTypes: null,
-        seniority: null,
+        seniority:
+          overrides.seniority === undefined || overrides.seniority === null
+            ? null
+            : [...overrides.seniority],
         application: {
           destination: {
             url,
@@ -284,5 +293,158 @@ describe('prefilterCandidates', () => {
     });
     expect(emptyInclude.prefilteredCount).toBe(0);
     expect(emptyInclude.items).toHaveLength(5);
+  });
+
+  it('evaluates centralized title, location, department, and seniority rules with fail-open semantics and diagnostics', () => {
+    const compiled = compileCandidateFilter({
+      departmentIncludeKeywords: ['engineering', 'product'],
+      departmentExcludeKeywords: ['sales', 'recruiting'],
+      locationIncludeKeywords: ['germany', 'europe', 'remote'],
+      titleIncludeKeywords: ['software engineer', 'frontend engineer'],
+      titleExcludeKeywords: ['platform engineer', 'fraud prevention', 'lead'],
+      seniorityExcludeKeywords: ['executive', 'director', 'intern'],
+    });
+
+    // Keeps target software engineer with matching metadata
+    const kept = diagnoseCandidateFilter(
+      {
+        title: 'Senior Software Engineer, Frontend (Platform)',
+        departments: ['Product Engineering'],
+        locations: ['Berlin, Germany'],
+        seniorities: ['Senior'],
+      },
+      compiled,
+    );
+    expect(kept).toStrictEqual({
+      matched: true,
+      matchedIncludeKeyword: 'software engineer',
+    });
+
+    // Worldwide and missing department/location/seniority remain fail-open
+    expect(
+      matchesCandidateFilter(
+        {
+          title: 'Frontend Engineer',
+          departments: [],
+          locations: [],
+          isWorldwide: true,
+          seniorities: [],
+        },
+        compiled,
+      ),
+    ).toBe(true);
+
+    // Excludes by department_include, department_exclude, location_include, seniority_exclude, title_exclude, title_include
+    expect(
+      diagnoseCandidateFilter(
+        {
+          title: 'Software Engineer',
+          departments: ['Finance'],
+          locations: ['Germany'],
+        },
+        compiled,
+      ),
+    ).toStrictEqual({
+      matched: false,
+      reason: 'department_include',
+      matchedKeyword: null,
+    });
+
+    expect(
+      diagnoseCandidateFilter(
+        {
+          title: 'Software Engineer',
+          departments: ['Engineering Sales'],
+          locations: ['Germany'],
+        },
+        compiled,
+      ),
+    ).toStrictEqual({
+      matched: false,
+      reason: 'department_exclude',
+      matchedKeyword: 'sales',
+    });
+
+    expect(
+      diagnoseCandidateFilter(
+        {
+          title: 'Software Engineer',
+          locations: ['Austin, TX, United States'],
+        },
+        compiled,
+      ),
+    ).toStrictEqual({
+      matched: false,
+      reason: 'location_include',
+      matchedKeyword: null,
+    });
+
+    expect(
+      diagnoseCandidateFilter(
+        {
+          title: 'Software Engineer',
+          locations: ['Remote'],
+          seniorities: ['Executive'],
+        },
+        compiled,
+      ),
+    ).toStrictEqual({
+      matched: false,
+      reason: 'seniority_exclude',
+      matchedKeyword: 'executive',
+    });
+
+    expect(
+      diagnoseCandidateFilter(
+        {
+          title: 'Senior Fraud Prevention Engineer',
+          locations: ['Remote'],
+        },
+        compiled,
+      ),
+    ).toStrictEqual({
+      matched: false,
+      reason: 'title_exclude',
+      matchedKeyword: 'fraud prevention',
+    });
+
+    expect(
+      diagnoseCandidateFilter(
+        {
+          title: 'Multigres Engineer',
+          locations: ['Remote'],
+        },
+        compiled,
+      ),
+    ).toStrictEqual({
+      matched: false,
+      reason: 'title_include',
+      matchedKeyword: null,
+    });
+
+    // prefilterCandidates enforces seniorityExcludeKeywords with fail-open when seniority is null
+    const seniorityCandidates = [
+      makeCandidate('himalayas', 'https://himalayas.app/companies/a/jobs/1', {
+        title: 'Software Engineer',
+        seniority: ['Executive'],
+      }),
+      makeCandidate('jobicy', '401', {
+        title: 'Software Engineer',
+        seniority: ['Senior'],
+      }),
+      makeCandidate('greenhouse', 'acmecloud:402', {
+        title: 'Software Engineer',
+        seniority: null,
+      }),
+    ];
+
+    const seniorityResult = prefilterCandidates(seniorityCandidates, {
+      titleIncludeKeywords: ['software engineer'],
+      seniorityExcludeKeywords: ['executive', 'intern'],
+    });
+    expect(seniorityResult.prefilteredCount).toBe(1);
+    expect(
+      seniorityResult.items.map((item) => item.vacancy.identity.externalId),
+    ).toStrictEqual(['401', 'acmecloud:402']);
   });
 });

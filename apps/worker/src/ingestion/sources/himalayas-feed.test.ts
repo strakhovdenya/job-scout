@@ -201,4 +201,121 @@ describe('himalayas feed adapter', () => {
       error: { kind: 'invalid_cursor' },
     });
   });
+
+  it('applies centralized prefilter before normalization while preserving over_delivery and pagination', async () => {
+    const prefilter = {
+      titleIncludeKeywords: ['software engineer', 'typescript'],
+      titleExcludeKeywords: ['lead', 'principal', 'fraud prevention'],
+      locationIncludeKeywords: ['de', 'germany', 'remote'],
+      seniorityExcludeKeywords: ['executive', 'intern'],
+    };
+
+    const filteredPage = await readHimalayasPage(
+      { ...baseInput, prefilter },
+      () =>
+        Promise.resolve({
+          ok: true,
+          headersAt: baseInput.observedAt,
+          body: encodeHimalayasEnvelope({
+            totalCount: 40,
+            offset: 0,
+            limit: 20,
+            jobs: [
+              // Dropped by titleExcludeKeywords ('lead')
+              makeHimalayasJob({
+                guid: 'https://himalayas.app/companies/acme-labs/jobs/lead-ai',
+                title: 'Lead AI Engineer',
+              }),
+              // Dropped by titleExcludeKeywords ('fraud prevention')
+              makeHimalayasJob({
+                guid: 'https://himalayas.app/companies/acme-labs/jobs/fraud',
+                title: 'Senior Fraud Prevention Engineer',
+              }),
+              // Dropped by seniorityExcludeKeywords ('executive')
+              makeHimalayasJob({
+                guid: 'https://himalayas.app/companies/acme-labs/jobs/exec-swe',
+                title: 'Software Engineer',
+                seniority: ['Executive'],
+              }),
+              // Dropped by locationIncludeKeywords ('US' only)
+              makeHimalayasJob({
+                guid: 'https://himalayas.app/companies/acme-labs/jobs/us-swe',
+                title: 'Software Engineer',
+                locationRestrictions: ['US'],
+              }),
+              // Kept: matches titleIncludeKeywords + country DE
+              makeHimalayasJob({
+                guid: 'https://himalayas.app/companies/acme-labs/jobs/kept-de',
+                title: 'Senior Software Engineer',
+                locationRestrictions: ['DE'],
+                seniority: ['Senior'],
+              }),
+              // Kept: worldwide (empty locationRestrictions) + missing seniority (fail-open)
+              makeHimalayasJob({
+                guid: 'https://himalayas.app/companies/acme-labs/jobs/kept-ww',
+                title: 'TypeScript Developer',
+                locationRestrictions: [],
+                seniority: undefined,
+              }),
+            ],
+          }),
+        }),
+    );
+
+    expect(filteredPage.ok).toBe(true);
+    if (!filteredPage.ok) {
+      return;
+    }
+    expect(filteredPage.returnedCount).toBe(2);
+    expect(filteredPage.items).toHaveLength(2);
+    expect(filteredPage.next).toEqual({ kind: 'page', value: 2 });
+
+    // Page where all items are filtered out still advances pagination cursor
+    const allFiltered = await readHimalayasPage(
+      { ...baseInput, prefilter },
+      () =>
+        Promise.resolve({
+          ok: true,
+          headersAt: baseInput.observedAt,
+          body: encodeHimalayasEnvelope({
+            totalCount: 40,
+            offset: 0,
+            limit: 20,
+            jobs: [
+              makeHimalayasJob({
+                guid: 'https://himalayas.app/companies/acme-labs/jobs/principal-1',
+                title: 'Principal Engineer, In-Store Retail Media',
+              }),
+            ],
+          }),
+        }),
+    );
+    expect(allFiltered.ok).toBe(true);
+    if (allFiltered.ok) {
+      expect(allFiltered.returnedCount).toBe(0);
+      expect(allFiltered.items).toStrictEqual([]);
+      expect(allFiltered.next).toEqual({ kind: 'page', value: 2 });
+    }
+
+    // Raw over_delivery is still rejected even when prefilter would drop all jobs
+    const overDelivered = await readHimalayasPage(
+      { ...baseInput, remainingItems: 1, prefilter },
+      () =>
+        Promise.resolve({
+          ok: true,
+          headersAt: baseInput.observedAt,
+          body: encodeHimalayasEnvelope({
+            jobs: [
+              makeHimalayasJob({ title: 'Principal Engineer' }),
+              makeHimalayasJob({ title: 'Lead AI Engineer' }),
+            ],
+          }),
+        }),
+    );
+    expect(overDelivered).toEqual({
+      ok: false,
+      returnedCount: 2,
+      error: { kind: 'over_delivery' },
+    });
+  });
 });

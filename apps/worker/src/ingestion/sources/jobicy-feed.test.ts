@@ -533,3 +533,107 @@ it('accepts the exact allowed geo filter set regardless of order', async () => {
     }
   }
 });
+
+it('applies centralized prefilter before normalization while preserving over_delivery and cursor pagination', async () => {
+  const prefilter = {
+    titleIncludeKeywords: ['software engineer', 'developer'],
+    titleExcludeKeywords: ['forward deployed', 'lead'],
+    locationIncludeKeywords: ['germany', 'europe', 'anywhere'],
+    seniorityExcludeKeywords: ['director', 'executive'],
+  };
+
+  const filtered = await jobicyFeedAdapter.readPage(
+    { ...pageInput, prefilter },
+    getReturningEnvelope(
+      feedEnvelope(
+        [
+          // Dropped by titleExcludeKeywords ('forward deployed')
+          {
+            ...fixtureVacancy,
+            id: 901,
+            jobTitle: 'Forward Deployed Engineer',
+            jobGeo: 'Europe',
+          },
+          // Dropped by seniorityExcludeKeywords ('director')
+          {
+            ...fixtureVacancy,
+            id: 902,
+            jobTitle: 'Software Engineer',
+            jobGeo: 'Europe',
+            jobLevel: 'Director',
+          },
+          // Dropped by locationIncludeKeywords ('United States')
+          {
+            ...fixtureVacancy,
+            id: 903,
+            jobTitle: 'Software Engineer',
+            jobGeo: 'United States',
+            jobLevel: 'Senior',
+          },
+          // Kept: matches titleIncludeKeywords, Europe, jobLevel 'Any' is fail-open
+          {
+            ...fixtureVacancy,
+            id: 904,
+            jobTitle: 'Senior Software Engineer',
+            jobGeo: 'Europe',
+            jobLevel: 'Any',
+          },
+        ],
+        firstCursor,
+      ),
+    ),
+  );
+
+  expect(filtered.ok).toBe(true);
+  if (!filtered.ok) {
+    return;
+  }
+  expect(filtered.returnedCount).toBe(1);
+  expect(filtered.items).toHaveLength(1);
+  expect(filtered.next).toStrictEqual({ kind: 'opaque', value: firstCursor });
+  const kept = readObservations(filtered);
+  expect(kept[0]?.identity.externalId).toBe('904');
+
+  // Page where every job is filtered out still advances nextCursor
+  const emptyAfterFilter = await jobicyFeedAdapter.readPage(
+    { ...pageInput, prefilter },
+    getReturningEnvelope(
+      feedEnvelope(
+        [
+          {
+            ...fixtureVacancy,
+            id: 905,
+            jobTitle: 'Forward Deployed Engineer',
+            jobGeo: 'Europe',
+          },
+        ],
+        firstCursor,
+      ),
+    ),
+  );
+  expect(emptyAfterFilter).toStrictEqual({
+    ok: true,
+    returnedCount: 0,
+    items: [],
+    next: { kind: 'opaque', value: firstCursor },
+  });
+
+  // Raw over_delivery is still rejected even when prefilter would drop all jobs
+  const over = await jobicyFeedAdapter.readPage(
+    { ...pageInput, remainingItems: 1, prefilter },
+    getReturningEnvelope(
+      feedEnvelope(
+        [
+          { ...fixtureVacancy, id: 906, jobTitle: 'Forward Deployed Engineer' },
+          { ...fixtureVacancy, id: 907, jobTitle: 'Lead AI Engineer' },
+        ],
+        firstCursor,
+      ),
+    ),
+  );
+  expect(over).toStrictEqual({
+    ok: false,
+    returnedCount: 2,
+    error: { kind: 'over_delivery' },
+  });
+});
