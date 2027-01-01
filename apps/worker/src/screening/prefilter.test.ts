@@ -98,11 +98,9 @@ function makeCandidate(
         contractualEligibility: { kind: 'unknown' },
         employmentTypes: null,
         seniority:
-          overrides.seniority === undefined
+          overrides.seniority === undefined || overrides.seniority === null
             ? null
-            : overrides.seniority === null
-              ? null
-              : [...overrides.seniority],
+            : [...overrides.seniority],
         application: {
           destination: {
             url,

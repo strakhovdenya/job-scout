@@ -61,6 +61,7 @@ export async function readHimalayasPage(
     response.body,
     Math.min(settings.filters.count, remainingItems),
     currentPage,
+    input.prefilter,
   );
   if (!decoded.ok) {
     return decoded;

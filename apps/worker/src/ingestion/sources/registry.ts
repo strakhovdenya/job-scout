@@ -92,6 +92,8 @@ function mergeKeywordUnion(
 
 function mergeBoardPrefilter<
   F extends {
+    readonly departmentIncludeKeywords?: string[] | undefined;
+    readonly departmentExcludeKeywords?: string[] | undefined;
     readonly titleIncludeKeywords?: string[] | undefined;
     readonly titleExcludeKeywords?: string[] | undefined;
     readonly locationIncludeKeywords?: string[] | undefined;
@@ -100,6 +102,14 @@ function mergeBoardPrefilter<
   if (prefilter === undefined) {
     return filters;
   }
+  const departmentIncludeKeywords = mergeKeywordUnion(
+    filters.departmentIncludeKeywords,
+    prefilter.departmentIncludeKeywords,
+  );
+  const departmentExcludeKeywords = mergeKeywordUnion(
+    filters.departmentExcludeKeywords,
+    prefilter.departmentExcludeKeywords,
+  );
   const titleIncludeKeywords = mergeKeywordUnion(
     filters.titleIncludeKeywords,
     prefilter.titleIncludeKeywords,
@@ -114,6 +124,12 @@ function mergeBoardPrefilter<
   );
   return {
     ...filters,
+    ...(departmentIncludeKeywords === undefined
+      ? {}
+      : { departmentIncludeKeywords }),
+    ...(departmentExcludeKeywords === undefined
+      ? {}
+      : { departmentExcludeKeywords }),
     ...(titleIncludeKeywords === undefined ? {} : { titleIncludeKeywords }),
     ...(titleExcludeKeywords === undefined ? {} : { titleExcludeKeywords }),
     ...(locationIncludeKeywords === undefined
@@ -243,10 +259,10 @@ export function applyPrefilterForEffectiveSource(
   }
   const strategy = getSourceStrategy<typeof effective.source>(effective.source);
   if (strategy.applyPrefilter === undefined) {
-    return effective;
+    return { ...effective, prefilter };
   }
   const settings = strategy.applyPrefilter(effective.settings, prefilter);
-  return { ...effective, settings } as ReadySourceSettings;
+  return { ...effective, settings, prefilter } as ReadySourceSettings;
 }
 
 export function expectedItemsForEffectiveSource(
@@ -275,6 +291,9 @@ export function readPageForEffectiveSource(
     input: {
       ...context.input,
       settings: effective.settings,
+      ...(effective.prefilter === undefined
+        ? {}
+        : { prefilter: effective.prefilter }),
     },
   });
 }

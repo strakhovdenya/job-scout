@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import {
-  hasTokenMatch,
-  normalizeForTokenMatch,
-  normalizeKeywords,
-} from './keyword-match.ts';
+  compileCandidateFilter,
+  isCandidateFilterEmpty,
+  matchesCandidateFilter,
+  type CandidateFilterRules,
+  type CompiledCandidateFilter,
+} from './candidate-filter.ts';
+import { normalizeForTokenMatch } from './keyword-match.ts';
 
 export { normalizeForTokenMatch };
 
@@ -15,21 +18,16 @@ const locationSchema = z.object({
   name: z.string().nullable().optional(),
 });
 
-export interface GreenhouseIndexFilters {
-  readonly departmentIncludeKeywords?: readonly string[] | undefined;
-  readonly departmentExcludeKeywords?: readonly string[] | undefined;
-  readonly locationIncludeKeywords?: readonly string[] | undefined;
-  readonly titleIncludeKeywords?: readonly string[] | undefined;
-  readonly titleExcludeKeywords?: readonly string[] | undefined;
-}
+export type GreenhouseIndexFilters = Pick<
+  CandidateFilterRules,
+  | 'departmentIncludeKeywords'
+  | 'departmentExcludeKeywords'
+  | 'locationIncludeKeywords'
+  | 'titleIncludeKeywords'
+  | 'titleExcludeKeywords'
+>;
 
-export interface CompiledGreenhouseIndexFilters {
-  readonly departmentInclude: readonly string[];
-  readonly departmentExclude: readonly string[];
-  readonly locationInclude: readonly string[];
-  readonly titleInclude: readonly string[];
-  readonly titleExclude: readonly string[];
-}
+export type CompiledGreenhouseIndexFilters = CompiledCandidateFilter;
 
 function extractDepartmentNames(job: Record<string, unknown>): string[] {
   const { departments } = job;
@@ -39,35 +37,25 @@ function extractDepartmentNames(job: Record<string, unknown>): string[] {
   const names: string[] = [];
   for (const entry of departments) {
     const parsed = departmentEntrySchema.safeParse(entry);
-    if (!parsed.success) {
-      continue;
-    }
-    const normalized = normalizeForTokenMatch(parsed.data.name);
-    if (normalized.length > 0) {
-      names.push(normalized);
+    if (parsed.success) {
+      names.push(parsed.data.name);
     }
   }
   return names;
 }
 
-function extractLocationName(job: Record<string, unknown>): string {
+function extractLocationValues(job: Record<string, unknown>): string[] {
   const parsed = locationSchema.safeParse(job.location);
   if (!parsed.success || typeof parsed.data.name !== 'string') {
-    return '';
+    return [];
   }
-  return normalizeForTokenMatch(parsed.data.name);
+  return [parsed.data.name];
 }
 
 export function compileGreenhouseIndexFilters(
   filters: GreenhouseIndexFilters,
 ): CompiledGreenhouseIndexFilters {
-  return {
-    departmentInclude: normalizeKeywords(filters.departmentIncludeKeywords),
-    departmentExclude: normalizeKeywords(filters.departmentExcludeKeywords),
-    locationInclude: normalizeKeywords(filters.locationIncludeKeywords),
-    titleInclude: normalizeKeywords(filters.titleIncludeKeywords),
-    titleExclude: normalizeKeywords(filters.titleExcludeKeywords),
-  };
+  return compileCandidateFilter(filters);
 }
 
 /**
@@ -79,13 +67,7 @@ export function matchesGreenhouseIndexFilter(
   job: unknown,
   compiled: CompiledGreenhouseIndexFilters,
 ): boolean {
-  if (
-    compiled.departmentInclude.length === 0 &&
-    compiled.departmentExclude.length === 0 &&
-    compiled.locationInclude.length === 0 &&
-    compiled.titleInclude.length === 0 &&
-    compiled.titleExclude.length === 0
-  ) {
+  if (isCandidateFilterEmpty(compiled)) {
     return true;
   }
 
@@ -94,61 +76,12 @@ export function matchesGreenhouseIndexFilter(
   }
 
   const record = job as Record<string, unknown>;
-
-  if (
-    compiled.departmentInclude.length > 0 ||
-    compiled.departmentExclude.length > 0
-  ) {
-    const departmentNames = extractDepartmentNames(record);
-    if (departmentNames.length > 0) {
-      if (
-        compiled.departmentInclude.length > 0 &&
-        !departmentNames.some((name) =>
-          hasTokenMatch(name, compiled.departmentInclude),
-        )
-      ) {
-        return false;
-      }
-      if (
-        compiled.departmentExclude.length > 0 &&
-        departmentNames.some((name) =>
-          hasTokenMatch(name, compiled.departmentExclude),
-        )
-      ) {
-        return false;
-      }
-    }
-  }
-
-  if (compiled.locationInclude.length > 0) {
-    const normalizedLocation = extractLocationName(record);
-    // Preserve jobs with missing or blank location (fail-open).
-    if (
-      normalizedLocation.length > 0 &&
-      !hasTokenMatch(normalizedLocation, compiled.locationInclude)
-    ) {
-      return false;
-    }
-  }
-
-  if (
-    (compiled.titleInclude.length > 0 || compiled.titleExclude.length > 0) &&
-    typeof record.title === 'string'
-  ) {
-    const normalizedTitle = normalizeForTokenMatch(record.title);
-    if (
-      compiled.titleExclude.length > 0 &&
-      hasTokenMatch(normalizedTitle, compiled.titleExclude)
-    ) {
-      return false;
-    }
-    if (
-      compiled.titleInclude.length > 0 &&
-      !hasTokenMatch(normalizedTitle, compiled.titleInclude)
-    ) {
-      return false;
-    }
-  }
-
-  return true;
+  return matchesCandidateFilter(
+    {
+      title: typeof record.title === 'string' ? record.title : undefined,
+      departments: extractDepartmentNames(record),
+      locations: extractLocationValues(record),
+    },
+    compiled,
+  );
 }

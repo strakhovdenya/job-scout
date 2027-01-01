@@ -1,5 +1,12 @@
+import type { WorkerPrefilter } from '@job-scout/core';
 import { z } from 'zod';
 import type { PageCursor, PageResult } from '../config.ts';
+import {
+  compileCandidateFilter,
+  isCandidateFilterEmpty,
+  matchesCandidateFilter,
+  type CandidateFilterInput,
+} from './candidate-filter.ts';
 
 export const cursorSchema = z
   .string()
@@ -53,10 +60,33 @@ export interface JobicyPage {
 type DecodedPage =
   { ok: true; page: JobicyPage } | Extract<PageResult, { ok: false }>;
 
+function extractJobicyFilterInput(job: unknown): CandidateFilterInput | null {
+  if (typeof job !== 'object' || job === null || Array.isArray(job)) {
+    return null;
+  }
+  const record = job as Record<string, unknown>;
+  const locations =
+    typeof record.jobGeo === 'string' && record.jobGeo.trim().length > 0
+      ? [record.jobGeo]
+      : [];
+  const seniorities =
+    typeof record.jobLevel === 'string' &&
+    record.jobLevel.trim().length > 0 &&
+    record.jobLevel.trim().toLowerCase() !== 'any'
+      ? [record.jobLevel]
+      : [];
+  return {
+    title: typeof record.jobTitle === 'string' ? record.jobTitle : undefined,
+    locations,
+    seniorities,
+  };
+}
+
 export function decodeJobicyPage(
   bytes: Uint8Array,
   maxItems: number,
   cursor: string | null,
+  prefilter?: WorkerPrefilter,
 ): DecodedPage {
   let raw: unknown;
   try {
@@ -103,5 +133,19 @@ export function decodeJobicyPage(
 
   const next =
     nextCursor === null ? null : { kind: 'opaque' as const, value: nextCursor };
-  return { ok: true, page: { jobs, next } };
+
+  const compiled = compileCandidateFilter(prefilter);
+  if (isCandidateFilterEmpty(compiled)) {
+    return { ok: true, page: { jobs, next } };
+  }
+
+  const keptJobs = jobs.filter((job) => {
+    const filterInput = extractJobicyFilterInput(job);
+    if (filterInput === null) {
+      return true;
+    }
+    return matchesCandidateFilter(filterInput, compiled);
+  });
+
+  return { ok: true, page: { jobs: keptJobs, next } };
 }

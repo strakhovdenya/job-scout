@@ -20,18 +20,25 @@ export function normalizeKeywords(
   return normalized;
 }
 
-export function hasTokenMatch(
+export function findTokenMatch(
   normalizedText: string,
   normalizedKeywords: readonly string[],
-): boolean {
+): string | null {
   if (normalizedText.length === 0) {
-    return false;
+    return null;
   }
   const padded = ` ${normalizedText} `;
   for (const keyword of normalizedKeywords) {
     if (padded.includes(` ${keyword} `)) {
-      return true;
+      return keyword;
     }
   }
-  return false;
+  return null;
+}
+
+export function hasTokenMatch(
+  normalizedText: string,
+  normalizedKeywords: readonly string[],
+): boolean {
+  return findTokenMatch(normalizedText, normalizedKeywords) !== null;
 }

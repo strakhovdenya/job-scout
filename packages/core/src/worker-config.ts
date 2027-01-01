@@ -86,9 +86,12 @@ const workerSourcesSchema = z
   );
 
 export const workerPrefilterSchema = z.strictObject({
-  titleIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
-  titleExcludeKeywords: z.array(nonblankText(64)).max(100).optional(),
+  titleIncludeKeywords: z.array(nonblankText(64)).max(128).optional(),
+  titleExcludeKeywords: z.array(nonblankText(64)).max(300).optional(),
   locationIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
+  seniorityExcludeKeywords: z.array(nonblankText(64)).max(64).optional(),
+  departmentIncludeKeywords: z.array(nonblankText(64)).max(32).optional(),
+  departmentExcludeKeywords: z.array(nonblankText(64)).max(32).optional(),
 });
 
 export type WorkerPrefilter = z.infer<typeof workerPrefilterSchema>;
