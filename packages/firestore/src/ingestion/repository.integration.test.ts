@@ -2015,3 +2015,295 @@ it('supports ashby feed ingestion, rejects ashby status phase, and defaults miss
     },
   });
 });
+
+it('persists lever feed observations and rejects status phase for lever', async () => {
+  const { repository, verifier } = openRepository();
+
+  await verifier.doc(controlPath).set({
+    datasetId,
+    generation: 0,
+    cleanup: { kind: 'clear' },
+    lease: null,
+    activeRunId: null,
+    firstAdmittedRunId: null,
+    retainedCounts: { jobicy: 0, himalayas: 0, greenhouse: 0, ashby: 0 },
+    deletionGaps: {
+      jobicy: false,
+      himalayas: false,
+      greenhouse: false,
+      ashby: false,
+    },
+    pilotFingerprint: null,
+    admittedSlotMask: 0,
+  });
+
+  const acquired = await repository.acquireLease(firstToken);
+  expect(acquired).toMatchObject({
+    ok: true,
+    lease: {
+      datasetId,
+      generation: 0,
+      token: firstToken,
+    },
+  });
+  if (!acquired.ok) {
+    return;
+  }
+  const { lease } = acquired;
+
+  const updatedControl = await verifier.doc(controlPath).get();
+  expect(updatedControl.data()).toMatchObject({
+    retainedCounts: {
+      jobicy: 0,
+      himalayas: 0,
+      greenhouse: 0,
+      ashby: 0,
+      lever: 0,
+    },
+    deletionGaps: {
+      jobicy: false,
+      himalayas: false,
+      greenhouse: false,
+      ashby: false,
+      lever: false,
+    },
+  });
+
+  const leverSeed = {
+    id: firstRunId,
+    mode: 'offline' as const,
+    startedAt: instant,
+    endedAt: null,
+    pilotId: null,
+    slotId: null,
+    result: 'running' as const,
+    sources: [
+      {
+        ...runningSource,
+        source: 'lever' as const,
+        effectiveSettings: {
+          kind: 'fixture_ready' as const,
+          enabled: true as const,
+          policyState: 'allowed' as const,
+          policyRevision: 'lever-fixture-v1',
+          blockReason: null,
+          snapshot: {
+            filters: {
+              boards: ['acme-cloud'],
+              euBoards: ['acme-eu'],
+              departmentIncludeKeywords: ['engineering'],
+              seniorityExcludeKeywords: ['intern'],
+            },
+            budgets: {
+              maxPages: 2,
+              maxRecords: 100,
+              maxFeedAttempts: 4,
+              maxStatusAttempts: 0,
+              maxAttempts: 4,
+              maxFeedBodyBytes: 8_388_608,
+              maxStatusBodyBytes: 0,
+              maxFeedBytes: 16_777_216,
+              maxStatusBytes: 0,
+              maxBytes: 16_777_216,
+              maxElapsedMs: 360_000,
+              feedElapsedMs: 300_000,
+              attemptTimeoutMs: 15_000,
+              minRequestSpacingMs: 1_000,
+              maxRetainedRecords: 2_800,
+              confirmationIntervalMs: 86_400_000,
+              maxRetries: 1 as const,
+            },
+            policy: {
+              references: ['https://github.com/lever/postings-api'],
+              verifiedOn: '2027-01-01',
+              validUntil: '2027-07-01T00:00:00.000Z',
+              scope: 'private_local' as const,
+              collect: 'allowed' as const,
+              status: 'allowed' as const,
+              store: 'allowed' as const,
+              display: 'allowed' as const,
+              measure: 'allowed' as const,
+              export: 'blocked' as const,
+              ai: 'blocked' as const,
+              retention: 'lever_curated' as const,
+              retainNonIdentifyingAggregates: false,
+            },
+          },
+        },
+      },
+    ],
+  };
+
+  await expect(repository.startRun(lease, leverSeed)).resolves.toMatchObject({
+    kind: 'started',
+    run: { id: firstRunId, result: 'running' },
+  });
+
+  const leverStatusAttempt = {
+    runId: firstRunId,
+    source: 'lever' as const,
+    phase: 'status' as const,
+    requestOrdinal: 0,
+    attemptNumber: 1 as const,
+  };
+  const statusContext = {
+    lease,
+    batchId: {
+      runId: firstRunId,
+      source: 'lever' as const,
+      requestOrdinal: 0,
+    },
+    requestedRecordIds: ['a'.repeat(64)],
+  };
+
+  await expect(
+    repository.reserveAttempt(
+      {
+        lease,
+        ...leverStatusAttempt,
+        sequence: 0,
+        maxBodyBytes: 128,
+        statusMemberCount: 1,
+      },
+      statusContext,
+    ),
+  ).resolves.toStrictEqual({ ok: false, reason: 'invalid_input' });
+
+  await expect(
+    repository.checkAttemptAdmission({
+      lease,
+      attemptId: leverStatusAttempt,
+      deadlineMs: 1_000,
+    }),
+  ).resolves.toStrictEqual({ ok: false, reason: 'invalid_input' });
+
+  await expect(
+    repository.commitAttemptReceipt({
+      lease,
+      attemptId: leverStatusAttempt,
+      sequence: 0,
+      receipt: okReceipt,
+    }),
+  ).resolves.toStrictEqual({ kind: 'refused', reason: 'invalid_input' });
+
+  const reserved = await repository.reserveAttempt({
+    lease,
+    runId: firstRunId,
+    source: 'lever',
+    phase: 'feed',
+    sequence: 0,
+    requestOrdinal: 0,
+    attemptNumber: 1,
+    maxBodyBytes: 128,
+    statusMemberCount: null,
+  });
+  expect(reserved).toMatchObject({
+    ok: true,
+    attemptId: {
+      runId: firstRunId,
+      source: 'lever',
+      phase: 'feed',
+      requestOrdinal: 0,
+      attemptNumber: 1,
+    },
+  });
+  if (!reserved.ok) {
+    return;
+  }
+
+  await expect(
+    repository.commitAttemptReceipt({
+      lease,
+      attemptId: reserved.attemptId,
+      sequence: 1,
+      receipt: okReceipt,
+    }),
+  ).resolves.toMatchObject({ kind: 'committed', delta: { feedBytes: 4 } });
+
+  const externalId = 'acme-eu:a1b2c3d4-5e6f-4789-8abc-1234567890ef';
+  const recordId = hashFixture(['lever', externalId]);
+  const leverObservation: VacancyObservation = {
+    ...fixtureObservation(firstRunId),
+    identity: {
+      source: 'lever',
+      externalId,
+      recordId,
+    },
+    origin: {
+      sourceName: 'Lever',
+      listingUrl:
+        'https://jobs.eu.lever.co/acme-eu/a1b2c3d4-5e6f-4789-8abc-1234567890ef',
+      attributionUrl: 'https://www.lever.co/',
+      policyRevision: 'lever-fixture-v1',
+      runId: firstRunId,
+    },
+    content: {
+      ...fixtureObservation(firstRunId).content,
+      title: 'Senior Backend Engineer (TypeScript)',
+      employerName: 'acme-eu',
+      sourceEmployerKey: 'acme-eu',
+      locationText: 'Berlin, Germany; Remote - EU; DE; remote',
+      workLocation: {
+        kind: 'wording',
+        text: 'Berlin, Germany; Remote - EU; DE; remote',
+      },
+      timezones: { kind: 'unknown' },
+      application: {
+        destination: {
+          kind: 'employer_ats',
+          url: 'https://jobs.eu.lever.co/acme-eu/a1b2c3d4-5e6f-4789-8abc-1234567890ef',
+        },
+        applicationEmail: null,
+        generalContactEmail: null,
+      },
+    },
+  };
+
+  expect(vacancyObservationSchema.safeParse(leverObservation).success).toBe(
+    true,
+  );
+
+  await expect(
+    repository.commitObservations({
+      lease,
+      runId: firstRunId,
+      source: 'lever',
+      sequence: 2,
+      observations: [leverObservation],
+      fetchedDelta: {
+        pages: 0,
+        recordsReturned: 0,
+        validatedFeedObservations: 0,
+        invalidItems: 0,
+        repeatItems: 0,
+      },
+    }),
+  ).resolves.toMatchObject({
+    kind: 'committed',
+    delta: { committed: { newRecords: 1 } },
+  });
+
+  const storedVacancy = await verifier
+    .doc(`ingestionVacancies/${recordId}`)
+    .get();
+  expect(storedVacancy.exists).toBe(true);
+  const {
+    source: storedSource,
+    dedupKey: storedDedupKey,
+    ...storedBody
+  } = storedVacancy.data() ?? {};
+  expect(storedSource).toBe('lever');
+  expect(typeof storedDedupKey).toBe('string');
+  const parsedStored = ingestedVacancySchema.safeParse(storedBody);
+  expect(parsedStored.success).toBe(true);
+  if (parsedStored.success) {
+    expect(parsedStored.data.identity).toStrictEqual(leverObservation.identity);
+    expect(parsedStored.data.content.application.destination).toStrictEqual({
+      kind: 'employer_ats',
+      url: 'https://jobs.eu.lever.co/acme-eu/a1b2c3d4-5e6f-4789-8abc-1234567890ef',
+    });
+  }
+
+  const finalControl = await verifier.doc(controlPath).get();
+  expect(finalControl.get('retainedCounts.lever')).toBe(1);
+});

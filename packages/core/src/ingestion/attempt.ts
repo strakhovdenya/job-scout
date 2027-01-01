@@ -5,6 +5,7 @@ export const sourceKeySchema = z.enum([
   'himalayas',
   'greenhouse',
   'ashby',
+  'lever',
 ]);
 export type SourceKey = z.infer<typeof sourceKeySchema>;
 

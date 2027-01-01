@@ -350,3 +350,77 @@ it('validates ashby externalId format in vacancy observations', () => {
     }).success,
   ).toBe(false);
 });
+
+it('validates Lever source identity format', () => {
+  const hashLever = (externalId: string) =>
+    createHash('sha256')
+      .update(JSON.stringify(['lever', externalId]), 'utf8')
+      .digest('hex');
+
+  for (const validExternalId of [
+    'acme-eu:a1b2c3d4-5e6f-4789-8abc-1234567890ef',
+    'Acme.IO:job_123',
+    'org_1:a',
+  ]) {
+    const derivedRecordId = deriveRecordId('lever', validExternalId);
+    expect(derivedRecordId).toBe(hashLever(validExternalId));
+
+    const leverIdentity = {
+      source: 'lever',
+      externalId: validExternalId,
+      recordId: derivedRecordId,
+    };
+    expect(
+      sourceIdentitySchema.safeParse(leverIdentity),
+      validExternalId,
+    ).toStrictEqual({
+      success: true,
+      data: leverIdentity,
+    });
+
+    expect(
+      vacancyObservationSchema.safeParse({
+        ...observation,
+        identity: leverIdentity,
+        origin: {
+          ...observation.origin,
+          sourceName: 'Lever',
+          listingUrl:
+            'https://jobs.eu.lever.co/acme-eu/a1b2c3d4-5e6f-4789-8abc-1234567890ef',
+          attributionUrl: 'https://www.lever.co/',
+        },
+      }).success,
+      validExternalId,
+    ).toBe(true);
+  }
+
+  for (const invalidExternalId of [
+    'a1b2c3d4-5e6f-4789-8abc-1234567890ef',
+    'acme-eu:',
+    ':a1b2c3d4',
+    '../bad:a1b2c3d4',
+    'acme..eu:a1b2c3d4',
+    'acme/eu:a1b2c3d4',
+    'acme eu:a1b2c3d4',
+    'acme-eu:job with space',
+    'acme-eu:job\tid',
+    `${'a'.repeat(65)}:job-1`,
+  ]) {
+    expect(
+      sourceIdentitySchema.safeParse({
+        source: 'lever',
+        externalId: invalidExternalId,
+        recordId: hashLever(invalidExternalId),
+      }).success,
+      invalidExternalId,
+    ).toBe(false);
+  }
+
+  expect(
+    sourceIdentitySchema.safeParse({
+      source: 'lever',
+      externalId: 'acme-eu:a1b2c3d4-5e6f-4789-8abc-1234567890ef',
+      recordId: '0'.repeat(64),
+    }).success,
+  ).toBe(false);
+});

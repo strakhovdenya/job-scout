@@ -174,13 +174,14 @@ export function createSourceRankingRepository(
                 ? readSource(himalayasSnap, 'himalayas')
                 : null;
               const sourcesByKey: Record<
-                'jobicy' | 'himalayas' | 'greenhouse' | 'ashby',
+                'jobicy' | 'himalayas' | 'greenhouse' | 'ashby' | 'lever',
                 StoredSource | null
               > = {
                 jobicy: jobicySource,
                 himalayas: himalayasSource,
                 greenhouse: null,
                 ashby: null,
+                lever: null,
               };
               const anySource = jobicySource ?? himalayasSource;
               if (
@@ -268,7 +269,7 @@ export function createSourceRankingRepository(
                 };
               }
               const healthByKey: Record<
-                'jobicy' | 'himalayas' | 'greenhouse' | 'ashby',
+                'jobicy' | 'himalayas' | 'greenhouse' | 'ashby' | 'lever',
                 SourceHealth | null
               > = {
                 jobicy: jobicySource ? publicHealth(jobicySource) : null,
@@ -277,6 +278,7 @@ export function createSourceRankingRepository(
                   : null,
                 greenhouse: null,
                 ashby: null,
+                lever: null,
               };
               const evidence = [];
               const inventoryDocs =
@@ -427,7 +429,7 @@ export function createSourceRankingRepository(
               ingestion.source('himalayas'),
             );
             const sourcesByKey: Record<
-              'jobicy' | 'himalayas' | 'greenhouse' | 'ashby',
+              'jobicy' | 'himalayas' | 'greenhouse' | 'ashby' | 'lever',
               StoredSource | null
             > = {
               jobicy: jobicySnap ? readSource(jobicySnap, 'jobicy') : null,
@@ -436,6 +438,7 @@ export function createSourceRankingRepository(
                 : null,
               greenhouse: null,
               ashby: null,
+              lever: null,
             };
             const anySource = sourcesByKey.jobicy ?? sourcesByKey.himalayas;
             if (

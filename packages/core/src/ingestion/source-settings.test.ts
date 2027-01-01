@@ -1,6 +1,9 @@
 import {
   ashbyFiltersSchema,
   greenhouseFiltersSchema,
+  leverBudgetsSchema,
+  leverFiltersSchema,
+  leverSiteSchema,
   sourcePolicySchema,
   sourceSettingsSchema,
   type SourcePolicy,
@@ -813,6 +816,322 @@ it('validates raised title keyword caps on greenhouse and ashby filters', () => 
         boards: ['acme-cloud'],
         titleExcludeKeywords: [...maxExcludes, 'overflow'],
       }).success,
+    ).toBe(false);
+  }
+});
+
+const leverPolicy = {
+  source: 'lever',
+  revision: 'lever-policy-fixture-v1',
+  references: [
+    'https://github.com/lever/postings-api',
+    'https://www.lever.co/legal/terms-of-service',
+  ],
+  verifiedOn: '2027-01-01',
+  validUntil: '2027-07-01T00:00:00.000Z',
+  scope: 'private_local',
+  collect: 'allowed',
+  status: 'allowed',
+  store: 'allowed',
+  display: 'allowed',
+  measure: 'allowed',
+  export: 'blocked',
+  ai: 'blocked',
+  attribution: { name: 'Lever', url: 'https://www.lever.co/' },
+  retention: 'lever_curated',
+  retainNonIdentifyingAggregates: false,
+} as const;
+
+const leverBudgets = {
+  maxPages: 100,
+  maxRecords: 2_500,
+  maxFeedAttempts: 200,
+  maxStatusAttempts: 0,
+  maxAttempts: 200,
+  maxFeedBodyBytes: 8_388_608,
+  maxStatusBodyBytes: 0,
+  maxFeedBytes: 67_108_864,
+  maxStatusBytes: 0,
+  maxBytes: 67_108_864,
+  maxElapsedMs: 360_000,
+  feedElapsedMs: 300_000,
+  attemptTimeoutMs: 15_000,
+  minRequestSpacingMs: 1_000,
+  maxRetainedRecords: 2_800,
+  confirmationIntervalMs: 86_400_000,
+  maxRetries: 1,
+} as const;
+
+const leverSettings = {
+  source: 'lever',
+  enabled: true,
+  policy: leverPolicy,
+  hostname: 'api.lever.co',
+  feedEndpoint: 'https://api.lever.co/v0/postings',
+  filters: {
+    boards: ['acme-cloud', 'Acme.IO'],
+    departmentIncludeKeywords: ['engineering', 'platform'],
+    departmentExcludeKeywords: ['sales', 'recruiting'],
+    locationIncludeKeywords: ['germany', 'berlin', 'europe', 'remote'],
+    titleIncludeKeywords: ['engineer', 'developer'],
+    titleExcludeKeywords: ['principal', 'architect'],
+    seniorityExcludeKeywords: ['intern', 'director'],
+  },
+  budgets: leverBudgets,
+} as const;
+
+it('validates Lever source settings, policy, global and EU boards, and budgets', () => {
+  expect(sourcePolicySchema.safeParse(leverPolicy)).toStrictEqual({
+    success: true,
+    data: leverPolicy,
+  });
+  expect(leverBudgetsSchema.safeParse(leverBudgets)).toStrictEqual({
+    success: true,
+    data: leverBudgets,
+  });
+
+  // Global-only Lever settings (without optional EU endpoint fields)
+  expect(sourceSettingsSchema.safeParse(leverSettings)).toStrictEqual({
+    success: true,
+    data: leverSettings,
+  });
+  expect(
+    sourceSettingsSchema.safeParse({ ...leverSettings, policy: null }).success,
+  ).toBe(true);
+
+  // EU-only Lever settings with explicit EU hostname and feedEndpoint
+  const euOnlySettings = {
+    ...leverSettings,
+    euHostname: 'api.eu.lever.co',
+    euFeedEndpoint: 'https://api.eu.lever.co/v0/postings',
+    filters: {
+      euBoards: ['acme-eu', 'Nordic_1'],
+      seniorityExcludeKeywords: ['intern', 'vp'],
+    },
+  } as const;
+  expect(sourceSettingsSchema.safeParse(euOnlySettings)).toStrictEqual({
+    success: true,
+    data: euOnlySettings,
+  });
+
+  // Mixed global + EU Lever settings up to 100 total boards
+  const fiftyGlobal = Array.from(
+    { length: 50 },
+    (_, index) => `global-${String(index)}`,
+  );
+  const fiftyEu = Array.from(
+    { length: 50 },
+    (_, index) => `eu-${String(index)}`,
+  );
+  expect(
+    sourceSettingsSchema.safeParse({
+      ...leverSettings,
+      euHostname: 'api.eu.lever.co',
+      euFeedEndpoint: 'https://api.eu.lever.co/v0/postings',
+      filters: {
+        boards: fiftyGlobal,
+        euBoards: fiftyEu,
+        departmentIncludeKeywords: Array.from(
+          { length: 32 },
+          (_, index) => `dept-in-${String(index)}`,
+        ),
+        departmentExcludeKeywords: Array.from(
+          { length: 32 },
+          (_, index) => `dept-out-${String(index)}`,
+        ),
+        locationIncludeKeywords: Array.from(
+          { length: 64 },
+          (_, index) => `loc-${String(index)}`,
+        ),
+        titleIncludeKeywords: Array.from(
+          { length: 128 },
+          (_, index) => `title-in-${String(index)}`,
+        ),
+        titleExcludeKeywords: Array.from(
+          { length: 300 },
+          (_, index) => `title-out-${String(index)}`,
+        ),
+        seniorityExcludeKeywords: Array.from(
+          { length: 64 },
+          (_, index) => `level-${String(index)}`,
+        ),
+      },
+    }).success,
+  ).toBe(true);
+
+  // Valid Lever site slugs including boundary length (1 and 64 chars)
+  for (const validSite of [
+    'a',
+    'acme-cloud',
+    'Acme.EU_1',
+    `a${'b'.repeat(63)}`,
+  ]) {
+    expect(leverSiteSchema.safeParse(validSite).success, validSite).toBe(true);
+  }
+
+  // Accepts all official Lever reference and attribution URLs
+  for (const officialUrl of [
+    'https://github.com/lever/postings-api',
+    'https://github.com/lever/postings-api/blob/master/README.md',
+    'https://www.lever.co/legal/terms-of-service',
+    'https://lever.co/privacy',
+    'https://api.lever.co/v0/postings',
+    'https://api.eu.lever.co/v0/postings',
+    'https://jobs.lever.co/acme-cloud',
+    'https://jobs.eu.lever.co/acme-eu',
+    'https://hire.lever.co/legal',
+  ]) {
+    expect(
+      sourcePolicySchema.safeParse({
+        ...leverPolicy,
+        references: [officialUrl],
+        attribution: { name: 'Lever', url: officialUrl },
+      }).success,
+      officialUrl,
+    ).toBe(true);
+  }
+});
+
+it('rejects invalid Lever slugs, board counts, policy references, and budget ceilings', () => {
+  // Invalid Lever site slugs (path traversal, separators, whitespace, length)
+  for (const invalidSite of [
+    '',
+    ' ',
+    '../etc',
+    'acme..cloud',
+    'acme/board',
+    'acme\\board',
+    'acme?x=1',
+    'acme#frag',
+    'acme cloud',
+    '.leadingdot',
+    '-leadingdash',
+    'a'.repeat(65),
+  ]) {
+    expect(
+      leverSiteSchema.safeParse(invalidSite).success,
+      JSON.stringify(invalidSite),
+    ).toBe(false);
+    expect(
+      leverFiltersSchema.safeParse({ boards: [invalidSite] }).success,
+      JSON.stringify(invalidSite),
+    ).toBe(false);
+  }
+
+  // Invalid board counts and duplicate slugs across global and EU arrays
+  const fiftyOneGlobal = Array.from(
+    { length: 51 },
+    (_, index) => `global-${String(index)}`,
+  );
+  const fiftyEu = Array.from(
+    { length: 50 },
+    (_, index) => `eu-${String(index)}`,
+  );
+  for (const invalidFilters of [
+    {},
+    { boards: [] },
+    { euBoards: [] },
+    { boards: [], euBoards: [] },
+    { boards: ['acme-cloud', 'acme-cloud'] },
+    { euBoards: ['acme-eu', 'acme-eu'] },
+    { boards: fiftyOneGlobal, euBoards: fiftyEu },
+    {
+      boards: ['acme-cloud'],
+      seniorityExcludeKeywords: ['   '],
+    },
+    {
+      boards: ['acme-cloud'],
+      seniorityExcludeKeywords: Array.from(
+        { length: 65 },
+        (_, index) => `level-${String(index)}`,
+      ),
+    },
+    {
+      boards: ['acme-cloud'],
+      departmentIncludeKeywords: Array.from(
+        { length: 33 },
+        (_, index) => `dept-${String(index)}`,
+      ),
+    },
+  ]) {
+    expect(
+      leverFiltersSchema.safeParse(invalidFilters).success,
+      JSON.stringify(invalidFilters),
+    ).toBe(false);
+  }
+
+  // Invalid policy references (including third-party GitHub repos), retention, and scope/export/ai
+  for (const invalidPolicyChange of [
+    { references: ['https://unrelated.example/lever'] },
+    { references: ['https://github.com/other-org/postings-api'] },
+    { references: ['https://github.com/lever/other-repo'] },
+    { references: ['https://evil.lever.co/docs'] },
+    { attribution: { name: 'Other', url: 'https://unrelated.example/' } },
+    { retention: 'ashby_curated' },
+    { retention: 'greenhouse_curated' },
+    { retention: 'jobicy_pilot' },
+    { scope: 'public' },
+    { export: 'allowed' },
+    { ai: 'allowed' },
+  ]) {
+    expect(
+      sourcePolicySchema.safeParse({ ...leverPolicy, ...invalidPolicyChange })
+        .success,
+      JSON.stringify(invalidPolicyChange),
+    ).toBe(false);
+  }
+
+  expect(
+    sourcePolicySchema.safeParse({ ...policy, retention: 'lever_curated' })
+      .success,
+  ).toBe(false);
+
+  // Invalid endpoints or mismatched policy in sourceSettingsSchema
+  for (const invalidSettingsChange of [
+    { hostname: 'api.eu.lever.co' },
+    { feedEndpoint: 'https://api.lever.co/v0/postings?mode=json' },
+    { euHostname: 'jobs.eu.lever.co' },
+    { euFeedEndpoint: 'https://api.eu.lever.co/v0/postings?mode=json' },
+    { policy },
+  ]) {
+    expect(
+      sourceSettingsSchema.safeParse({
+        ...leverSettings,
+        ...invalidSettingsChange,
+      }).success,
+      JSON.stringify(invalidSettingsChange),
+    ).toBe(false);
+  }
+
+  // Budget ceiling violations and mutually inconsistent budgets
+  for (const invalidBudgetChange of [
+    { maxFeedBodyBytes: 8_388_609 },
+    { maxFeedBytes: 67_108_865 },
+    { maxBytes: 67_108_865 },
+    { maxPages: 101 },
+    { maxRecords: 2_501 },
+    { maxFeedAttempts: 201 },
+    { maxAttempts: 201 },
+    { maxStatusAttempts: 1 },
+    { maxStatusBodyBytes: 1 },
+    { maxStatusBytes: 1 },
+    { maxElapsedMs: 360_001 },
+    { feedElapsedMs: 300_001 },
+    { attemptTimeoutMs: 15_001 },
+    { minRequestSpacingMs: 999 },
+    { maxRetainedRecords: 2_801 },
+    { maxRetries: 2 },
+    { feedElapsedMs: 300_000, maxElapsedMs: 299_999 },
+    { maxFeedAttempts: 20, maxAttempts: 19 },
+    { maxFeedBodyBytes: 8_388_608, maxFeedBytes: 4_194_304 },
+    { maxFeedBytes: 8_388_608, maxBytes: 4_194_304 },
+  ]) {
+    expect(
+      leverBudgetsSchema.safeParse({
+        ...leverBudgets,
+        ...invalidBudgetChange,
+      }).success,
+      JSON.stringify(invalidBudgetChange),
     ).toBe(false);
   }
 });

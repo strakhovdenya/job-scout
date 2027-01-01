@@ -21,11 +21,22 @@ const ASHBY_REFERENCE_HOSTS = new Set([
   'api.ashbyhq.com',
 ]);
 
+const LEVER_REFERENCE_HOSTS = new Set([
+  'www.lever.co',
+  'lever.co',
+  'jobs.lever.co',
+  'jobs.eu.lever.co',
+  'api.lever.co',
+  'api.eu.lever.co',
+  'hire.lever.co',
+]);
+
 const EXPECTED_RETENTION: Readonly<Record<SourceKey, string>> = {
   jobicy: 'jobicy_pilot',
   himalayas: 'himalayas_expiring',
   greenhouse: 'greenhouse_curated',
   ashby: 'ashby_curated',
+  lever: 'lever_curated',
 };
 
 function isOfficialReference(source: SourceKey, reference: string): boolean {
@@ -41,6 +52,13 @@ function isOfficialReference(source: SourceKey, reference: string): boolean {
   }
   if (source === 'ashby') {
     return ASHBY_REFERENCE_HOSTS.has(url.hostname);
+  }
+  if (source === 'lever') {
+    return (
+      LEVER_REFERENCE_HOSTS.has(url.hostname) ||
+      (url.hostname === 'github.com' &&
+        /^\/lever\/postings-api(?:\/|$)/i.test(url.pathname))
+    );
   }
   return (
     url.hostname === 'jobicy.com' ||
@@ -74,6 +92,7 @@ export const sourcePolicySchema = z
       'himalayas_expiring',
       'greenhouse_curated',
       'ashby_curated',
+      'lever_curated',
     ]),
     retainNonIdentifyingAggregates: z.boolean(),
   })
@@ -285,6 +304,77 @@ export const ashbyBudgetsSchema = z
     'Inconsistent Ashby budgets',
   );
 
+export const leverSiteSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u)
+  .refine((value) => !value.includes('..'), {
+    error: 'Lever site slug must not contain path traversal segments',
+  });
+
+export const leverFiltersSchema = z
+  .strictObject({
+    boards: z
+      .array(leverSiteSchema)
+      .max(100)
+      .refine((boards) => new Set(boards).size === boards.length, {
+        error: 'Duplicate Lever global site slugs are not allowed',
+      })
+      .optional(),
+    euBoards: z
+      .array(leverSiteSchema)
+      .max(100)
+      .refine((boards) => new Set(boards).size === boards.length, {
+        error: 'Duplicate Lever EU site slugs are not allowed',
+      })
+      .optional(),
+    departmentIncludeKeywords: z.array(nonblankText(64)).max(32).optional(),
+    departmentExcludeKeywords: z.array(nonblankText(64)).max(32).optional(),
+    locationIncludeKeywords: z.array(nonblankText(64)).max(64).optional(),
+    titleIncludeKeywords: z.array(nonblankText(64)).max(128).optional(),
+    titleExcludeKeywords: z.array(nonblankText(64)).max(300).optional(),
+    seniorityExcludeKeywords: z.array(nonblankText(64)).max(64).optional(),
+  })
+  .refine(
+    (filters) => {
+      const total =
+        (filters.boards?.length ?? 0) + (filters.euBoards?.length ?? 0);
+      return total >= 1 && total <= 100;
+    },
+    {
+      error:
+        'Lever filters must configure between 1 and 100 total boards across boards and euBoards',
+    },
+  );
+
+export const leverBudgetsSchema = z
+  .strictObject({
+    maxPages: positiveInt.max(100),
+    maxRecords: positiveInt.max(2_500),
+    maxFeedAttempts: positiveInt.max(200),
+    maxStatusAttempts: z.literal(0),
+    maxAttempts: positiveInt.max(200),
+    maxFeedBodyBytes: positiveInt.max(8 * MEBIBYTE),
+    maxStatusBodyBytes: z.literal(0),
+    maxFeedBytes: positiveInt.max(64 * MEBIBYTE),
+    maxStatusBytes: z.literal(0),
+    maxBytes: positiveInt.max(64 * MEBIBYTE),
+    maxElapsedMs: positiveInt.max(360_000),
+    feedElapsedMs: positiveInt.max(300_000),
+    attemptTimeoutMs: positiveInt.max(15_000),
+    minRequestSpacingMs: positiveInt.min(1_000),
+    maxRetainedRecords: positiveInt.max(2_800),
+    confirmationIntervalMs: positiveInt.max(86_400_000),
+    maxRetries: z.literal(1),
+  })
+  .refine(
+    (budget) =>
+      budget.feedElapsedMs <= budget.maxElapsedMs &&
+      budget.maxFeedAttempts <= budget.maxAttempts &&
+      budget.maxFeedBodyBytes <= budget.maxFeedBytes &&
+      budget.maxFeedBytes <= budget.maxBytes,
+    'Inconsistent Lever budgets',
+  );
+
 export const sourceSettingsSchema = z.discriminatedUnion('source', [
   z
     .strictObject({
@@ -347,6 +437,27 @@ export const sourceSettingsSchema = z.discriminatedUnion('source', [
       feedEndpoint: z.literal('https://api.ashbyhq.com/posting-api/job-board'),
       filters: ashbyFiltersSchema,
       budgets: ashbyBudgetsSchema,
+    })
+    .refine(
+      ({ source, policy }) => policy === null || policy.source === source,
+      {
+        path: ['policy', 'source'],
+        error: 'Policy must match the configured source',
+      },
+    ),
+  z
+    .strictObject({
+      source: z.literal('lever'),
+      enabled: z.boolean(),
+      policy: sourcePolicySchema.nullable(),
+      hostname: z.literal('api.lever.co'),
+      feedEndpoint: z.literal('https://api.lever.co/v0/postings'),
+      euHostname: z.literal('api.eu.lever.co').optional(),
+      euFeedEndpoint: z
+        .literal('https://api.eu.lever.co/v0/postings')
+        .optional(),
+      filters: leverFiltersSchema,
+      budgets: leverBudgetsSchema,
     })
     .refine(
       ({ source, policy }) => policy === null || policy.source === source,
