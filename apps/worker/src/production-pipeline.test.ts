@@ -1306,6 +1306,7 @@ describe('Ashby production pipeline & SourceStrategy registry (Issue #104)', () 
       'greenhouse',
       'himalayas',
       'jobicy',
+      'lever',
     ]);
     const ashbyStrategy = getSourceStrategy('ashby');
     expect(ashbyStrategy.key).toBe('ashby');

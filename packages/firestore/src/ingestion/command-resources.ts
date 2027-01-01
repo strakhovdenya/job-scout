@@ -6,8 +6,8 @@ import type {
 } from './contracts.ts';
 
 export const FINALIZATION_TIME_MS = 5_000;
-const LIMIT = { reads: 25_000, writes: 6_000, deletes: 3_000 };
-const PASS_WORK_LIMIT = { reads: 24_936, writes: 5_984, deletes: 3_000 };
+const LIMIT = { reads: 32_000, writes: 6_000, deletes: 3_000 };
+const PASS_WORK_LIMIT = { reads: 31_936, writes: 5_984, deletes: 3_000 };
 const DIMENSIONS = ['reads', 'writes', 'deletes'] as const;
 const originalWorkDeadlines = new WeakMap<CommandResources, number>();
 

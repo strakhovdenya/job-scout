@@ -19,6 +19,8 @@ import {
   himalayasFiltersSchema,
   jobicyBudgetsSchema,
   jobicyFiltersSchema,
+  leverBudgetsSchema,
+  leverFiltersSchema,
   sourcePolicySchema,
   type SourcePolicy,
   type SourceSettings,
@@ -266,6 +268,14 @@ const safePolicySchema = z
         attribution: { name: 'Ashby', url: 'https://www.ashbyhq.com/' },
       }).success;
     }
+    if (policy.retention === 'lever_curated') {
+      return sourcePolicySchema.safeParse({
+        ...policy,
+        source: 'lever',
+        revision: 'snapshot',
+        attribution: { name: 'Lever', url: 'https://www.lever.co/' },
+      }).success;
+    }
     return sourcePolicySchema.safeParse({
       ...policy,
       source: 'jobicy',
@@ -280,12 +290,14 @@ const snapshotSchema = z.strictObject({
     himalayasFiltersSchema,
     greenhouseFiltersSchema,
     ashbyFiltersSchema,
+    leverFiltersSchema,
   ]),
   budgets: z.union([
     jobicyBudgetsSchema,
     himalayasBudgetsSchema,
     greenhouseBudgetsSchema,
     ashbyBudgetsSchema,
+    leverBudgetsSchema,
   ]),
   policy: safePolicySchema.nullable(),
 });

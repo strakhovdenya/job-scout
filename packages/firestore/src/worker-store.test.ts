@@ -223,6 +223,7 @@ describe('listActiveDatasetCandidates', () => {
       'himalayas',
       'greenhouse',
       'ashby',
+      'lever',
     ]);
     expect(observedLimit).toBe(2_800);
     expect(candidates).toHaveLength(1);

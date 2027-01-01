@@ -2271,9 +2271,9 @@ it('persists lever feed observations and rejects status phase for lever', async 
       sequence: 2,
       observations: [leverObservation],
       fetchedDelta: {
-        pages: 1,
-        recordsReturned: 1,
-        validatedFeedObservations: 1,
+        pages: 0,
+        recordsReturned: 0,
+        validatedFeedObservations: 0,
         invalidItems: 0,
         repeatItems: 0,
       },
@@ -2287,7 +2287,14 @@ it('persists lever feed observations and rejects status phase for lever', async 
     .doc(`ingestionVacancies/${recordId}`)
     .get();
   expect(storedVacancy.exists).toBe(true);
-  const parsedStored = ingestedVacancySchema.safeParse(storedVacancy.data());
+  const {
+    source: storedSource,
+    dedupKey: storedDedupKey,
+    ...storedBody
+  } = storedVacancy.data() ?? {};
+  expect(storedSource).toBe('lever');
+  expect(typeof storedDedupKey).toBe('string');
+  const parsedStored = ingestedVacancySchema.safeParse(storedBody);
   expect(parsedStored.success).toBe(true);
   if (parsedStored.success) {
     expect(parsedStored.data.identity).toStrictEqual(leverObservation.identity);

@@ -540,7 +540,13 @@ export function projectPrivateReport(input: {
       );
     },
   });
-  const sourceCounts = { jobicy: 0, himalayas: 0, greenhouse: 0, ashby: 0 };
+  const sourceCounts = {
+    jobicy: 0,
+    himalayas: 0,
+    greenhouse: 0,
+    ashby: 0,
+    lever: 0,
+  };
   const ranked: ReportEntry[] = [];
   const unranked: ReportEntry[] = [];
   let held = 0;

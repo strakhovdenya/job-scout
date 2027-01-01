@@ -72,13 +72,15 @@ const workerSourcesSchema = z
     himalayas: createWorkerSourceEntrySchema('himalayas').optional(),
     greenhouse: createWorkerSourceEntrySchema('greenhouse').optional(),
     ashby: createWorkerSourceEntrySchema('ashby').optional(),
+    lever: createWorkerSourceEntrySchema('lever').optional(),
   })
   .refine(
     (sources) =>
       sources.jobicy?.enabled === true ||
       sources.himalayas?.enabled === true ||
       sources.greenhouse?.enabled === true ||
-      sources.ashby?.enabled === true,
+      sources.ashby?.enabled === true ||
+      sources.lever?.enabled === true,
     {
       path: ['sources'],
       error: 'At least one worker source must be enabled',

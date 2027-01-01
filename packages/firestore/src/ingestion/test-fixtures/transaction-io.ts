@@ -5,7 +5,7 @@ export function fixtureCommand(deadlineMs = 420_000) {
   const charged = { reads: 0, writes: 0, deletes: 0 };
   const reserved = { reads: 0, writes: 0, deletes: 0 };
   const resourceKeys = ['reads', 'writes', 'deletes'] as const;
-  const total = { reads: 25_000, writes: 6_000, deletes: 3_000 };
+  const total = { reads: 32_000, writes: 6_000, deletes: 3_000 };
   const finalization = { reads: 64, writes: 16, deletes: 0 };
   const reservations: {
     bucket: 'work' | 'finalization';

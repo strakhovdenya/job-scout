@@ -220,6 +220,21 @@ const ashbyStrategy: SourceStrategy<'ashby'> = {
     readAshbyPage(context.input, context.get, context.inspectPage),
 };
 
+// Fail-closed placeholder until Lever feed strategy lands in Phase 4 Slice 2.
+const leverStrategy: SourceStrategy<'lever'> = {
+  key: 'lever',
+  commitMode: 'deferred_batches',
+  failIfAllBoardsSkipped: true,
+  expectedItems: () => 0,
+  isAllowedTarget: () => false,
+  readPage: () =>
+    Promise.resolve({
+      ok: false,
+      returnedCount: null,
+      error: { kind: 'invalid_envelope' },
+    }),
+};
+
 export const SOURCE_STRATEGIES: {
   readonly [K in SourceKey]: SourceStrategy<K>;
 } = {
@@ -227,6 +242,7 @@ export const SOURCE_STRATEGIES: {
   himalayas: himalayasStrategy,
   greenhouse: greenhouseStrategy,
   ashby: ashbyStrategy,
+  lever: leverStrategy,
 };
 
 export const SOURCE_ORDER: readonly SourceKey[] = [

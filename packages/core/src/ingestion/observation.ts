@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { sourceKeySchema, type SourceKey } from './attempt.ts';
-import { ashbyBoardNameSchema } from './source-settings.ts';
+import { ashbyBoardNameSchema, leverSiteSchema } from './source-settings.ts';
 import {
   boundedUtf8,
   httpsUrlSchema,
@@ -53,6 +53,15 @@ export const sourceIdentitySchema = z
           ashbyBoardNameSchema.safeParse(boardName).success &&
           /^\S+$/u.test(jobId)
         );
+      }
+      if (source === 'lever') {
+        const separator = externalId.indexOf(':');
+        if (separator <= 0 || separator >= externalId.length - 1) {
+          return false;
+        }
+        const site = externalId.slice(0, separator);
+        const jobId = externalId.slice(separator + 1);
+        return leverSiteSchema.safeParse(site).success && /^\S+$/u.test(jobId);
       }
       return (
         !/\s/u.test(externalId) &&

@@ -86,6 +86,18 @@ export type EffectiveSourceSettings =
       prefilter?: WorkerPrefilter | undefined;
     }
   | {
+      kind: 'fixture_ready';
+      source: 'lever';
+      mode: 'offline' | 'live_integration';
+      enabled: true;
+      policyState: 'allowed';
+      policyRevision: string;
+      blockReason: null;
+      settings: SettingsFor<'lever'>;
+      snapshot: SourceConfigSnapshot;
+      prefilter?: WorkerPrefilter | undefined;
+    }
+  | {
       kind: 'blocked';
       source: SourceKey;
       mode: RuntimeConfig['providerMode'];
@@ -263,9 +275,22 @@ export function resolveSourceSettings({
         snapshot,
       };
     }
+    if (settings.source === 'ashby') {
+      return {
+        kind: 'fixture_ready',
+        source: 'ashby',
+        mode,
+        enabled,
+        policyState,
+        policyRevision: policy.revision,
+        blockReason: null,
+        settings,
+        snapshot,
+      };
+    }
     return {
       kind: 'fixture_ready',
-      source: 'ashby',
+      source: 'lever',
       mode,
       enabled,
       policyState,
