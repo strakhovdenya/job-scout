@@ -3,6 +3,7 @@ import { createServer } from 'node:https';
 import {
   deriveRecordId,
   loadRuntimeConfig,
+  type SourcePolicy,
   type WorkerRunSummary,
 } from '@job-scout/core';
 import type {
@@ -11,7 +12,7 @@ import type {
   SourceRankingCandidate,
 } from '@job-scout/firestore';
 import { describe, expect, it, vi } from 'vitest';
-import { resolveSourceSettings } from './ingestion/config.ts';
+import { resolveSourceSettings, type SettingsFor } from './ingestion/config.ts';
 import { createHttpAttempt, type HttpsDispatch } from './ingestion/http.ts';
 import {
   ashbyTestPolicy,
@@ -23,7 +24,10 @@ import {
 } from './ingestion/test-fixtures/greenhouse-feed/settings.ts';
 import { himalayasTestSettings } from './ingestion/test-fixtures/himalayas-feed/settings.ts';
 import {
+  applyPrefilterForEffectiveSource,
   getSourceStrategy,
+  isAllowedForEffectiveSource,
+  SOURCE_ORDER,
   SOURCE_STRATEGIES,
 } from './ingestion/sources/registry.ts';
 import {
@@ -1773,5 +1777,342 @@ describe('Ashby production pipeline & SourceStrategy registry (Issue #104)', () 
         new Set(ashbyInput.settings.settings.filters.titleExcludeKeywords),
       ).toStrictEqual(new Set(['principal', 'forward deployed', 'finops']));
     }
+  });
+});
+
+describe('Lever production pipeline & SourceStrategy registry (Issue #108)', () => {
+  it('enforces Lever global and EU SSRF allowlist and inherits full workerConfig prefilter', async () => {
+    expect(Object.keys(SOURCE_STRATEGIES).sort()).toStrictEqual([
+      'ashby',
+      'greenhouse',
+      'himalayas',
+      'jobicy',
+      'lever',
+    ]);
+    expect(SOURCE_ORDER).toContain('lever');
+
+    const leverPolicy: SourcePolicy = {
+      source: 'lever',
+      revision: 'lever-test-v1',
+      references: [
+        'https://github.com/lever/postings-api',
+        'https://www.lever.co/legal/terms-of-service',
+      ],
+      verifiedOn: '2027-01-01',
+      validUntil: '2028-01-01T00:00:00.000Z',
+      scope: 'private_local',
+      collect: 'allowed',
+      status: 'allowed',
+      store: 'allowed',
+      display: 'allowed',
+      measure: 'allowed',
+      export: 'blocked',
+      ai: 'blocked',
+      attribution: {
+        name: 'Lever',
+        url: 'https://www.lever.co/',
+      },
+      retention: 'lever_curated',
+      retainNonIdentifyingAggregates: true,
+    };
+
+    const leverSettings: SettingsFor<'lever'> = {
+      source: 'lever',
+      enabled: true,
+      policy: leverPolicy,
+      hostname: 'api.lever.co',
+      feedEndpoint: 'https://api.lever.co/v0/postings',
+      euHostname: 'api.eu.lever.co',
+      euFeedEndpoint: 'https://api.eu.lever.co/v0/postings',
+      filters: {
+        boards: ['acme-global'],
+        euBoards: ['acme-eu'],
+        departmentIncludeKeywords: ['platform', 'engineering'],
+        departmentExcludeKeywords: ['legal'],
+        locationIncludeKeywords: ['berlin', 'remote'],
+        titleIncludeKeywords: ['developer', 'ai'],
+        titleExcludeKeywords: ['rf', 'sales'],
+        seniorityExcludeKeywords: ['intern', 'director'],
+      },
+      budgets: {
+        maxPages: 10,
+        maxRecords: 100,
+        maxFeedAttempts: 20,
+        maxStatusAttempts: 0,
+        maxAttempts: 20,
+        maxFeedBodyBytes: 8 * 1024 ** 2,
+        maxStatusBodyBytes: 0,
+        maxFeedBytes: 64 * 1024 ** 2,
+        maxStatusBytes: 0,
+        maxBytes: 64 * 1024 ** 2,
+        maxElapsedMs: 360_000,
+        feedElapsedMs: 300_000,
+        attemptTimeoutMs: 15_000,
+        minRequestSpacingMs: 1_000,
+        maxRetainedRecords: 2_800,
+        confirmationIntervalMs: 86_400_000,
+        maxRetries: 1,
+      },
+    };
+
+    const leverStrategy = getSourceStrategy('lever');
+    expect(leverStrategy.key).toBe('lever');
+    expect(leverStrategy.commitMode).toBe('deferred_batches');
+    expect(leverStrategy.failIfAllBoardsSkipped).toBe(true);
+    expect(leverStrategy.expectedItems(leverSettings)).toBe(0);
+
+    const prodConfig = loadRuntimeConfig(prodEnv);
+    const resolvedLever = resolveSourceSettings({
+      runtime: prodConfig,
+      source: 'lever',
+      settings: leverSettings,
+      now: '2027-01-01T10:00:00.000Z',
+    });
+    expect(resolvedLever.kind).toBe('fixture_ready');
+    if (resolvedLever.kind !== 'fixture_ready') {
+      return;
+    }
+
+    for (const allowedUrl of [
+      'https://api.lever.co/v0/postings/acme-global?mode=json',
+      'https://api.eu.lever.co/v0/postings/acme-eu?mode=json',
+    ]) {
+      const target = {
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL(allowedUrl),
+      };
+      expect(
+        leverStrategy.isAllowedTarget(leverSettings, target),
+        `strategy ${allowedUrl}`,
+      ).toBe(true);
+      expect(
+        isAllowedForEffectiveSource(resolvedLever, target),
+        `effective ${allowedUrl}`,
+      ).toBe(true);
+      expect(isAllowedTarget(resolvedLever, target), allowedUrl).toBe(true);
+    }
+
+    const disallowedTargets = [
+      {
+        label: 'EU site requested against global api.lever.co',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL('https://api.lever.co/v0/postings/acme-eu?mode=json'),
+      },
+      {
+        label: 'global site requested against EU api.eu.lever.co',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://api.eu.lever.co/v0/postings/acme-global?mode=json',
+        ),
+      },
+      {
+        label: 'unconfigured site on global host',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://api.lever.co/v0/postings/unconfigured-site?mode=json',
+        ),
+      },
+      {
+        label: 'unconfigured site on EU host',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://api.eu.lever.co/v0/postings/unconfigured-site?mode=json',
+        ),
+      },
+      {
+        label: 'missing ?mode=json query parameter',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL('https://api.lever.co/v0/postings/acme-global'),
+      },
+      {
+        label: 'altered mode query parameter',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL('https://api.lever.co/v0/postings/acme-global?mode=xml'),
+      },
+      {
+        label: 'extra query parameter alongside mode=json',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://api.lever.co/v0/postings/acme-global?mode=json&skip=10',
+        ),
+      },
+      {
+        label: 'extra path segment disallowed',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL(
+          'https://api.lever.co/v0/postings/acme-global/extra?mode=json',
+        ),
+      },
+      {
+        label: 'non-HTTPS scheme disallowed',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL('http://api.lever.co/v0/postings/acme-global?mode=json'),
+      },
+      {
+        label: 'jobs.lever.co host disallowed',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL('https://jobs.lever.co/v0/postings/acme-global?mode=json'),
+      },
+      {
+        label: 'arbitrary lever.co subdomain disallowed',
+        source: 'lever' as const,
+        phase: 'feed' as const,
+        url: new URL('https://evil.lever.co/v0/postings/acme-global?mode=json'),
+      },
+      {
+        label: 'status phase disallowed for lever',
+        source: 'lever' as const,
+        phase: 'status' as const,
+        url: new URL('https://api.lever.co/v0/postings/acme-global?mode=json'),
+      },
+      {
+        label: 'mismatched source key disallowed',
+        source: 'ashby' as const,
+        phase: 'feed' as const,
+        url: new URL('https://api.lever.co/v0/postings/acme-global?mode=json'),
+      },
+    ];
+    for (const target of disallowedTargets) {
+      expect(
+        leverStrategy.isAllowedTarget(leverSettings, target),
+        `strategy: ${target.label}`,
+      ).toBe(false);
+      expect(
+        isAllowedForEffectiveSource(resolvedLever, target),
+        `effective: ${target.label}`,
+      ).toBe(false);
+    }
+
+    const dispatch = vi.fn<HttpsDispatch>().mockResolvedValue({
+      status: 302,
+      retryAfter: [],
+      contentType: [],
+      contentEncoding: [],
+      contentLength: [],
+      body: {
+        read: () => Promise.resolve(null),
+        isExhausted: () => true,
+        close: () => undefined,
+      },
+    });
+    const attempt = createHttpAttempt({
+      now: () => '2027-01-01T10:00:00.000Z',
+      elapsedMs: () => 0,
+      lookup: () => Promise.resolve(['8.8.8.8']),
+      dispatch,
+      isAllowedTarget: (target) => isAllowedTarget(resolvedLever, target),
+      scheduleTimeout: () => () => undefined,
+    });
+
+    const blockedCrossRegion = await attempt({
+      request: {
+        source: 'lever',
+        phase: 'feed',
+        url: 'https://api.lever.co/v0/postings/acme-eu?mode=json',
+      },
+      attemptId: {
+        runId: '10800000-0000-4000-8000-000000000001',
+        source: 'lever',
+        phase: 'feed',
+        requestOrdinal: 0,
+        attemptNumber: 1,
+      },
+      maxBodyBytes: 64 * 1024,
+      deadlineMs: 15_000,
+      signal: new AbortController().signal,
+      authorizeAndStart: async (start) => ({
+        started: true,
+        response: await start(),
+      }),
+    });
+    expect(blockedCrossRegion.kind).toBe('not_dispatched');
+    if (blockedCrossRegion.kind === 'not_dispatched') {
+      expect(blockedCrossRegion.reason).toBe('invalid_target');
+    }
+    expect(dispatch).not.toHaveBeenCalled();
+
+    const redirectResult = await attempt({
+      request: {
+        source: 'lever',
+        phase: 'feed',
+        url: 'https://api.eu.lever.co/v0/postings/acme-eu?mode=json',
+      },
+      attemptId: {
+        runId: '10800000-0000-4000-8000-000000000001',
+        source: 'lever',
+        phase: 'feed',
+        requestOrdinal: 1,
+        attemptNumber: 1,
+      },
+      maxBodyBytes: 64 * 1024,
+      deadlineMs: 15_000,
+      signal: new AbortController().signal,
+      authorizeAndStart: async (start) => ({
+        started: true,
+        response: await start(),
+      }),
+    });
+    expect(redirectResult.kind).toBe('failed');
+    if (redirectResult.kind === 'failed') {
+      expect(redirectResult.reason).toBe('redirect');
+    }
+    expect(dispatch).toHaveBeenCalledTimes(1);
+
+    const prefilter = {
+      departmentIncludeKeywords: ['engineering', 'software'],
+      departmentExcludeKeywords: ['sales', 'legal'],
+      locationIncludeKeywords: ['germany', 'remote'],
+      titleIncludeKeywords: ['engineer', 'developer'],
+      titleExcludeKeywords: ['principal', 'rf'],
+      seniorityExcludeKeywords: ['director', 'executive'],
+    };
+
+    const withPrefilter = applyPrefilterForEffectiveSource(
+      resolvedLever,
+      prefilter,
+    );
+    expect(withPrefilter.source).toBe('lever');
+    if (withPrefilter.source !== 'lever') {
+      return;
+    }
+
+    const mergedFilters = withPrefilter.settings.filters;
+    expect(mergedFilters.boards).toStrictEqual(['acme-global']);
+    expect(mergedFilters.euBoards).toStrictEqual(['acme-eu']);
+    expect(mergedFilters.departmentIncludeKeywords).toHaveLength(3);
+    expect(new Set(mergedFilters.departmentIncludeKeywords)).toStrictEqual(
+      new Set(['platform', 'engineering', 'software']),
+    );
+    expect(mergedFilters.departmentExcludeKeywords).toHaveLength(2);
+    expect(new Set(mergedFilters.departmentExcludeKeywords)).toStrictEqual(
+      new Set(['legal', 'sales']),
+    );
+    expect(mergedFilters.locationIncludeKeywords).toHaveLength(3);
+    expect(new Set(mergedFilters.locationIncludeKeywords)).toStrictEqual(
+      new Set(['berlin', 'remote', 'germany']),
+    );
+    expect(mergedFilters.titleIncludeKeywords).toHaveLength(3);
+    expect(new Set(mergedFilters.titleIncludeKeywords)).toStrictEqual(
+      new Set(['developer', 'ai', 'engineer']),
+    );
+    expect(mergedFilters.titleExcludeKeywords).toHaveLength(3);
+    expect(new Set(mergedFilters.titleExcludeKeywords)).toStrictEqual(
+      new Set(['rf', 'sales', 'principal']),
+    );
+    expect(mergedFilters.seniorityExcludeKeywords).toHaveLength(3);
+    expect(new Set(mergedFilters.seniorityExcludeKeywords)).toStrictEqual(
+      new Set(['intern', 'director', 'executive']),
+    );
   });
 });

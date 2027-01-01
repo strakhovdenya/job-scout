@@ -18,6 +18,10 @@ function defaultUrlForSource(source: SourceKey, externalId: string): string {
     const [boardName = 'acme-cloud', jobId = 'job-1'] = externalId.split(':');
     return `https://jobs.ashbyhq.com/${boardName}/${jobId}`;
   }
+  if (source === 'lever') {
+    const [site = 'acme-eu', jobId = 'posting-1'] = externalId.split(':');
+    return `https://jobs.eu.lever.co/${site}/${jobId}`;
+  }
   return externalId;
 }
 
@@ -39,6 +43,12 @@ function defaultOriginForSource(
       attributionUrl: 'https://www.ashbyhq.com/',
     };
   }
+  if (source === 'lever') {
+    return {
+      sourceName: 'Lever',
+      attributionUrl: 'https://www.lever.co/',
+    };
+  }
   return {
     sourceName: 'Himalayas',
     attributionUrl: 'https://himalayas.app/',
@@ -48,7 +58,7 @@ function defaultOriginForSource(
 function defaultAvailabilityForSource(
   source: SourceKey,
 ): IngestedVacancy['availability'] {
-  if (source === 'greenhouse' || source === 'ashby') {
+  if (source === 'greenhouse' || source === 'ashby' || source === 'lever') {
     return {
       state: 'unknown',
       reason: 'unchecked',
@@ -95,7 +105,7 @@ function makeVacancy(
         };
   const destinationKind =
     overrides.destinationKind ??
-    (source === 'greenhouse' || source === 'ashby'
+    (source === 'greenhouse' || source === 'ashby' || source === 'lever'
       ? 'employer_ats'
       : 'aggregator');
   return {
@@ -469,5 +479,83 @@ describe('cross-source deduplication', () => {
         himalayasWithDesc.vacancy.identity.recordId,
       ),
     ).toEqual(['ashby']);
+  });
+
+  it('prefers Lever employer_ats record over aggregator duplicate and records alsoSeenOn', () => {
+    const lever = makeVacancy('lever', 'acme-eu:a1b2c3d4', {
+      title: 'Senior TypeScript Engineer',
+      employerName: 'Acme EU',
+      workLocation: { kind: 'wording', text: 'Berlin, Germany' },
+      description: 'Build distributed TypeScript services for Acme EU.',
+      destinationKind: 'employer_ats',
+    });
+    const himalayas = makeVacancy(
+      'himalayas',
+      'https://himalayas.app/companies/acme-eu/jobs/senior-typescript-engineer',
+      {
+        title: 'Senior TypeScript Engineer',
+        employerName: 'Acme EU',
+        workLocation: { kind: 'worldwide' },
+        description:
+          'Build distributed TypeScript services for Acme EU. Reposted via Himalayas aggregator with extra listing details.',
+        destinationKind: 'aggregator',
+      },
+    );
+
+    for (const pair of [
+      [himalayas, lever],
+      [lever, himalayas],
+    ] as const) {
+      const result = deduplicateByVacancy(pair);
+      expect(result.items).toHaveLength(1);
+      expect(result.removedCount).toBe(1);
+      expect(result.items[0]?.vacancy.identity.source).toBe('lever');
+      expect(result.items[0]?.vacancy.identity.recordId).toBe(
+        lever.vacancy.identity.recordId,
+      );
+      expect(
+        result.items[0]?.vacancy.content.application.destination?.kind,
+      ).toBe('employer_ats');
+      expect(result.alsoSeenOn.get(lever.vacancy.identity.recordId)).toEqual([
+        'himalayas',
+      ]);
+      expect(result.alsoSeenOn.has(himalayas.vacancy.identity.recordId)).toBe(
+        false,
+      );
+    }
+
+    const leverMissingDesc = makeVacancy('lever', 'acme-eu:missing-desc', {
+      title: 'Platform Engineer',
+      employerName: 'Acme EU',
+      workLocation: { kind: 'wording', text: 'Berlin, Germany' },
+      description: null,
+      destinationKind: 'employer_ats',
+    });
+    const himalayasWithDesc = makeVacancy(
+      'himalayas',
+      'https://himalayas.app/companies/acme-eu/jobs/platform-engineer',
+      {
+        title: 'Platform Engineer',
+        employerName: 'Acme EU',
+        workLocation: { kind: 'wording', text: 'Berlin, Germany' },
+        description:
+          'Own cloud infrastructure and CI/CD pipelines using TypeScript and Terraform.',
+        destinationKind: 'aggregator',
+      },
+    );
+    const missingDescResult = deduplicateByVacancy([
+      leverMissingDesc,
+      himalayasWithDesc,
+    ]);
+    expect(missingDescResult.items).toHaveLength(1);
+    expect(missingDescResult.removedCount).toBe(1);
+    expect(missingDescResult.items[0]?.vacancy.identity.source).toBe(
+      'himalayas',
+    );
+    expect(
+      missingDescResult.alsoSeenOn.get(
+        himalayasWithDesc.vacancy.identity.recordId,
+      ),
+    ).toEqual(['lever']);
   });
 });
