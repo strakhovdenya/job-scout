@@ -4,14 +4,14 @@ import type {
   ItemResult,
   PageResult,
   SourceGet,
-} from '../config.ts';
+} from '../../config.ts';
 import {
   exactDescription,
   inertHtml,
   oversizedDescription,
   twoParagraphs,
   unreadableHtml,
-} from '../test-fixtures/jobicy-feed/descriptions.ts';
+} from '../../test-fixtures/jobicy-feed/descriptions.ts';
 import {
   feedEnvelope,
   firstCursor,
@@ -20,15 +20,15 @@ import {
   listingUrl,
   mixedSiblingsEnvelope,
   overDeliveredEnvelope,
-} from '../test-fixtures/jobicy-feed/envelopes.ts';
-import { expectFeedRequest } from '../test-fixtures/jobicy-feed/requests.ts';
+} from '../../test-fixtures/jobicy-feed/envelopes.ts';
+import { expectFeedRequest } from '../../test-fixtures/jobicy-feed/requests.ts';
 import {
   fixturePolicy,
   fixtureSettings,
   observedAt,
   policyRevision,
   runId,
-} from '../test-fixtures/jobicy-feed/settings.ts';
+} from '../../test-fixtures/jobicy-feed/settings.ts';
 import { jobicyFeedAdapter } from './jobicy.ts';
 
 const pageInput: FeedPageInput<'jobicy'> = {

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { runIngestionCli } from './cli.ts';
-import * as vacancy from './sources/jobicy-vacancy.ts';
-import * as wire from './sources/jobicy-wire.ts';
+import * as vacancy from './sources/jobicy/jobicy-vacancy.ts';
+import * as wire from './sources/jobicy/jobicy-wire.ts';
 import {
   fixturePageAttempt,
   recordFixtureCli,

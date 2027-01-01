@@ -13,9 +13,9 @@ import type {
   SettingsFor,
   SourceError,
   SourceGet,
-} from '../config.ts';
-import type { AttemptRequest } from '../http-contracts.ts';
-import { sourceErrorSchema, type SourceErrorCode } from '../source-error.ts';
+} from '../../config.ts';
+import type { AttemptRequest } from '../../http-contracts.ts';
+import { sourceErrorSchema, type SourceErrorCode } from '../../source-error.ts';
 import { normalizeJobicyVacancy } from './jobicy-vacancy.ts';
 import {
   cursorSchema,

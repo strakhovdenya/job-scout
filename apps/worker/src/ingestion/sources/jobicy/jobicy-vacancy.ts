@@ -5,8 +5,8 @@ import {
   type VacancyObservation,
 } from '@job-scout/core';
 import { z } from 'zod';
-import type { FeedPageInput, ItemResult } from '../config.ts';
-import { normalizeDescription } from '../description.ts';
+import type { FeedPageInput, ItemResult } from '../../config.ts';
+import { normalizeDescription } from '../../description.ts';
 
 const providerIdSchema = z.int().positive();
 const itemSchema = z.object({

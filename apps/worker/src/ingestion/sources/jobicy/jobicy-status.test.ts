@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest';
-import type { SourceGet } from '../config.ts';
+import type { SourceGet } from '../../config.ts';
 import {
   observedAt,
   policyRevision,
   runId,
-} from '../test-fixtures/jobicy-feed/settings.ts';
+} from '../../test-fixtures/jobicy-feed/settings.ts';
 import { jobicyFeedAdapter } from './jobicy.ts';
 
 const headersAt = '2026-11-30T10:00:06.000Z';

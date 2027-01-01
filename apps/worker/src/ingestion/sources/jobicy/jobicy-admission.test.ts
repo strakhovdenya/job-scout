@@ -1,16 +1,16 @@
 import { expect, it, vi } from 'vitest';
-import type { FeedPageInput, SourceGet } from '../config.ts';
+import type { FeedPageInput, SourceGet } from '../../config.ts';
 import {
   feedEnvelope,
   firstCursor,
   fixtureVacancy,
-} from '../test-fixtures/jobicy-feed/envelopes.ts';
+} from '../../test-fixtures/jobicy-feed/envelopes.ts';
 import {
   fixtureSettings,
   observedAt,
   policyRevision,
   runId,
-} from '../test-fixtures/jobicy-feed/settings.ts';
+} from '../../test-fixtures/jobicy-feed/settings.ts';
 import { normalizeJobicyVacancy } from './jobicy-vacancy.ts';
 import { jobicyFeedAdapter } from './jobicy.ts';
 

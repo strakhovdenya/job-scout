@@ -8,13 +8,14 @@ import type {
   SourceGet,
 } from '../config.ts';
 import type { SourceErrorCode } from '../source-error.ts';
-import { readAshbyPage } from './ashby.ts';
+import { readAshbyPage } from './ashby/ashby.ts';
 import {
   DEFAULT_MAX_DETAIL_FETCHES,
   readGreenhousePage,
-} from './greenhouse.ts';
-import { readHimalayasPage } from './himalayas.ts';
-import { readJobicyPage } from './jobicy.ts';
+} from './greenhouse/greenhouse.ts';
+import { readHimalayasPage } from './himalayas/himalayas.ts';
+import { readJobicyPage } from './jobicy/jobicy.ts';
+import { readLeverPage } from './lever/lever.ts';
 
 export type ReadySourceSettings = Extract<
   EffectiveSourceSettings,
@@ -97,6 +98,7 @@ function mergeBoardPrefilter<
     readonly titleIncludeKeywords?: string[] | undefined;
     readonly titleExcludeKeywords?: string[] | undefined;
     readonly locationIncludeKeywords?: string[] | undefined;
+    readonly seniorityExcludeKeywords?: string[] | undefined;
   },
 >(filters: F, prefilter: WorkerJobConfig['prefilter']): F {
   if (prefilter === undefined) {
@@ -122,6 +124,10 @@ function mergeBoardPrefilter<
     filters.locationIncludeKeywords,
     prefilter.locationIncludeKeywords,
   );
+  const seniorityExcludeKeywords = mergeKeywordUnion(
+    filters.seniorityExcludeKeywords,
+    prefilter.seniorityExcludeKeywords,
+  );
   return {
     ...filters,
     ...(departmentIncludeKeywords === undefined
@@ -135,6 +141,9 @@ function mergeBoardPrefilter<
     ...(locationIncludeKeywords === undefined
       ? {}
       : { locationIncludeKeywords }),
+    ...(seniorityExcludeKeywords === undefined
+      ? {}
+      : { seniorityExcludeKeywords }),
   };
 }
 
@@ -220,19 +229,41 @@ const ashbyStrategy: SourceStrategy<'ashby'> = {
     readAshbyPage(context.input, context.get, context.inspectPage),
 };
 
-// Fail-closed placeholder until Lever feed strategy lands in Phase 4 Slice 2.
 const leverStrategy: SourceStrategy<'lever'> = {
   key: 'lever',
   commitMode: 'deferred_batches',
   failIfAllBoardsSkipped: true,
   expectedItems: () => 0,
-  isAllowedTarget: () => false,
-  readPage: () =>
-    Promise.resolve({
-      ok: false,
-      returnedCount: null,
-      error: { kind: 'invalid_envelope' },
-    }),
+  isAllowedTarget(settings, target) {
+    if (
+      target.source !== 'lever' ||
+      target.phase !== 'feed' ||
+      target.url.search !== '?mode=json'
+    ) {
+      return false;
+    }
+    let allowedBoards: readonly string[] | undefined;
+    if (target.url.origin === 'https://api.lever.co') {
+      allowedBoards = settings.filters.boards;
+    } else if (target.url.origin === 'https://api.eu.lever.co') {
+      allowedBoards = settings.filters.euBoards;
+    }
+    if (allowedBoards === undefined) {
+      return false;
+    }
+    for (const site of allowedBoards) {
+      if (target.url.pathname === `/v0/postings/${site}`) {
+        return true;
+      }
+    }
+    return false;
+  },
+  applyPrefilter: (settings, prefilter) => ({
+    ...settings,
+    filters: mergeBoardPrefilter(settings.filters, prefilter),
+  }),
+  readPage: (context) =>
+    readLeverPage(context.input, context.get, context.inspectPage),
 };
 
 export const SOURCE_STRATEGIES: {
@@ -250,6 +281,7 @@ export const SOURCE_ORDER: readonly SourceKey[] = [
   'himalayas',
   'greenhouse',
   'ashby',
+  'lever',
 ];
 
 export function getSourceStrategy<S extends SourceKey>(

@@ -6,8 +6,8 @@ import {
   type VacancyObservation,
 } from '@job-scout/core';
 import { z } from 'zod';
-import type { FeedPageInput, ItemResult } from '../config.ts';
-import { normalizeDescription } from '../description.ts';
+import type { FeedPageInput, ItemResult } from '../../config.ts';
+import { normalizeDescription } from '../../description.ts';
 
 const ashbyJobIdSchema = z.string().trim().min(1).max(128);
 const isoDateSchema = z.iso.datetime({ offset: true });

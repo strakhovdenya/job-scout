@@ -4,9 +4,9 @@ import type {
   PageResult,
   SettingsFor,
   SourceGet,
-} from '../config.ts';
-import type { AttemptRequest } from '../http-contracts.ts';
-import { sourceErrorSchema, type SourceErrorCode } from '../source-error.ts';
+} from '../../config.ts';
+import type { AttemptRequest } from '../../http-contracts.ts';
+import { sourceErrorSchema, type SourceErrorCode } from '../../source-error.ts';
 import { normalizeAshbyVacancy } from './ashby-vacancy.ts';
 import { decodeAshbyPage, type AshbyPage } from './ashby-wire.ts';
 

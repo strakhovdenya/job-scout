@@ -5,7 +5,7 @@ import {
   matchesCandidateFilter,
   type CandidateFilterRules,
   type CompiledCandidateFilter,
-} from './candidate-filter.ts';
+} from '../candidate-filter.ts';
 
 const secondaryLocationSchema = z.object({
   location: z.string().nullable().optional(),
