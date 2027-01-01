@@ -859,4 +859,150 @@ describe('workerJobConfigSchema and loadWorkerJobEnv', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('accepts worker job config with Lever source enabled', () => {
+    const validLeverPolicy = {
+      source: 'lever' as const,
+      revision: 'lever-prod-policy-v1',
+      references: [
+        'https://github.com/lever/postings-api',
+        'https://www.lever.co/legal/terms-of-service',
+      ],
+      verifiedOn: '2027-01-01',
+      validUntil: '2027-07-01T00:00:00.000Z',
+      scope: 'private_local' as const,
+      collect: 'allowed' as const,
+      status: 'allowed' as const,
+      store: 'allowed' as const,
+      display: 'allowed' as const,
+      measure: 'allowed' as const,
+      export: 'blocked' as const,
+      ai: 'blocked' as const,
+      attribution: { name: 'Lever', url: 'https://www.lever.co/' },
+      retention: 'lever_curated' as const,
+      retainNonIdentifyingAggregates: false,
+    };
+
+    const validLeverSettings = {
+      source: 'lever' as const,
+      enabled: true,
+      policy: validLeverPolicy,
+      hostname: 'api.lever.co' as const,
+      feedEndpoint: 'https://api.lever.co/v0/postings' as const,
+      euHostname: 'api.eu.lever.co' as const,
+      euFeedEndpoint: 'https://api.eu.lever.co/v0/postings' as const,
+      filters: {
+        boards: ['acme-cloud'],
+        euBoards: ['acme-eu'],
+        departmentIncludeKeywords: ['engineering'],
+        seniorityExcludeKeywords: ['intern'],
+      },
+      budgets: {
+        maxPages: 10,
+        maxRecords: 500,
+        maxFeedAttempts: 20,
+        maxStatusAttempts: 0 as const,
+        maxAttempts: 20,
+        maxFeedBodyBytes: 8 * 1024 ** 2,
+        maxStatusBodyBytes: 0 as const,
+        maxFeedBytes: 32 * 1024 ** 2,
+        maxStatusBytes: 0 as const,
+        maxBytes: 32 * 1024 ** 2,
+        maxElapsedMs: 360_000,
+        feedElapsedMs: 300_000,
+        attemptTimeoutMs: 15_000,
+        minRequestSpacingMs: 1_000,
+        maxRetainedRecords: 2_800,
+        confirmationIntervalMs: 86_400_000,
+        maxRetries: 1 as const,
+      },
+    };
+
+    // Backward compatibility: existing config without lever remains valid
+    expect(workerJobConfigSchema.safeParse(validWorkerJobConfig).success).toBe(
+      true,
+    );
+
+    // Accepts lever as the sole enabled source
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          lever: {
+            enabled: true,
+            settings: validLeverSettings,
+            policy: validLeverPolicy,
+          },
+        },
+      }).success,
+    ).toBe(true);
+
+    // Accepts lever alongside existing sources
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          ...validWorkerJobConfig.sources,
+          lever: {
+            enabled: true,
+            settings: validLeverSettings,
+            policy: validLeverPolicy,
+          },
+        },
+      }).success,
+    ).toBe(true);
+
+    // Rejects lever-only config when disabled
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          lever: {
+            enabled: false,
+            settings: { ...validLeverSettings, enabled: false },
+            policy: validLeverPolicy,
+          },
+        },
+      }).success,
+    ).toBe(false);
+
+    // Rejects mismatched source policy under sources.lever
+    expect(
+      workerJobConfigSchema.safeParse({
+        ...validWorkerJobConfig,
+        sources: {
+          lever: {
+            enabled: true,
+            settings: validLeverSettings,
+            policy: validJobicyPolicy,
+          },
+        },
+      }).success,
+    ).toBe(false);
+
+    // Rejects expired or non-advancing Lever policy window (validUntil <= verifiedOn)
+    for (const invalidValidUntil of [
+      '2027-01-01T00:00:00.000Z',
+      '2026-12-31T23:59:59.000Z',
+    ]) {
+      const expiredLeverPolicy = {
+        ...validLeverPolicy,
+        verifiedOn: '2027-01-01',
+        validUntil: invalidValidUntil,
+      };
+      expect(
+        workerJobConfigSchema.safeParse({
+          ...validWorkerJobConfig,
+          sources: {
+            lever: {
+              enabled: true,
+              settings: { ...validLeverSettings, policy: expiredLeverPolicy },
+              policy: expiredLeverPolicy,
+            },
+          },
+        }).success,
+        invalidValidUntil,
+      ).toBe(false);
+    }
+  });
 });
