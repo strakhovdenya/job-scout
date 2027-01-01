@@ -14,7 +14,7 @@ import {
   persistentCommandLimitMs,
 } from './persistent-cli.ts';
 import { isVerifiedFixtureTarget } from './run.ts';
-import { jobicyFeedRequest } from './sources/jobicy.ts';
+import { jobicyFeedRequest } from './sources/jobicy/jobicy.ts';
 
 const CURSOR = 'synthetic-second-page';
 const DAY_MS = 86_400_000;

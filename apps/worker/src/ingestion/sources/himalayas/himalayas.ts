@@ -4,9 +4,9 @@ import type {
   PageResult,
   SettingsFor,
   SourceGet,
-} from '../config.ts';
-import type { AttemptRequest } from '../http-contracts.ts';
-import { sourceErrorSchema, type SourceErrorCode } from '../source-error.ts';
+} from '../../config.ts';
+import type { AttemptRequest } from '../../http-contracts.ts';
+import { sourceErrorSchema, type SourceErrorCode } from '../../source-error.ts';
 import { normalizeHimalayasVacancy } from './himalayas-vacancy.ts';
 import { decodeHimalayasPage, type HimalayasPage } from './himalayas-wire.ts';
 

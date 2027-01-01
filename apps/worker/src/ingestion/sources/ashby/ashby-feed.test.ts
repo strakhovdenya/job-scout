@@ -5,25 +5,25 @@ import {
   resolveSourceSettings,
   type FeedPageInput,
   type SettingsFor,
-} from '../config.ts';
+} from '../../config.ts';
 import type {
   AttemptInput,
   AttemptResult,
   DispatchResponse,
-} from '../http-contracts.ts';
-import type { RunIngestionDeps } from '../run-contracts.ts';
-import { runFixtureFeed } from '../run-feed.ts';
-import type { SourceErrorCode } from '../source-error.ts';
+} from '../../http-contracts.ts';
+import type { RunIngestionDeps } from '../../run-contracts.ts';
+import { runFixtureFeed } from '../../run-feed.ts';
+import type { SourceErrorCode } from '../../source-error.ts';
 import {
   ashbyTestSettings,
   encodeAshbyEnvelope,
   makeAshbyJob,
-} from '../test-fixtures/ashby-feed/settings.ts';
-import { trackedCommand } from '../test-fixtures/jobicy-run/command.ts';
+} from '../../test-fixtures/ashby-feed/settings.ts';
+import { trackedCommand } from '../../test-fixtures/jobicy-run/command.ts';
 import {
   runFixtureEnvironment,
   withRunFixture,
-} from '../test-fixtures/jobicy-run/fixture-runtime.ts';
+} from '../../test-fixtures/jobicy-run/fixture-runtime.ts';
 import { readAshbyPage } from './ashby.ts';
 
 const OBSERVED_AT = '2026-12-30T10:00:00.000Z';

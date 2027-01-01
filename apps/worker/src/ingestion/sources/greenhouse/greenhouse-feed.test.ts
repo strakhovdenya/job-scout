@@ -5,31 +5,31 @@ import {
   resolveSourceSettings,
   type FeedPageInput,
   type SettingsFor,
-} from '../config.ts';
+} from '../../config.ts';
 import type {
   AttemptInput,
   AttemptResult,
   DispatchResponse,
-} from '../http-contracts.ts';
-import type { RunIngestionDeps } from '../run-contracts.ts';
-import { runFixtureFeed } from '../run-feed.ts';
+} from '../../http-contracts.ts';
+import type { RunIngestionDeps } from '../../run-contracts.ts';
+import { runFixtureFeed } from '../../run-feed.ts';
 import {
   encodeGreenhouseEnvelope,
   greenhouseTestSettings,
   makeGreenhouseDepartmentsEnvelope,
   makeGreenhouseJob,
-} from '../test-fixtures/greenhouse-feed/settings.ts';
-import { trackedCommand } from '../test-fixtures/jobicy-run/command.ts';
+} from '../../test-fixtures/greenhouse-feed/settings.ts';
+import { trackedCommand } from '../../test-fixtures/jobicy-run/command.ts';
 import {
   runFixtureEnvironment,
   withRunFixture,
-} from '../test-fixtures/jobicy-run/fixture-runtime.ts';
+} from '../../test-fixtures/jobicy-run/fixture-runtime.ts';
 import {
   greenhouseFeedAdapter,
   greenhouseFeedRequest,
   readGreenhousePage,
 } from './greenhouse.ts';
-import { getSourceStrategy } from './registry.ts';
+import { getSourceStrategy } from '../registry.ts';
 
 const OBSERVED_AT = '2026-12-30T10:00:00.000Z';
 const RUN_ID = '22222222-2222-4222-8222-222222222222';

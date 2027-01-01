@@ -3,7 +3,7 @@ import {
   encodeHimalayasEnvelope,
   himalayasTestSettings,
   makeHimalayasJob,
-} from '../test-fixtures/himalayas-feed/settings.ts';
+} from '../../test-fixtures/himalayas-feed/settings.ts';
 import { himalayasFeedRequest, readHimalayasPage } from './himalayas.ts';
 
 const baseInput = {

@@ -7,8 +7,8 @@ import {
 } from '@job-scout/core';
 import { defaultTreeAdapter, parseFragment } from 'parse5';
 import { z } from 'zod';
-import type { FeedPageInput, ItemResult } from '../config.ts';
-import { normalizeDescription } from '../description.ts';
+import type { FeedPageInput, ItemResult } from '../../config.ts';
+import { normalizeDescription } from '../../description.ts';
 
 const jobIdSchema = z.int().positive();
 const isoDateSchema = z.iso.datetime({ offset: true });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PageCursor, PageResult } from '../config.ts';
+import type { PageCursor, PageResult } from '../../config.ts';
 import {
   compileAshbyFilters,
   matchesAshbyFilter,

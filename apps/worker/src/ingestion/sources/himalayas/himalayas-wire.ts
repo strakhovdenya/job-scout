@@ -1,12 +1,12 @@
 import type { WorkerPrefilter } from '@job-scout/core';
 import { z } from 'zod';
-import type { PageCursor, PageResult } from '../config.ts';
+import type { PageCursor, PageResult } from '../../config.ts';
 import {
   compileCandidateFilter,
   isCandidateFilterEmpty,
   matchesCandidateFilter,
   type CandidateFilterInput,
-} from './candidate-filter.ts';
+} from '../candidate-filter.ts';
 
 const jobsSchema = z.custom<unknown[]>(Array.isArray);
 const countableEnvelope = z.object({

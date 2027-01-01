@@ -5,8 +5,8 @@ import {
   type PreviewAttemptDeps,
 } from './preview-attempts.ts';
 import type { SourceErrorCode } from './source-error.ts';
-import { readJobicyPage } from './sources/jobicy.ts';
-import { normalizedJobicyId } from './sources/jobicy-vacancy.ts';
+import { readJobicyPage } from './sources/jobicy/jobicy.ts';
+import { normalizedJobicyId } from './sources/jobicy/jobicy-vacancy.ts';
 
 type ReadySettings = Extract<
   EffectiveSourceSettings,

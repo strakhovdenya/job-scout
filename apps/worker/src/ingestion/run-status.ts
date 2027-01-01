@@ -15,7 +15,7 @@ import {
 } from '@job-scout/firestore';
 import type { EffectiveSourceSettings, SourceGet } from './config.ts';
 import { feedConclusion } from './run-feed.ts';
-import { jobicyFeedAdapter } from './sources/jobicy.ts';
+import { jobicyFeedAdapter } from './sources/jobicy/jobicy.ts';
 
 export interface StatusSyncResult {
   outcome: WorkOutcome;

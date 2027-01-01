@@ -5,8 +5,8 @@ import {
   matchesCandidateFilter,
   type CandidateFilterRules,
   type CompiledCandidateFilter,
-} from './candidate-filter.ts';
-import { normalizeForTokenMatch } from './keyword-match.ts';
+} from '../candidate-filter.ts';
+import { normalizeForTokenMatch } from '../keyword-match.ts';
 
 export { normalizeForTokenMatch };
 
