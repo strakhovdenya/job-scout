@@ -2,11 +2,7 @@ import type {
   DocumentReference,
   DocumentSnapshot,
 } from '@google-cloud/firestore';
-import {
-  ingestionUuidSchema,
-  sourceIdentitySchema,
-  type StopCode,
-} from '@job-scout/core';
+import { ingestionUuidSchema, type StopCode } from '@job-scout/core';
 import { operationCost } from './command-resources.ts';
 import {
   IngestionRepositoryError,
@@ -26,7 +22,11 @@ import {
   type Control,
 } from './documents.ts';
 import { interruptRun } from './run-state.ts';
-import type { IngestionStorage, IngestionTransaction } from './transaction.ts';
+import {
+  aggregateCountReadCost,
+  type IngestionStorage,
+  type IngestionTransaction,
+} from './transaction.ts';
 
 const LEASE_MS = 480_000;
 
@@ -116,53 +116,55 @@ function initialControl(datasetId: string): Control {
 
 type Documents = ReturnType<typeof ingestionDocuments>;
 
+function totalMaxRecords(): number {
+  let total = 0;
+  for (const source of SOURCES) {
+    total += MAX_RECORDS[source];
+  }
+  return total;
+}
+
+function acquireLeaseReadReserve(): number {
+  const totalCountReads = aggregateCountReadCost(totalMaxRecords());
+  let perSourceCountReads = 0;
+  for (const source of SOURCES) {
+    perSourceCountReads += aggregateCountReadCost(MAX_RECORDS[source]);
+  }
+  // 1 control + total count + per-source counts + source docs + activeRun/activeSource.
+  const perAttemptReads =
+    1 + totalCountReads + perSourceCountReads + SOURCES.length + 2;
+  return 2 * perAttemptReads + 2;
+}
+
 async function reconcileCounts(
   tx: IngestionTransaction,
   docs: Documents,
   control: Control,
 ) {
-  const limit =
-    MAX_RECORDS.jobicy +
-    MAX_RECORDS.himalayas +
-    MAX_RECORDS.greenhouse +
-    MAX_RECORDS.ashby +
-    MAX_RECORDS.lever +
-    1;
-  const keys = await tx.query(
-    docs.vacancies.select('identity', 'source'),
-    limit,
-  );
-  const counts = { jobicy: 0, himalayas: 0, greenhouse: 0, ashby: 0, lever: 0 };
-  for (const snapshot of keys.docs) {
-    const { identity, source } = snapshot.data();
-    const parsed = validateProjectedIdentity(identity, source, snapshot.id);
-    counts[parsed] += 1;
+  const totalCount = await tx.count(docs.vacancies, totalMaxRecords());
+  const counts = new Map<(typeof SOURCES)[number], number>();
+  let perSourceTotal = 0;
+  for (const source of SOURCES) {
+    const sourceCount = await tx.count(
+      docs.vacancies.where('source', '==', source),
+      MAX_RECORDS[source],
+    );
+    counts.set(source, sourceCount);
+    perSourceTotal += sourceCount;
+  }
+  if (totalCount !== perSourceTotal) {
+    throw new IngestionRepositoryError('unusable_record');
   }
   for (const source of SOURCES) {
+    const sourceCount = counts.get(source) ?? 0;
     const sourceState = readSource(await tx.get(docs.source(source)), source);
     if (
-      (sourceState?.retainedCount ?? 0) !== counts[source] ||
-      control.retainedCounts[source] !== counts[source]
+      (sourceState?.retainedCount ?? 0) !== sourceCount ||
+      control.retainedCounts[source] !== sourceCount
     ) {
       throw new IngestionRepositoryError('unusable_record');
     }
   }
-}
-
-function validateProjectedIdentity(
-  identity: unknown,
-  source: unknown,
-  id: string,
-) {
-  const parsed = sourceIdentitySchema.safeParse(identity);
-  if (
-    !parsed.success ||
-    parsed.data.recordId !== id ||
-    parsed.data.source !== source
-  ) {
-    throw new IngestionRepositoryError('unusable_record');
-  }
-  return parsed.data.source;
 }
 
 export function createLeaseOperations(
@@ -177,17 +179,7 @@ export function createLeaseOperations(
     const result = await storage.mutate<Lease>({
       reference: docs.control,
       bucket: 'work',
-      cost: operationCost(
-        2 *
-          (MAX_RECORDS.jobicy +
-            MAX_RECORDS.himalayas +
-            MAX_RECORDS.greenhouse +
-            MAX_RECORDS.ashby +
-            MAX_RECORDS.lever +
-            6) +
-          2,
-        6,
-      ),
+      cost: operationCost(acquireLeaseReadReserve(), 6),
       async execute(tx) {
         const existing = readControl(await tx.get(docs.control));
         const old = existing?.lease;

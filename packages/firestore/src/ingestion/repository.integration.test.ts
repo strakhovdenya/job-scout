@@ -3,6 +3,7 @@ import {
   ingestedVacancySchema,
   vacancyObservationSchema,
   type AttemptReceipt,
+  type SourceKey,
   type VacancyObservation,
 } from '@job-scout/core';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -2306,4 +2307,212 @@ it('persists lever feed observations and rejects status phase for lever', async 
 
   const finalControl = await verifier.doc(controlPath).get();
   expect(finalControl.get('retainedCounts.lever')).toBe(1);
+});
+
+const allSources: readonly SourceKey[] = [
+  'jobicy',
+  'himalayas',
+  'greenhouse',
+  'ashby',
+  'lever',
+];
+
+function fixtureExternalId(source: SourceKey, index: number): string {
+  const id = String(1_000 + index);
+  switch (source) {
+    case 'jobicy':
+      return id;
+    case 'himalayas':
+      return `https://himalayas.app/companies/acme/jobs/job-${id}`;
+    case 'greenhouse':
+      return `acme:${id}`;
+    case 'ashby':
+      return `acme:job-${id}`;
+    case 'lever':
+      return `acme-eu:job-${id}`;
+  }
+}
+
+async function seedConsistentIngestionState(
+  verifier: Firestore,
+  counts: Partial<Record<SourceKey, number>>,
+) {
+  const retainedCounts: Record<SourceKey, number> = {
+    jobicy: counts.jobicy ?? 0,
+    himalayas: counts.himalayas ?? 0,
+    greenhouse: counts.greenhouse ?? 0,
+    ashby: counts.ashby ?? 0,
+    lever: counts.lever ?? 0,
+  };
+  const emptyTrack = {
+    lastAttemptAt: null,
+    lastSuccessAt: null,
+    lastUsefulPartialAt: null,
+    consecutiveFailures: 0,
+    lastErrorClass: null,
+    retryNotBefore: null,
+  };
+  const batch = verifier.batch();
+  batch.set(verifier.doc(controlPath), {
+    datasetId,
+    generation: 0,
+    cleanup: { kind: 'clear' },
+    lease: null,
+    activeRunId: null,
+    firstAdmittedRunId: null,
+    retainedCounts,
+    deletionGaps: {
+      jobicy: false,
+      himalayas: false,
+      greenhouse: false,
+      ashby: false,
+      lever: false,
+    },
+    pilotFingerprint: null,
+    admittedSlotMask: 0,
+  });
+
+  for (const source of allSources) {
+    const count = retainedCounts[source];
+    if (count > 0) {
+      batch.set(verifier.doc(`ingestionSources/${source}`), {
+        source,
+        collection: { ...emptyTrack },
+        status: { ...emptyTrack },
+        consecutiveOperationalFailures: 0,
+        blockedReason: null,
+        suspensionReason: null,
+        retryReceiptUncertain: null,
+        statusApplication: { batch: null, recoveryRequired: false },
+        lastPolicyFingerprint: null,
+        retainedCount: count,
+      });
+    }
+    for (let index = 0; index < count; index += 1) {
+      const externalId = fixtureExternalId(source, index);
+      const recordId = hashFixture([source, externalId]);
+      batch.set(verifier.doc(`ingestionVacancies/${recordId}`), {
+        source,
+        identity: {
+          source,
+          externalId,
+          recordId,
+        },
+      });
+    }
+  }
+  await batch.commit();
+}
+
+it('reconciles retained counts with bounded count aggregations and low read reservations on acquireLease', async () => {
+  const { repository, verifier, command } = openRepository();
+  const totalVacancies = 25;
+  await seedConsistentIngestionState(verifier, { jobicy: 15, lever: 10 });
+
+  const acquired = await repository.acquireLease(firstToken);
+  expect(acquired).toMatchObject({
+    ok: true,
+    lease: {
+      datasetId,
+      generation: 0,
+      token: firstToken,
+    },
+  });
+
+  expect(command.reservations).toHaveLength(1);
+  const leaseReservation = command.reservations[0];
+  expect(leaseReservation?.bucket).toBe('work');
+  expect(leaseReservation?.bound.reads).toBeGreaterThan(0);
+  expect(leaseReservation?.bound.reads).toBeLessThan(100);
+  expect(command.reserved).toEqual({ reads: 0, writes: 0, deletes: 0 });
+  // 1 control + 1 total count + 5 per-source counts + 5 source docs = 12 reads.
+  expect(command.charged.reads).toBeLessThan(totalVacancies);
+  expect(command.charged.reads).toBe(12);
+});
+
+it('refuses acquireLease with unusable_record when vacancy count drifts from retained counters', async () => {
+  const { repository, verifier } = openRepository();
+  await seedConsistentIngestionState(verifier, { jobicy: 2, lever: 1 });
+
+  await verifier.doc(controlPath).update({ 'retainedCounts.lever': 0 });
+  await expect(repository.acquireLease(firstToken)).resolves.toEqual({
+    ok: false,
+    reason: 'unusable_record',
+  });
+
+  await verifier.doc(controlPath).update({ 'retainedCounts.lever': 1 });
+  await verifier.doc('ingestionSources/lever').update({ retainedCount: 2 });
+  await expect(repository.acquireLease(firstToken)).resolves.toEqual({
+    ok: false,
+    reason: 'unusable_record',
+  });
+
+  await verifier.doc(controlPath).update({ 'retainedCounts.lever': 2 });
+  await expect(repository.acquireLease(firstToken)).resolves.toEqual({
+    ok: false,
+    reason: 'unusable_record',
+  });
+});
+
+it('refuses acquireLease with unusable_record when a vacancy has an unknown or missing source', async () => {
+  const { repository, verifier } = openRepository();
+  await seedConsistentIngestionState(verifier, { jobicy: 1 });
+
+  const unknownSourceId = hashFixture(['unknown_board', 'orphan-1']);
+  const unknownRef = verifier.doc(`ingestionVacancies/${unknownSourceId}`);
+  await unknownRef.set({
+    source: 'unknown_board',
+    identity: {
+      source: 'unknown_board',
+      externalId: 'orphan-1',
+      recordId: unknownSourceId,
+    },
+  });
+  await expect(repository.acquireLease(firstToken)).resolves.toEqual({
+    ok: false,
+    reason: 'unusable_record',
+  });
+  await unknownRef.delete();
+
+  const missingSourceId = hashFixture(['jobicy', 'orphan-missing-source']);
+  const missingRef = verifier.doc(`ingestionVacancies/${missingSourceId}`);
+  await missingRef.set({
+    identity: {
+      source: 'jobicy',
+      externalId: 'orphan-missing-source',
+      recordId: missingSourceId,
+    },
+  });
+  await expect(repository.acquireLease(firstToken)).resolves.toEqual({
+    ok: false,
+    reason: 'unusable_record',
+  });
+});
+
+it('charges transactional count aggregations accurately across retries during acquireLease', async () => {
+  const { repository, verifier, command, faults } = openRepository();
+  await seedConsistentIngestionState(verifier, { jobicy: 12, lever: 8 });
+  faults.enable('abort_callback');
+
+  const acquired = await repository.acquireLease(firstToken);
+  expect(acquired).toMatchObject({
+    ok: true,
+    lease: {
+      datasetId,
+      generation: 0,
+      token: firstToken,
+    },
+  });
+  expect(faults.entries).toBe(2);
+
+  expect(command.reservations).toHaveLength(1);
+  const leaseReservation = command.reservations[0];
+  expect(leaseReservation?.bound.reads).toBeGreaterThan(0);
+  expect(leaseReservation?.bound.reads).toBeLessThan(100);
+  expect(command.reserved).toEqual({ reads: 0, writes: 0, deletes: 0 });
+  // Two transaction attempts * 12 reads per attempt = 24 reads.
+  expect(command.charged.reads).toBe(24);
+  expect(command.charged.reads).toBeLessThanOrEqual(
+    leaseReservation?.bound.reads ?? 0,
+  );
 });

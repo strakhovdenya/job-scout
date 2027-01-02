@@ -6,8 +6,24 @@ import type {
 } from './contracts.ts';
 
 export const FINALIZATION_TIME_MS = 5_000;
-const LIMIT = { reads: 32_000, writes: 6_000, deletes: 3_000 };
-const PASS_WORK_LIMIT = { reads: 31_936, writes: 5_984, deletes: 3_000 };
+export const INGESTION_COMMAND_LIMIT: Readonly<OperationCost> = Object.freeze({
+  reads: 25_000,
+  writes: 6_000,
+  deletes: 3_000,
+});
+export const INGESTION_FINALIZATION_RESERVE: Readonly<OperationCost> =
+  Object.freeze({
+    reads: 64,
+    writes: 16,
+    deletes: 0,
+  });
+const PASS_WORK_LIMIT: Readonly<OperationCost> = Object.freeze({
+  reads: INGESTION_COMMAND_LIMIT.reads - INGESTION_FINALIZATION_RESERVE.reads,
+  writes:
+    INGESTION_COMMAND_LIMIT.writes - INGESTION_FINALIZATION_RESERVE.writes,
+  deletes:
+    INGESTION_COMMAND_LIMIT.deletes - INGESTION_FINALIZATION_RESERVE.deletes,
+});
 const DIMENSIONS = ['reads', 'writes', 'deletes'] as const;
 const originalWorkDeadlines = new WeakMap<CommandResources, number>();
 
@@ -44,7 +60,8 @@ export function createIngestionCommand(
   const command: CommandResources = {
     deadlineMs,
     tryReserve(bucket, upperBound) {
-      const limit = pass && bucket === 'work' ? PASS_WORK_LIMIT : LIMIT;
+      const limit =
+        pass && bucket === 'work' ? PASS_WORK_LIMIT : INGESTION_COMMAND_LIMIT;
       if (
         !validCost(upperBound) ||
         DIMENSIONS.some((key) => upperBound[key] > limit[key] - allocated[key])
