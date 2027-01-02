@@ -1106,8 +1106,8 @@ it('rejects invalid Lever slugs, board counts, policy references, and budget cei
   // Budget ceiling violations and mutually inconsistent budgets
   for (const invalidBudgetChange of [
     { maxFeedBodyBytes: 8_388_609 },
-    { maxFeedBytes: 67_108_865 },
-    { maxBytes: 67_108_865 },
+    { maxFeedBytes: 201_326_593 },
+    { maxBytes: 201_326_593 },
     { maxPages: 101 },
     { maxRecords: 2_501 },
     { maxFeedAttempts: 201 },
@@ -1115,8 +1115,8 @@ it('rejects invalid Lever slugs, board counts, policy references, and budget cei
     { maxStatusAttempts: 1 },
     { maxStatusBodyBytes: 1 },
     { maxStatusBytes: 1 },
-    { maxElapsedMs: 360_001 },
-    { feedElapsedMs: 300_001 },
+    { maxElapsedMs: 960_001 },
+    { feedElapsedMs: 900_001 },
     { attemptTimeoutMs: 15_001 },
     { minRequestSpacingMs: 999 },
     { maxRetainedRecords: 2_801 },
