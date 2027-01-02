@@ -60,6 +60,14 @@ export class IngestionTransaction {
     );
   }
 
+  async count(query: Query, maxCount: number): Promise<number> {
+    this.check();
+    return this.meter.count(maxCount, async () => {
+      const snapshot = await this.transaction.get(query.count());
+      return snapshot.data().count;
+    });
+  }
+
   put(ref: DocumentReference, data: DocumentData): void {
     this.check();
     this.hold.charge(operationCost(0, 1));
@@ -73,7 +81,11 @@ export class IngestionTransaction {
   }
 }
 
-function createQueryMeter(hold: OperationHold) {
+export function aggregateCountReadCost(entries: number): number {
+  return Math.max(1, Math.ceil(entries / 1_000));
+}
+
+export function createQueryMeter(hold: OperationHold) {
   const pending = new Set<() => void>();
   return {
     async query(
@@ -91,6 +103,22 @@ function createQueryMeter(hold: OperationHold) {
         const result = await get();
         count = Math.max(1, result.size);
         return result;
+      } finally {
+        charge();
+      }
+    },
+    async count(maxCount: number, get: () => Promise<number>): Promise<number> {
+      let billedReads = aggregateCountReadCost(maxCount);
+      function charge() {
+        if (pending.delete(charge)) {
+          hold.charge(operationCost(billedReads));
+        }
+      }
+      pending.add(charge);
+      try {
+        const actualCount = await get();
+        billedReads = aggregateCountReadCost(actualCount);
+        return actualCount;
       } finally {
         charge();
       }

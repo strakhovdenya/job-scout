@@ -1,12 +1,14 @@
 import type { Firestore, Transaction } from '@google-cloud/firestore';
+import {
+  INGESTION_COMMAND_LIMIT,
+  INGESTION_FINALIZATION_RESERVE,
+} from '../command-resources.ts';
 import type { OperationCost, TransactionIo } from '../repository.ts';
 
 export function fixtureCommand(deadlineMs = 420_000) {
   const charged = { reads: 0, writes: 0, deletes: 0 };
   const reserved = { reads: 0, writes: 0, deletes: 0 };
   const resourceKeys = ['reads', 'writes', 'deletes'] as const;
-  const total = { reads: 32_000, writes: 6_000, deletes: 3_000 };
-  const finalization = { reads: 64, writes: 16, deletes: 0 };
   const reservations: {
     bucket: 'work' | 'finalization';
     bound: OperationCost;
@@ -19,9 +21,11 @@ export function fixtureCommand(deadlineMs = 420_000) {
     tryReserve(bucket: 'work' | 'finalization', bound: OperationCost) {
       reservations.push({ bucket, bound: { ...bound } });
       const canReserve = resourceKeys.every((name) => {
-        const retained = bucket === 'work' ? finalization[name] : 0;
+        const retained =
+          bucket === 'work' ? INGESTION_FINALIZATION_RESERVE[name] : 0;
         return (
-          charged[name] + reserved[name] + bound[name] <= total[name] - retained
+          charged[name] + reserved[name] + bound[name] <=
+          INGESTION_COMMAND_LIMIT[name] - retained
         );
       });
       if (!canReserve) {
